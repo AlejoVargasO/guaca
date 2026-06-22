@@ -1,15 +1,21 @@
+import 'package:intl/intl.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/notifications/notification_service.dart';
 import 'package:guaca/features/budgets/data/budget_repository.dart';
+import 'package:guaca/features/budgets/domain/budget_status.dart';
 
-/// Nivel de aviso según lo gastado vs el tope: 'over' (>=100%), 'danger'
-/// (>=85%) o `null` (no molestar por debajo del 85%). Función pura (testeable).
+/// Nivel de aviso según lo gastado vs el tope: 'over', 'danger' o `null` (no
+/// molestar por debajo del 85%). Deriva del MISMO `budgetLevelFor` que el
+/// semáforo en pantalla, para que ambos coincidan en el borde exacto del 100%
+/// (antes la alerta usaba `>=1.0` y el semáforo `>1.0` → veredictos opuestos al
+/// gastar justo el tope). Hallazgo N14. Función pura (testeable).
 String? budgetAlertLevel(int spent, int limit) {
   if (limit <= 0) return null;
-  final fraction = spent / limit;
-  if (fraction >= 1.0) return 'over';
-  if (fraction >= 0.85) return 'danger';
-  return null;
+  return switch (budgetLevelFor(spent / limit)) {
+    BudgetLevel.over => 'over',
+    BudgetLevel.danger => 'danger',
+    BudgetLevel.ok || BudgetLevel.warning => null,
+  };
 }
 
 /// Dispara la notificación "te avisamos cuando te acerques" del presupuesto:
@@ -36,18 +42,37 @@ class BudgetAlertService {
     if (status == null || status.limit <= 0) return;
 
     final level = budgetAlertLevel(status.spent, status.limit);
-    if (level == null) return;
     final fraction = status.spent / status.limit;
+
+    // Si el gasto BAJÓ (editar/borrar) y ya no aplica un nivel, limpia sus claves
+    // para que volver a cruzarlo re-avise (antes el aviso quedaba silenciado toda
+    // la sesión). Hallazgo N15.
+    final overKey = '$year-$month-$categoryId-over';
+    final dangerKey = '$year-$month-$categoryId-danger';
+    if (level == null) {
+      _sent..remove(overKey)..remove(dangerKey);
+      return;
+    }
+    if (level == 'danger') {
+      _sent.remove(overKey); // si vuelve a pasar del 100%, que re-avise
+    }
 
     final key = '$year-$month-$categoryId-$level';
     if (_sent.contains(key)) return;
     _sent.add(key);
 
-    final pct = (fraction * 100).round();
+    // Período correcto: si el gasto se fechó en otro mes, no decir "este mes"
+    // (hallazgo N41). Porcentaje con floor para no mostrar "100%" en un aviso que
+    // NO es de sobregiro (p. ej. 99,5% → 99%). Hallazgo N42.
+    final now = DateTime.now();
+    final period = (year == now.year && month == now.month)
+        ? 'este mes'
+        : 'en ${DateFormat.MMMM('es').format(DateTime(year, month))}';
+    final pct = (fraction * 100).floor();
     final title =
         level == 'over' ? 'Te pasaste del presupuesto' : 'Ojo con tu presupuesto';
     final body = level == 'over'
-        ? 'Llevas ${Money(status.spent).format()} en ${status.name} este mes, '
+        ? 'Llevas ${Money(status.spent).format()} en ${status.name} $period, '
             'por encima de tu tope de ${Money(status.limit).format()}.'
         : 'Vas en $pct% de tu tope de ${status.name} '
             '(${Money(status.spent).format()} de ${Money(status.limit).format()}).';

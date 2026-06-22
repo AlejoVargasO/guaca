@@ -160,9 +160,21 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   }
 
   Future<void> _delete() async {
-    await ref
-        .read(transactionRepositoryProvider)
-        .deleteTransaction(widget.existing!.transaction.id);
+    final tx = widget.existing!.transaction;
+    await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
+    // Recalcula el aviso de presupuesto de esa categoría: al bajar el gasto,
+    // limpia las claves de dedup para que volver a cruzar el umbral re-avise
+    // (hallazgo N15). Accesorio: no debe tumbar el borrado ya hecho.
+    if (tx.type == TransactionType.expense) {
+      try {
+        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+              categoryId: tx.categoryId,
+              date: tx.date,
+            );
+      } catch (_) {
+        // El borrado ya está commiteado; el aviso es secundario.
+      }
+    }
     if (mounted) Navigator.of(context).pop();
   }
 

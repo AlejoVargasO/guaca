@@ -58,12 +58,21 @@ class BudgetRepository {
     final start = DateTime(year, month, 1);
     final end = DateTime(year, month + 1, 1);
     final sumExp = _db.transactions.amount.sum();
+    // Une con accounts y EXCLUYE archivadas, igual que watchMonth (la fuente del
+    // semáforo en pantalla). Sin esto, el gasto de una cuenta luego archivada
+    // contaba aquí pero no en el semáforo → la alerta y la pantalla mostraban
+    // cifras distintas para el mismo presupuesto (hallazgo N9).
     final spentRow = await (_db.selectOnly(_db.transactions)
           ..addColumns([sumExp])
+          ..join([
+            innerJoin(_db.accounts,
+                _db.accounts.id.equalsExp(_db.transactions.accountId)),
+          ])
           ..where(_db.transactions.categoryId.equals(categoryId) &
               _db.transactions.type.equalsValue(TransactionType.expense) &
               _db.transactions.date.isBiggerOrEqualValue(start) &
-              _db.transactions.date.isSmallerThanValue(end)))
+              _db.transactions.date.isSmallerThanValue(end) &
+              _db.accounts.archived.equals(false)))
         .getSingle();
     final spent = spentRow.read(sumExp) ?? 0;
 
