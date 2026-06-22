@@ -51,6 +51,11 @@ PayoffOutcome simulateMinimumPayment({
   int maxMonths = 1200,
 }) {
   final i = eaToMonthly(annualEffectiveRate);
+  // ¿La regla reduce el saldo en términos continuos? Una tarjeta cuyo % supera
+  // la tasa mensual SÍ se paga; el problema era solo la cola por redondeo entero
+  // en saldos diminutos (round(%·saldo) ≤ round(i·saldo)), que disparaba un falso
+  // "no se acaba". Si la deuda es decreciente, esa cola se liquida (ver abajo).
+  final decreasing = rule.percent > i;
   var saldo = balance.pesos;
   var totalInteres = 0;
   var totalPagado = 0;
@@ -58,6 +63,10 @@ PayoffOutcome simulateMinimumPayment({
   for (var mes = 1; mes <= maxMonths; mes++) {
     final interes = (saldo * i).round();
     var pago = rule.forBalance(saldo) + extra.pesos;
+
+    // Cola por redondeo en una deuda decreciente: el % redondea por debajo del
+    // interés solo en saldos minúsculos → termínala (no es la "trampa" real).
+    if (decreasing && pago <= interes) pago = saldo + interes;
 
     // ¿Este pago ya liquida (capital + interés del mes)? Cobramos solo lo justo.
     if (pago >= saldo + interes) {

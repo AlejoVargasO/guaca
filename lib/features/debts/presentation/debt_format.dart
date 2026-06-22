@@ -40,9 +40,12 @@ extension UsuraLevelX on UsuraLevel {
 }
 
 /// Formatea una tasa E.A. como "28,8% E.A.". Para tasas absurdas (gota a gota,
-/// miles de %) usa enteros para no marear.
+/// miles de %) usa enteros para no marear, y por encima de 100.000% lo capa con
+/// un rango ("más de 100.000% E.A.") para que una tasa diaria descomunal no
+/// produzca un número de 17 dígitos ilegible que rompa la tarjeta.
 String formatEa(double ea) {
   final pct = ea * 100;
+  if (pct >= 100000) return 'más de 100.000% E.A.';
   final digits = pct >= 1000 ? 0 : 1;
   return '${pct.toStringAsFixed(digits).replaceAll('.', ',')}% E.A.';
 }

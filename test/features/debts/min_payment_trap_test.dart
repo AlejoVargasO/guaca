@@ -33,6 +33,19 @@ void main() {
     });
   });
 
+  test('H6: tarjeta de % SIN piso que SÍ decrece no marca falsa trampa', () {
+    // % (4%) por encima de la tasa mensual de un 32% E.A. (~2,34%): la deuda
+    // baja. Antes, con piso 0, el redondeo en la cola daba un falso "no se acaba".
+    final outcome = simulateMinimumPayment(
+      balance: const Money(1500000),
+      annualEffectiveRate: 0.32,
+      rule: const MinimumPaymentRule(percent: 0.04, floor: Money.zero),
+    );
+    expect(outcome.neverPaysOff, isFalse);
+    expect(outcome.months, isNotNull);
+    expect(outcome.months, greaterThan(0));
+  });
+
   test('caso trampa: el mínimo no cubre el interés → nunca se paga', () {
     // Saldo 3.000.000, usura 28,79% E.A., mínimo 1,5% con piso 50.000.
     // Interés del mes 1 ($63.925) > mínimo ($50.000) → la deuda crece.

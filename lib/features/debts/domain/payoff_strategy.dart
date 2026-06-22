@@ -340,6 +340,41 @@ class MinimumOnlyBaseline {
   });
 }
 
+/// Resultado de pagar UNA deuda con su mínimo REAL recalculado cada mes (sin
+/// extra ni rollover). Para una tarjeta de % del saldo, el mínimo DECRECE con el
+/// saldo, así que el presupuesto NO es constante: hay que recomputarlo mes a mes.
+/// Por eso no se puede usar `simulatePayoffStrategy` (que fija el presupuesto en
+/// el mínimo inicial y volcaría un "extra fantasma"): eso subestimaba ~2× los
+/// meses/intereses y contradecía la pantalla de la trampa (hallazgo H7).
+({int? months, int interest, bool never}) _payMinimumOnly(
+  PlanDebt d, {
+  int maxMonths = 1200,
+}) {
+  var saldo = d.balance;
+  if (saldo <= 0) return (months: 0, interest: 0, never: false);
+  final i = d.monthlyRate;
+  final spec = d.minSpec;
+  // Igual que en la trampa: una tarjeta cuyo % supera la tasa SÍ decrece; la
+  // cola por redondeo en saldos diminutos se liquida en vez de marcar "nunca".
+  final decreasing = spec is PercentOfBalanceMin && spec.percent > i;
+  var totalInterest = 0;
+
+  for (var mes = 1; mes <= maxMonths; mes++) {
+    final interes = (saldo * i).round();
+    final due = saldo + interes;
+    var pago = spec.minimumFor(saldo, interes);
+    if (decreasing && pago <= interes) pago = due;
+    if (pago >= due) {
+      totalInterest += interes;
+      return (months: mes, interest: totalInterest, never: false);
+    }
+    if (pago <= interes) return (months: null, interest: 0, never: true);
+    saldo = due - pago;
+    totalInterest += interes;
+  }
+  return (months: null, interest: 0, never: true);
+}
+
 /// Simula cada deuda por separado pagando solo su mínimo (sin extra ni
 /// rollover). Suma los intereses de las que sí se saldan y marca si ALGUNA no
 /// se salda nunca (ahí el ahorro total no se define y la UI lo dice aparte).
@@ -348,15 +383,12 @@ MinimumOnlyBaseline minimumOnlyBaseline(List<PlanDebt> debts) {
   var months = 0;
   var never = false;
   for (final d in debts) {
-    final p = simulatePayoffStrategy(
-      debts: [d],
-      strategy: PayoffStrategy.avalanche,
-    );
-    if (!p.feasible) {
+    final r = _payMinimumOnly(d);
+    if (r.never) {
       never = true;
     } else {
-      interest += p.totalInterest;
-      if (p.totalMonths! > months) months = p.totalMonths!;
+      interest += r.interest;
+      if (r.months! > months) months = r.months!;
     }
   }
   return MinimumOnlyBaseline(

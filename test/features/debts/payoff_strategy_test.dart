@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/features/debts/domain/min_payment_trap.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 
 /// Préstamo de prueba con cuota fija (mínimos constantes → fácil de razonar).
@@ -299,6 +301,33 @@ void main() {
       expect(base.anyNeverPays, isTrue);
       expect(base.totalMonths, isNull);
     });
+
+    test(
+      'H7: la base "solo mínimos" de una tarjeta % coincide con la trampa',
+      () {
+        // Misma tarjeta: 1.5M, 28% E.A., 4% del saldo con piso 50.000.
+        const ea = 0.28;
+        final trap = simulateMinimumPayment(
+          balance: const Money(1500000),
+          annualEffectiveRate: ea,
+          rule: const MinimumPaymentRule(percent: 0.04, floor: Money(50000)),
+        );
+        final card = PlanDebt(
+          key: 'c',
+          name: 'Visa',
+          balance: 1500000,
+          monthlyRate: eaToMonthly(ea),
+          minSpec: const PercentOfBalanceMin(percent: 0.04, floor: 50000),
+        );
+        final base = minimumOnlyBaseline([card]);
+
+        // Antes el baseline subestimaba ~2× (fijaba el presupuesto en el mínimo
+        // inicial). Ahora ambos motores dan EXACTAMENTE lo mismo.
+        expect(base.anyNeverPays, isFalse);
+        expect(base.totalMonths, trap.months);
+        expect(base.totalInterest, trap.totalInterest.pesos);
+      },
+    );
   });
 
   group('extraNeededForMonths (what-if fecha → pago)', () {
