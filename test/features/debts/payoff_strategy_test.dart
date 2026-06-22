@@ -28,6 +28,29 @@ void main() {
       expect(plan.perDebt.single.payoffMonth, 12);
     });
 
+    test('tasa patológica (acotada): no desborda ni da interés negativo (N40)', () {
+      // Por el camino de producción la mensual viene de eaToMonthly, ya acotada.
+      // Una deuda en fuga (mínimo % por debajo del interés) debe cortarse en el
+      // techo anti-fuga: feasible=false y SIN un falso "se salda". Antes el int64
+      // envolvía a negativo y la marcaba feasible=true con months pequeño.
+      final rate = eaToMonthly(periodicToEa(1.0, RateFrequency.diaria));
+      final fuga = PlanDebt(
+        key: 'fuga',
+        name: 'gota',
+        balance: 1000000,
+        monthlyRate: rate,
+        minSpec: const PercentOfBalanceMin(percent: 0.05, floor: 10000),
+      );
+      final plan = simulatePayoffStrategy(
+        debts: [fuga],
+        strategy: PayoffStrategy.avalanche,
+      );
+      expect(plan.feasible, isFalse); // no es un falso "se salda"
+      expect(plan.totalMonths, isNull);
+      // El saldo crece (no envuelve a ≤0 por overflow): queda positivo al cortar.
+      expect(plan.balanceByMonth.last, greaterThan(0));
+    });
+
     test('pago fijo de \$150k sobre \$1M al 5% mensual → 9 meses', () {
       // Una sola deuda de interés-solo + extra equivale a un pago fijo
       // (mínimo = interés, y el extra completa el presupuesto constante).

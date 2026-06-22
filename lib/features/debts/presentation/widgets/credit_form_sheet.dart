@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
@@ -234,6 +235,8 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 decoration: const InputDecoration(
                     labelText: 'Nombre (p. ej. Visa Bancolombia)'),
                 textCapitalization: TextCapitalization.sentences,
+                // La columna name de crédito admite máx. 60 (N7).
+                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Ponle un nombre' : null,
               ),
@@ -255,8 +258,14 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                     labelText: 'Tasa de interés', suffixText: '% E.A.'),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
-                validator: (_) =>
-                    _rateFraction() <= 0 ? 'Escribe la tasa anual' : null,
+                validator: (_) {
+                  final ea = _rateFraction();
+                  if (ea <= 0) return 'Escribe la tasa anual';
+                  if (ea >= maxAnnualEffectiveRate) {
+                    return 'La tasa es demasiado alta';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<CreditModality>(

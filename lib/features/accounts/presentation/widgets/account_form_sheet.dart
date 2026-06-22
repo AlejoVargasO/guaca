@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
@@ -208,6 +209,10 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
               controller: _nameController,
               decoration: const InputDecoration(labelText: 'Nombre'),
               textCapitalization: TextCapitalization.sentences,
+              // Tope duro de longitud: la columna name admite máx. 60; sin esto,
+              // un nombre largo (pegado) lanzaba InvalidDataException al guardar
+              // y dejaba el formulario atascado (hallazgo N7).
+              inputFormatters: [LengthLimitingTextInputFormatter(60)],
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Escribe un nombre' : null,
             ),

@@ -30,5 +30,21 @@ void main() {
       expect(RateFrequency.quincenal.periodsPerYear, 24);
       expect(RateFrequency.mensual.periodsPerYear, 12);
     });
+
+    test('una tasa patológica se acota a un valor finito (N5/N6/N40)', () {
+      // 100%/día llevaría pow(2,360) ≈ 2,3e108 (finito pero desorbitado) y otras
+      // aún más altas a Infinity; el tope evita non-finite y overflow aguas abajo.
+      final ea = periodicToEa(1.0, RateFrequency.diaria);
+      expect(ea.isFinite, isTrue);
+      expect(ea, lessThanOrEqualTo(maxAnnualEffectiveRate));
+      // Y la mensual derivada no es Infinity (no rompe (saldo·tasa).round()).
+      final m = eaToMonthly(ea);
+      expect(m.isFinite, isTrue);
+      // Una E.A. directamente Infinity también se acota.
+      expect(eaToMonthly(double.infinity).isFinite, isTrue);
+      // Las tasas reales NO se tocan: 20%/día sigue intacto (< tope).
+      expect(periodicToEa(0.20, RateFrequency.diaria),
+          lessThan(maxAnnualEffectiveRate));
+    });
   });
 }

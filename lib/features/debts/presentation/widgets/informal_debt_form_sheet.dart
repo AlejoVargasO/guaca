@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
+import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money_input.dart';
+import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
 /// Hoja para **registrar o editar** una deuda informal: gota a gota, fiado o
@@ -156,6 +159,8 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
                 decoration:
                     const InputDecoration(labelText: '¿Quién? (nombre)'),
                 textCapitalization: TextCapitalization.words,
+                // La columna personName admite máx. 60 (N7).
+                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Escribe un nombre'
                     : null,
@@ -196,9 +201,18 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
                       const InputDecoration(labelText: 'Tasa', suffixText: '%'),
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  validator: (_) => _hasInterest && _rateFraction() <= 0
-                      ? 'Escribe la tasa'
-                      : null,
+                  validator: (_) {
+                    if (!_hasInterest) return null;
+                    if (_rateFraction() <= 0) return 'Escribe la tasa';
+                    // Tope de tasa: una diaria desorbitada llevaba la E.A. a
+                    // Infinity y rompía DTI/Plan/Dashboard/Reportes (N5/N6).
+                    final ea = periodicToEa(
+                        _rateFraction(), rateFrequencyOf(_frequency));
+                    if (ea >= maxAnnualEffectiveRate) {
+                      return 'La tasa es demasiado alta';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<InterestFrequency>(

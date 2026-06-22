@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
@@ -115,6 +116,8 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                 controller: _name,
                 decoration: const InputDecoration(labelText: 'Nombre'),
                 textCapitalization: TextCapitalization.sentences,
+                // La columna name de categoría admite máx. 40 (N7).
+                inputFormatters: [LengthLimitingTextInputFormatter(40)],
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Ponle un nombre' : null,
               ),

@@ -299,8 +299,10 @@ StrategyPlan simulatePayoffStrategy({
     //    (10^16 pesos: ninguna deuda real llega ahí), el plan diverge → lo
     //    cortamos; quedará feasible=false y la UI mostrará "no se acaba a este
     //    ritmo". El techo está muy por debajo del máximo del int, y el saldo no
-    //    puede saltar de bajo el techo a desbordar en un mes (el factor de
-    //    crecimiento mensual 1+i siempre es < 920).
+    //    puede saltar de bajo el techo a desbordar en un mes: la E.A. está
+    //    acotada (maxAnnualEffectiveRate), así que el factor de crecimiento
+    //    mensual 1+i es < ~600 (antes una tasa diaria patológica lo violaba y
+    //    desbordaba el int64 dando un falso "se salda" con interés negativo, N40).
     if (totalBalance > _runawayCeiling) break;
   }
 

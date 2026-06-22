@@ -23,6 +23,10 @@ int? monthsToPayoffFixed({
   final s = balance.pesos.toDouble();
   final a = payment.pesos.toDouble();
 
+  // Sin un pago positivo no hay plazo posible (y evita `Infinity.ceil()` /
+  // `NaN.ceil()` cuando además la tasa es 0 → división por cero). Hallazgo N39.
+  if (a <= 0) return null;
+
   // Sin interés (préstamo familiar): división simple. Evita log(1)=0 → /0.
   if (i == 0) return (s / a).ceil();
 
