@@ -13,20 +13,35 @@ import 'package:guaca/features/transactions/presentation/transaction_providers.d
 /// Mes que mira el desglose de gastos del reporte. Propio (no el de Movimientos)
 /// para navegarlo sin afectar otras pantallas. Empieza en el mes en curso.
 class ReportMonth extends Notifier<DateTime> {
+  bool _pinned = false;
+
   @override
   DateTime build() {
     final now = DateTime.now();
     return DateTime(now.year, now.month);
   }
 
-  void previous() => state = DateTime(state.year, state.month - 1);
+  void previous() {
+    state = DateTime(state.year, state.month - 1);
+    _pinned = true;
+  }
 
   /// Avanza un mes, sin pasar del mes en curso (en el futuro nunca hay gastos).
   void next() {
     final now = DateTime.now();
     final current = DateTime(now.year, now.month);
     final candidate = DateTime(state.year, state.month + 1);
-    if (!candidate.isAfter(current)) state = candidate;
+    if (!candidate.isAfter(current)) {
+      state = candidate;
+      _pinned = candidate != current;
+    }
+  }
+
+  /// Salta al mes en curso en resume si el usuario no había navegado a otro mes.
+  void syncToCurrentMonthIfAuto() {
+    if (_pinned) return;
+    final now = DateTime.now();
+    state = DateTime(now.year, now.month);
   }
 }
 

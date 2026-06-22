@@ -11,9 +11,12 @@ import 'package:guaca/features/dashboard/presentation/widgets/budget_summary_car
 import 'package:guaca/features/dashboard/presentation/widgets/debt_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/reports/presentation/reports_screen.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 
 /// Pantalla de Inicio: el "dashboard calmado".
@@ -44,13 +47,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   /// Al volver a primer plano, si cambió el mes (cruzamos el fin de mes con la
-  /// app abierta en segundo plano), invalida el mes en curso para que "este mes"
-  /// no se quede mostrando datos de un mes que ya pasó.
+  /// app abierta en segundo plano), refresca "este mes" en TODA la app, no solo
+  /// en el Dashboard: Movimientos, Presupuesto y Reportes que estuvieran en
+  /// "este mes" (sin que el usuario navegara) saltan al mes nuevo.
   void _refreshCurrentMonth() {
     final now = DateTime.now();
     final thisMonth = DateTime(now.year, now.month);
     if (ref.read(currentMonthProvider) != thisMonth) {
       ref.invalidate(currentMonthProvider);
+      ref.read(selectedMonthProvider.notifier).syncToCurrentMonthIfAuto();
+      ref.read(budgetMonthProvider.notifier).syncToCurrentMonthIfAuto();
+      ref.read(reportMonthProvider.notifier).syncToCurrentMonthIfAuto();
     }
   }
 

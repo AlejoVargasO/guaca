@@ -12,20 +12,40 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
 /// Mes seleccionado para ver los movimientos (primer día del mes). Empieza en
 /// el mes actual; se puede navegar con anterior/siguiente.
 class SelectedMonth extends Notifier<DateTime> {
+  /// `true` cuando el usuario navegó a un mes distinto del actual. Si está en
+  /// `false` (sigue "este mes"), al cruzar el fin de mes en segundo plano se
+  /// salta solo al mes nuevo (ver [syncToCurrentMonthIfAuto]).
+  bool _pinned = false;
+
   @override
   DateTime build() {
     final now = DateTime.now();
     return DateTime(now.year, now.month);
   }
 
-  void previous() => state = DateTime(state.year, state.month - 1);
+  void previous() {
+    state = DateTime(state.year, state.month - 1);
+    _pinned = true;
+  }
 
   /// Avanza un mes, pero **no más allá del mes en curso**: en una app de
   /// finanzas no hay movimientos en el futuro (coherente con Reportes).
   void next() {
     final candidate = DateTime(state.year, state.month + 1);
     final now = DateTime.now();
-    if (!candidate.isAfter(DateTime(now.year, now.month))) state = candidate;
+    final current = DateTime(now.year, now.month);
+    if (!candidate.isAfter(current)) {
+      state = candidate;
+      _pinned = candidate != current; // si volvió al mes actual, vuelve a "auto"
+    }
+  }
+
+  /// En resume tras cruzar el fin de mes: si el usuario no había navegado a otro
+  /// mes, salta al mes en curso para no quedarse mostrando el mes viejo.
+  void syncToCurrentMonthIfAuto() {
+    if (_pinned) return;
+    final now = DateTime.now();
+    state = DateTime(now.year, now.month);
   }
 }
 
