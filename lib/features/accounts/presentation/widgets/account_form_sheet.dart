@@ -77,9 +77,33 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
         : (Money.tryParse(_balanceController.text, allowNegative: true)?.pesos ??
             0);
 
+    // Cambiar el TIPO de/hacia "tarjeta de crédito" cruza la frontera
+    // activo/pasivo: el mismo número pasa a sumar o a restar del patrimonio
+    // (signedBalance lo niega para las tarjetas). Avisamos aunque no se haya
+    // tocado el saldo, porque el efecto sobre "Tu dinero" se duplica en silencio
+    // (hallazgo N11).
+    final crossedCardBoundary = widget.isEditing &&
+        (widget.account!.type == AccountType.tarjetaCredito) != _isCard;
+    if (crossedCardBoundary && balance != 0) {
+      final ok = await _confirm(
+        title: _isCard ? 'Convertir en deuda' : 'Convertir en saldo a favor',
+        message: _isCard
+            ? 'Vas a marcarla como tarjeta de crédito: ${Money(balance).format()} '
+                'pasará a contar como DEUDA (se resta de tu dinero). ¿Continuar?'
+            : 'Vas a marcarla como ${_type.label.toLowerCase()}: '
+                '${Money(balance).format()} pasará a contar como dinero A FAVOR '
+                '(se suma a tu dinero). ¿Continuar?',
+        confirmLabel: 'Sí, cambiar',
+      );
+      if (ok != true) return;
+    }
+
     // Editar el saldo a mano no recalcula los movimientos: avisamos para que el
-    // usuario sepa que va a desacoplar el saldo de su historial.
-    if (widget.isEditing && balance != widget.account!.balance) {
+    // usuario sepa que va a desacoplar el saldo de su historial. (Si ya cruzó la
+    // frontera de tarjeta, ese aviso ya cubrió el cambio de efecto.)
+    if (widget.isEditing &&
+        balance != widget.account!.balance &&
+        !crossedCardBoundary) {
       final ok = await _confirm(
         title: 'Cambiar el saldo a mano',
         message:

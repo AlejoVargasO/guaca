@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 
@@ -159,13 +160,22 @@ class TransactionRepository {
 
   /// Aplica un cambio al saldo de una cuenta (lectura-modificación-escritura,
   /// segura porque SIEMPRE se llama dentro de `_db.transaction()`).
+  ///
+  /// **Tarjeta de crédito:** su `balance` es la DEUDA como magnitud positiva
+  /// (`signedBalance` la niega solo para mostrarla). Por eso el efecto de un
+  /// movimiento va AL REVÉS que en un activo: un **gasto** (cargar la tarjeta)
+  /// AUMENTA la deuda y un **ingreso** (abonar) la DISMINUYE. Sin esta inversión,
+  /// comprar con la tarjeta "pagaba" la deuda y un sobregiro la convertía en
+  /// activo que sumaba al patrimonio (hallazgo N1).
   Future<void> _applyDelta(int accountId, int delta) async {
     final account = await (_db.select(_db.accounts)
           ..where((a) => a.id.equals(accountId)))
         .getSingle();
+    final effective =
+        account.type == AccountType.tarjetaCredito ? -delta : delta;
     await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId))).write(
       AccountsCompanion(
-        balance: Value(account.balance + delta),
+        balance: Value(account.balance + effective),
         updatedAt: Value(DateTime.now()),
       ),
     );

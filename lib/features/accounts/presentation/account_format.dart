@@ -36,6 +36,14 @@ Color accountAccent(Account account, ColorScheme scheme) =>
 /// lo que DEBE, así que resta de "Tu dinero". El resto de cuentas son activos y
 /// suman tal cual. Centralizar esto evita que el total infle la deuda como si
 /// fuera plata (era un hallazgo HIGH de la auditoría).
+///
+/// Frontera de modelado (N36/N37): "Tu dinero" = patrimonio neto de las
+/// **cuentas**; "Tus deudas"/DTI = motor de salida de deudas, que opera sobre
+/// los **créditos** (entidad Credit), NO sobre las cuentas tipo tarjeta. Son
+/// vistas con propósitos distintos. Una tarjeta-cuenta resta del patrimonio
+/// pero no entra al DTI; y registrar la misma tarjeta como cuenta Y como Credit
+/// la contaría dos veces. Unificar ambas representaciones (o prohibir la
+/// cuenta-tarjeta) es una decisión de producto pendiente.
 int signedBalance(Account account) =>
     account.type == AccountType.tarjetaCredito
         ? -account.balance

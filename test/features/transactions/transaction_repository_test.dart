@@ -135,6 +135,40 @@ void main() {
     expect(await balanceOf(accountId), 140000);
   });
 
+  test('tarjeta de crédito: un gasto AUMENTA la deuda y un abono la baja (N1)',
+      () async {
+    // Tarjeta con deuda $100.000 (balance positivo = magnitud de la deuda).
+    final cardId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Visa',
+            type: AccountType.tarjetaCredito,
+            balance: const Value(100000),
+          ),
+        );
+
+    // Gastar $50.000 con la tarjeta AUMENTA la deuda: 100.000 → 150.000.
+    final gastoId = await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 50000,
+      accountId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(cardId), 150000);
+
+    // Abonar $30.000 (ingreso) DISMINUYE la deuda: 150.000 → 120.000.
+    await repo.createTransaction(
+      type: TransactionType.income,
+      amount: 30000,
+      accountId: cardId,
+      date: DateTime(2026, 6, 2),
+    );
+    expect(await balanceOf(cardId), 120000);
+
+    // Borrar el gasto revierte su efecto: 120.000 → 70.000.
+    await repo.deleteTransaction(gastoId);
+    expect(await balanceOf(cardId), 70000);
+  });
+
   test('watchRecent devuelve los más recientes primero y respeta el límite',
       () async {
     // Siete movimientos en meses distintos (enero..julio de 2026).
