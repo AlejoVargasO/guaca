@@ -1,44 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/navigation/home_tab.dart';
 import 'package:guaca/features/accounts/presentation/accounts_screen.dart';
+import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:guaca/features/transactions/presentation/transactions_screen.dart';
 
 /// Contenedor principal con la barra de navegación inferior. Mantiene el estado
 /// de cada pestaña vivo (IndexedStack) al cambiar entre ellas.
-class HomeShell extends StatefulWidget {
+///
+/// La pestaña activa se lee de [homeTabProvider], así que otras pantallas
+/// (p. ej. los accesos directos del Dashboard) pueden navegar entre pestañas.
+///
+/// Pantallas y destinos se derivan de [HomeTab] con un `switch` exhaustivo: si
+/// se agrega una pestaña al enum, el compilador obliga a cubrirla aquí, y al
+/// construir ambas listas iterando `HomeTab.values` no pueden desincronizarse.
+class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tab = ref.watch(homeTabProvider);
 
-class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
-
-  static const _screens = [
-    TransactionsScreen(),
-    AccountsScreen(),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _screens),
+      body: IndexedStack(
+        index: tab.index,
+        children: [for (final t in HomeTab.values) _screenFor(t)],
+      ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
+        selectedIndex: tab.index,
+        onDestinationSelected: (i) =>
+            ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),
+        destinations: [for (final t in HomeTab.values) _destinationFor(t)],
+      ),
+    );
+  }
+
+  Widget _screenFor(HomeTab tab) => switch (tab) {
+        HomeTab.inicio => const DashboardScreen(),
+        HomeTab.movimientos => const TransactionsScreen(),
+        HomeTab.cuentas => const AccountsScreen(),
+      };
+
+  NavigationDestination _destinationFor(HomeTab tab) => switch (tab) {
+        HomeTab.inicio => const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Inicio',
+          ),
+        HomeTab.movimientos => const NavigationDestination(
             icon: Icon(Icons.swap_vert_outlined),
             selectedIcon: Icon(Icons.swap_vert),
             label: 'Movimientos',
           ),
-          NavigationDestination(
+        HomeTab.cuentas => const NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
             selectedIcon: Icon(Icons.account_balance_wallet),
             label: 'Cuentas',
           ),
-        ],
-      ),
-    );
-  }
+      };
 }

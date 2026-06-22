@@ -16,15 +16,11 @@ class AccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final institution = institutionByCode(account.institutionCode);
-    final accent = institution?.color ?? theme.colorScheme.primary;
     final balance = Money(account.balance);
 
     return Card(
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: accent.withValues(alpha: 0.15),
-          child: Icon(account.type.icon, color: accent),
-        ),
+        leading: AccountAvatar(account: account),
         title: Text(account.name),
         subtitle: Text(institution?.name ?? account.type.label),
         trailing: Text(

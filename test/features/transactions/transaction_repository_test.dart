@@ -134,4 +134,57 @@ void main() {
     // Revierte −40000 (vuelve a 100000) y aplica +40000 → 140000.
     expect(await balanceOf(accountId), 140000);
   });
+
+  test('watchRecent devuelve los más recientes primero y respeta el límite',
+      () async {
+    // Siete movimientos en meses distintos (enero..julio de 2026).
+    for (var i = 1; i <= 7; i++) {
+      await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 1000 * i,
+        accountId: accountId,
+        date: DateTime(2026, i, 15),
+      );
+    }
+
+    final recent = await repo.watchRecent(limit: 5).first;
+
+    // Respeta el límite.
+    expect(recent.length, 5);
+    // El más reciente es julio (mes 7), monto 7000.
+    expect(recent.first.transaction.amount, 7000);
+    // Está ordenado de más reciente a más antiguo.
+    final dates = recent.map((v) => v.transaction.date).toList();
+    for (var i = 0; i + 1 < dates.length; i++) {
+      expect(dates[i].isBefore(dates[i + 1]), isFalse);
+    }
+    // Trae la cuenta vía join (no es null).
+    expect(recent.first.account.name, 'Efectivo');
+  });
+
+  test('watchRecent desempata por id descendente en la misma fecha', () async {
+    // Tres movimientos en la MISMA fecha exacta: el orden debe ser estable y
+    // determinista por id (el más nuevo primero), no quedar al azar.
+    final sameDate = DateTime(2026, 6, 10);
+    final firstId = await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 1000,
+        accountId: accountId,
+        date: sameDate);
+    final secondId = await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 2000,
+        accountId: accountId,
+        date: sameDate);
+    final thirdId = await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 3000,
+        accountId: accountId,
+        date: sameDate);
+
+    final recent = await repo.watchRecent(limit: 10).first;
+    final ids = recent.map((v) => v.transaction.id).toList();
+
+    expect(ids, [thirdId, secondId, firstId]);
+  });
 }

@@ -1,4 +1,6 @@
+import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/features/transactions/data/transaction_view.dart';
 
 /// Totales de un mes: ingresos, gastos y el flujo neto (ingresos − gastos).
 class MonthSummary {
@@ -11,4 +13,19 @@ class MonthSummary {
 
   static const MonthSummary empty =
       MonthSummary(income: Money.zero, expense: Money.zero);
+
+  /// Suma una lista de movimientos en sus totales de ingreso y gasto. Centraliza
+  /// el cálculo para que el resumen del mes y el del Dashboard no lo dupliquen.
+  factory MonthSummary.fromViews(Iterable<TransactionView> views) {
+    var income = 0;
+    var expense = 0;
+    for (final v in views) {
+      if (v.transaction.type == TransactionType.income) {
+        income += v.transaction.amount;
+      } else {
+        expense += v.transaction.amount;
+      }
+    }
+    return MonthSummary(income: Money(income), expense: Money(expense));
+  }
 }

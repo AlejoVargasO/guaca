@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:guaca/core/money/money.dart';
-import 'package:guaca/core/theme/app_colors.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+import 'package:guaca/features/transactions/presentation/widgets/flow_figures.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_row.dart';
 
@@ -90,37 +89,10 @@ class _SummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final net = summary.net;
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-        child: Row(
-          children: [
-            _figure(theme, 'Ingresos', summary.income, AppColors.income),
-            _figure(theme, 'Gastos', summary.expense, AppColors.expense),
-            _figure(theme, 'Neto', net,
-                net.isNegative ? AppColors.expense : AppColors.income),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _figure(ThemeData theme, String label, Money value, Color color) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(label, style: theme.textTheme.labelMedium),
-          const SizedBox(height: 4),
-          Text(
-            value.format(),
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.bold, color: color),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
+        child: FlowFigures(summary: summary),
       ),
     );
   }
