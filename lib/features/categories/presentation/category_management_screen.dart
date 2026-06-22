@@ -66,12 +66,14 @@ class _CategoryList extends ConsumerWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 buildDefaultDragHandles: true,
-                onReorder: (oldIndex, newIndex) {
+                onReorder: (oldIndex, newIndex) async {
                   final ids = [for (final c in active) c.id];
                   if (newIndex > oldIndex) newIndex -= 1;
                   final id = ids.removeAt(oldIndex);
                   ids.insert(newIndex, id);
-                  ref.read(categoryRepositoryProvider).reorder(ids);
+                  // await: serializa la escritura para no solapar dos arrastres
+                  // rápidos y persistir un orden intermedio (N30).
+                  await ref.read(categoryRepositoryProvider).reorder(ids);
                 },
                 children: [
                   for (final c in active)

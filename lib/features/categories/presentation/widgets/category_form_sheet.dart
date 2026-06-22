@@ -118,8 +118,22 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                 textCapitalization: TextCapitalization.sentences,
                 // La columna name de categoría admite máx. 40 (N7).
                 inputFormatters: [LengthLimitingTextInputFormatter(40)],
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Ponle un nombre' : null,
+                validator: (v) {
+                  final name = (v ?? '').trim();
+                  if (name.isEmpty) return 'Ponle un nombre';
+                  // No permitir dos categorías activas del mismo tipo con el
+                  // mismo nombre (case-insensitive), que confunden el selector y
+                  // la leyenda de la torta (N29). Excluye la propia al editar.
+                  final existing =
+                      ref.read(categoriesByKindProvider(widget.kind)).value ??
+                          const <Category>[];
+                  final dup = existing.any((c) =>
+                      !c.archived &&
+                      c.id != widget.category?.id &&
+                      c.name.trim().toLowerCase() == name.toLowerCase());
+                  if (dup) return 'Ya existe una categoría con ese nombre';
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               Text('Ícono', style: theme.textTheme.labelLarge),
