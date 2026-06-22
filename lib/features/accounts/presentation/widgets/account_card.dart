@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/domain/institution.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
@@ -16,13 +17,16 @@ class AccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final institution = institutionByCode(account.institutionCode);
-    final balance = Money(account.balance);
+    final isCard = account.type == AccountType.tarjetaCredito;
+    // La tarjeta de crédito es un pasivo: se muestra como lo que debes (negativo).
+    final balance = Money(signedBalance(account));
+    final subtitle = institution?.name ?? account.type.label;
 
     return Card(
       child: ListTile(
         leading: AccountAvatar(account: account),
         title: Text(account.name),
-        subtitle: Text(institution?.name ?? account.type.label),
+        subtitle: Text(isCard ? '$subtitle · deuda' : subtitle),
         trailing: Text(
           balance.format(),
           style: theme.textTheme.titleMedium?.copyWith(

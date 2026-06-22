@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/accounts/presentation/archived_accounts_screen.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_card.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_form_sheet.dart';
 
@@ -12,9 +13,21 @@ class AccountsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accountsAsync = ref.watch(accountsProvider);
+    final hasArchived =
+        (ref.watch(archivedAccountsProvider).value ?? const []).isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cuentas')),
+      appBar: AppBar(
+        title: const Text('Cuentas'),
+        actions: [
+          if (hasArchived)
+            IconButton(
+              tooltip: 'Cuentas archivadas',
+              icon: const Icon(Icons.inventory_2_outlined),
+              onPressed: () => ArchivedAccountsScreen.open(context),
+            ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => AccountFormSheet.show(context),
         icon: const Icon(Icons.add),

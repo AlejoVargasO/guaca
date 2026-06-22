@@ -30,6 +30,17 @@ extension AccountTypeX on AccountType {
 Color accountAccent(Account account, ColorScheme scheme) =>
     institutionByCode(account.institutionCode)?.color ?? scheme.primary;
 
+/// Saldo de una cuenta **con su signo correcto para el patrimonio**.
+///
+/// Una tarjeta de crédito es un **pasivo**: el saldo que el usuario registra es
+/// lo que DEBE, así que resta de "Tu dinero". El resto de cuentas son activos y
+/// suman tal cual. Centralizar esto evita que el total infle la deuda como si
+/// fuera plata (era un hallazgo HIGH de la auditoría).
+int signedBalance(Account account) =>
+    account.type == AccountType.tarjetaCredito
+        ? -account.balance
+        : account.balance;
+
 /// Avatar redondo de una cuenta: el ícono de su tipo sobre un círculo tenue del
 /// color de acento. Reutilizado donde se muestre una cuenta en una lista, para
 /// que la decisión visual de "cómo se ve una cuenta" viva en un solo sitio.

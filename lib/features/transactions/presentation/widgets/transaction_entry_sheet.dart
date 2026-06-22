@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
@@ -45,8 +46,9 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   void initState() {
     super.initState();
     final tx = widget.existing?.transaction;
-    _amountController =
-        TextEditingController(text: tx != null ? tx.amount.toString() : '');
+    _amountController = TextEditingController(
+      text: tx != null ? groupThousands(tx.amount) : '',
+    );
     _noteController = TextEditingController(text: tx?.note ?? '');
     _type = tx?.type ?? TransactionType.expense;
     _accountId = tx?.accountId;
@@ -61,8 +63,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     super.dispose();
   }
 
-  int _parseAmount() =>
-      int.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  int _parseAmount() => Money.tryParse(_amountController.text)?.pesos ?? 0;
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -121,7 +122,18 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
+    final activeAccounts =
+        ref.watch(accountsProvider).value ?? const <Account>[];
+    // Al editar el movimiento de una cuenta archivada, esa cuenta no está entre
+    // las activas: la añadimos para que el desplegable no quede en blanco y el
+    // guardado no reaplique el saldo sobre una cuenta invisible (hallazgo H4).
+    final existingAccount = widget.existing?.account;
+    final accounts = <Account>[
+      ...activeAccounts,
+      if (existingAccount != null &&
+          !activeAccounts.any((a) => a.id == existingAccount.id))
+        existingAccount,
+    ];
     final categories = (_type == TransactionType.expense
             ? ref.watch(expenseCategoriesProvider)
             : ref.watch(incomeCategoriesProvider))
@@ -172,9 +184,8 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                 ),
                 style: theme.textTheme.headlineSmall,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (_) =>
-                    _parseAmount() <= 0 ? 'Escribe un monto' : null,
+                inputFormatters: [ThousandsSeparatorInputFormatter()],
+                validator: (v) => validateMoney(v),
               ),
               const SizedBox(height: 12),
               if (accounts.isEmpty)
@@ -196,7 +207,10 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   decoration: const InputDecoration(labelText: 'Cuenta'),
                   items: [
                     for (final a in accounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
+                      DropdownMenuItem(
+                        value: a.id,
+                        child: Text(a.archived ? '${a.name} (archivada)' : a.name),
+                      ),
                   ],
                   onChanged: (v) => setState(() => _accountId = v),
                 ),

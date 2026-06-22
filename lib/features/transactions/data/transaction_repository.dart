@@ -41,7 +41,8 @@ class TransactionRepository {
     final end = DateTime(year, month + 1, 1);
     final query = _db.select(_db.transactions).join(_joins)
       ..where(_db.transactions.date.isBiggerOrEqualValue(start) &
-          _db.transactions.date.isSmallerThanValue(end))
+          _db.transactions.date.isSmallerThanValue(end) &
+          _db.accounts.archived.equals(false))
       ..orderBy(_recentFirst);
     return query.watch().map(_mapRows);
   }
@@ -50,6 +51,7 @@ class TransactionRepository {
   /// más antiguo. Alimenta el feed corto del Dashboard. Reactivo.
   Stream<List<TransactionView>> watchRecent({int limit = 5}) {
     final query = _db.select(_db.transactions).join(_joins)
+      ..where(_db.accounts.archived.equals(false))
       ..orderBy(_recentFirst)
       ..limit(limit);
     return query.watch().map(_mapRows);

@@ -57,7 +57,38 @@ class Money implements Comparable<Money> {
 
   /// Formato colombiano completo: `$1.200.000` (punto como separador de miles,
   /// sin decimales).
-  String format() => _formatoCop.format(pesos);
+  ///
+  /// Los negativos usan el guion tipográfico **U+2212 ("−")** y el símbolo va
+  /// pegado: `−$1.000`. Así el glifo es consistente en TODA la app (las tarjetas
+  /// de cuenta, el flujo del mes, etc.), en vez del guion ASCII que mete `intl`.
+  String format() {
+    if (pesos < 0) return '−${_formatoCop.format(-pesos)}';
+    return _formatoCop.format(pesos);
+  }
+
+  /// Interpreta lo que el usuario teclea en un campo de dinero y lo convierte a
+  /// `Money`, o devuelve `null` si la entrada no es válida.
+  ///
+  /// Reglas (defensa central para que cada formulario no reinvente su regex):
+  /// - Ignora separadores de miles (puntos), espacios y el símbolo `$`.
+  /// - Acepta un único signo negativo al inicio **solo** si [allowNegative].
+  /// - Rechaza entradas malformadas como `1-2`, `5-`, `--5` o `abc`
+  ///   (devuelve `null` en vez de coaccionar a 0 en silencio).
+  /// - Rechaza montos que **desbordan** el entero de 64 bits (devuelve `null`,
+  ///   para poder avisar "monto demasiado grande" en vez de guardar 0).
+  static Money? tryParse(String text, {bool allowNegative = false}) {
+    var s = text.trim();
+    if (s.isEmpty) return null;
+    // Normaliza el guion U+2212 a ASCII y quita símbolo, espacios y miles.
+    s = s
+        .replaceAll('−', '-')
+        .replaceAll(RegExp(r'[\$\s.]'), '');
+    if (!RegExp(r'^-?[0-9]+$').hasMatch(s)) return null;
+    if (s.startsWith('-') && !allowNegative) return null;
+    final value = int.tryParse(s); // null si desborda int64
+    if (value == null) return null;
+    return Money(value);
+  }
 
   @override
   int compareTo(Money other) => pesos.compareTo(other.pesos);

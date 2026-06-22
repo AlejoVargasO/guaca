@@ -19,6 +19,24 @@ class AccountRepository {
         .watch();
   }
 
+  /// Stream de las cuentas **archivadas** (para la vista "Archivadas", donde se
+  /// pueden restaurar o eliminar definitivamente).
+  Stream<List<Account>> watchArchivedAccounts() {
+    return (_db.select(_db.accounts)
+          ..where((a) => a.archived.equals(true))
+          ..orderBy([(a) => OrderingTerm.desc(a.updatedAt)]))
+        .watch();
+  }
+
+  /// Todas las cuentas (activas y archivadas). Lo usa el formulario de
+  /// movimientos para poder mostrar la cuenta de un movimiento aunque esté
+  /// archivada (evita el desplegable en blanco).
+  Stream<List<Account>> watchAllAccounts() {
+    return (_db.select(_db.accounts)
+          ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
+        .watch();
+  }
+
   /// Crea una cuenta nueva y devuelve su id.
   Future<int> createAccount({
     required String name,
@@ -63,7 +81,8 @@ class AccountRepository {
     );
   }
 
-  /// Archiva una cuenta: la oculta sin borrar su historial.
+  /// Archiva una cuenta: la oculta (su saldo y sus movimientos dejan de contar)
+  /// sin borrar su historial. Se puede restaurar con [unarchiveAccount].
   Future<void> archiveAccount(int id) async {
     await (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(
       AccountsCompanion(
@@ -73,8 +92,36 @@ class AccountRepository {
     );
   }
 
-  /// Borra una cuenta de forma permanente.
+  /// Restaura una cuenta archivada: vuelve a aparecer con su saldo y sus
+  /// movimientos, tal como estaba.
+  Future<void> unarchiveAccount(int id) async {
+    await (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(
+      AccountsCompanion(
+        archived: const Value(false),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Cuántos movimientos tiene una cuenta (para advertir antes de eliminarla).
+  Future<int> transactionCount(int id) async {
+    final count = _db.transactions.id.count();
+    final query = _db.selectOnly(_db.transactions)
+      ..addColumns([count])
+      ..where(_db.transactions.accountId.equals(id));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// Borra una cuenta de forma permanente **junto con sus movimientos**, todo
+  /// dentro de una transacción de BD. Sin esto, los movimientos quedarían
+  /// huérfanos (SQLite tiene las foreign keys apagadas) apuntando a una cuenta
+  /// inexistente y desaparecerían del feed sin rastro.
   Future<void> deleteAccount(int id) async {
-    await (_db.delete(_db.accounts)..where((a) => a.id.equals(id))).go();
+    await _db.transaction(() async {
+      await (_db.delete(_db.transactions)..where((t) => t.accountId.equals(id)))
+          .go();
+      await (_db.delete(_db.accounts)..where((a) => a.id.equals(id))).go();
+    });
   }
 }

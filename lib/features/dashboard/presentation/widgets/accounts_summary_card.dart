@@ -103,7 +103,9 @@ class _AccountLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final balance = Money(account.balance);
+    // Tarjeta de crédito = pasivo: se muestra como deuda (negativo), igual que
+    // en la pestaña Cuentas y en el saldo total.
+    final balance = Money(signedBalance(account));
 
     return InkWell(
       onTap: onTap,

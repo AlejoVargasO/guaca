@@ -162,6 +162,37 @@ void main() {
     expect(recent.first.account.name, 'Efectivo');
   });
 
+  test('watchMonth y watchRecent excluyen los movimientos de cuentas archivadas',
+      () async {
+    final archivedId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Vieja',
+            type: AccountType.billetera,
+            balance: const Value(0),
+            archived: const Value(true),
+          ),
+        );
+    await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 5000,
+      accountId: archivedId,
+      date: DateTime(2026, 6, 5),
+    );
+    await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 7000,
+      accountId: accountId,
+      date: DateTime(2026, 6, 6),
+    );
+
+    final month = await repo.watchMonth(2026, 6).first;
+    expect(month.length, 1);
+    expect(month.first.transaction.amount, 7000);
+
+    final recent = await repo.watchRecent(limit: 10).first;
+    expect(recent.every((v) => v.account.id == accountId), isTrue);
+  });
+
   test('watchRecent desempata por id descendente en la misma fecha', () async {
     // Tres movimientos en la MISMA fecha exacta: el orden debe ser estable y
     // determinista por id (el más nuevo primero), no quedar al azar.

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/accounts/domain/institution.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
@@ -42,11 +43,16 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     super.initState();
     final a = widget.account;
     _nameController = TextEditingController(text: a?.name ?? '');
-    _balanceController =
-        TextEditingController(text: a != null ? a.balance.toString() : '');
+    _balanceController = TextEditingController(
+      text: a != null ? groupThousands(a.balance) : '',
+    );
     _type = a?.type ?? AccountType.efectivo;
     _institutionCode = a?.institutionCode;
   }
+
+  /// La tarjeta de crédito es un pasivo: el saldo que se registra es lo que se
+  /// debe. Cambiamos el rótulo para que quede clarísimo.
+  bool get _isCard => _type == AccountType.tarjetaCredito;
 
   /// Estos tipos sí pertenecen a una institución; el efectivo y "otro", no.
   bool get _needsInstitution =>
@@ -64,12 +70,28 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
 
-    final balance = int.tryParse(
-          _balanceController.text.replaceAll(RegExp(r'[^0-9-]'), ''),
-        ) ??
-        0;
+    // Saldo vacío = 0; si hay texto, el validator ya garantizó que parsea.
+    final balance = _balanceController.text.trim().isEmpty
+        ? 0
+        : (Money.tryParse(_balanceController.text, allowNegative: true)?.pesos ??
+            0);
+
+    // Editar el saldo a mano no recalcula los movimientos: avisamos para que el
+    // usuario sepa que va a desacoplar el saldo de su historial.
+    if (widget.isEditing && balance != widget.account!.balance) {
+      final ok = await _confirm(
+        title: 'Cambiar el saldo a mano',
+        message:
+            'Vas a fijar el saldo en ${Money(balance).format()}. Esto no '
+            'recalcula tus movimientos; el saldo quedará independiente de tu '
+            'historial. ¿Continuar?',
+        confirmLabel: 'Sí, cambiar',
+      );
+      if (ok != true) return;
+    }
+
+    setState(() => _saving = true);
     final institutionCode = _needsInstitution ? _institutionCode : null;
     final repo = ref.read(accountRepositoryProvider);
 
@@ -94,8 +116,40 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
   }
 
   Future<void> _archive() async {
+    final ok = await _confirm(
+      title: 'Archivar cuenta',
+      message:
+          '"${widget.account!.name}" se ocultará junto con sus movimientos. '
+          'No se borra: puedes restaurarla luego desde "Archivadas".',
+      confirmLabel: 'Archivar',
+    );
+    if (ok != true) return;
     await ref.read(accountRepositoryProvider).archiveAccount(widget.account!.id);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<bool?> _confirm({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -151,14 +205,25 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _balanceController,
-              decoration: const InputDecoration(
-                labelText: 'Saldo actual',
+              decoration: InputDecoration(
+                labelText: _isCard ? '¿Cuánto debes?' : 'Saldo actual',
                 prefixText: r'$ ',
+                helperText: _isCard
+                    ? 'Es una deuda: se resta de tu dinero.'
+                    : null,
               ),
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
+                ThousandsSeparatorInputFormatter(allowNegative: !_isCard),
               ],
+              validator: (v) {
+                final s = (v ?? '').trim();
+                if (s.isEmpty) return null; // vacío = $0
+                if (Money.tryParse(s, allowNegative: !_isCard) == null) {
+                  return 'Saldo inválido';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 24),
             FilledButton(
