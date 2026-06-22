@@ -69,20 +69,32 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
 
   int _parseAmount() => Money.tryParse(_amountController.text)?.pesos ?? 0;
 
+  /// La cuenta a usar, **saneada** contra la lista vigente: si la recordada
+  /// (default) fue archivada/borrada y ya no está, cae a la primera activa (o
+  /// null si no hay ninguna). Sin esto, un id obsoleto rompía el Dropdown (assert
+  /// "exactly one item") y corrompía/colgaba el guardado (hallazgo N2).
+  int? _resolveAccountId(List<Account> accounts) =>
+      accounts.any((a) => a.id == _accountId)
+          ? _accountId
+          : (accounts.isNotEmpty ? accounts.first.id : null);
+
   Future<void> _pickDate() async {
+    final now = DateTime.now();
+    // No se permiten movimientos en el futuro: moverían el saldo héroe pero
+    // quedarían invisibles e inalcanzables en Movimientos (hallazgo N4).
+    final initial = _date.isAfter(now) ? now : _date;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: initial,
       firstDate: DateTime(2015),
-      lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+      lastDate: now,
     );
     if (picked != null) setState(() => _date = picked);
   }
 
   Future<void> _save(List<Account> accounts) async {
     if (!_formKey.currentState!.validate()) return;
-    final accountId =
-        _accountId ?? (accounts.isNotEmpty ? accounts.first.id : null);
+    final accountId = _resolveAccountId(accounts);
     if (accountId == null) return;
 
     setState(() => _saving = true);
@@ -175,8 +187,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
             : ref.watch(incomeCategoriesProvider))
         .value ??
         const <Category>[];
-    final selectedAccountId =
-        _accountId ?? (accounts.isNotEmpty ? accounts.first.id : null);
+    final selectedAccountId = _resolveAccountId(accounts);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
