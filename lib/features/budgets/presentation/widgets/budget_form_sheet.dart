@@ -60,12 +60,22 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     if (categoryId == null) return;
 
     setState(() => _saving = true);
-    await ref.read(budgetRepositoryProvider).setBudget(
-          categoryId: categoryId,
-          year: month.year,
-          month: month.month,
-          monthlyLimit: _parseLimit(),
-        );
+    try {
+      await ref.read(budgetRepositoryProvider).setBudget(
+            categoryId: categoryId,
+            year: month.year,
+            month: month.month,
+            monthlyLimit: _parseLimit(),
+          );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar el presupuesto. Inténtalo de nuevo.')),
+      );
+      return;
+    }
     if (mounted) Navigator.of(context).pop();
   }
 

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +10,27 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 
 void main() {
-  // ProviderScope es la raíz de Riverpod: habilita los providers en toda la app.
-  runApp(const ProviderScope(child: GuacaApp()));
+  // Captura central de errores no atrapados (build, gestos, futures) para que un
+  // fallo en release no deje pantalla en blanco sin rastro y todo error tenga un
+  // único punto de registro (hallazgo N48).
+  runZonedGuarded(() {
+    WidgetsFlutterBinding.ensureInitialized();
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      developer.log('FlutterError no atrapado',
+          name: 'guaca', error: details.exception, stackTrace: details.stack);
+    };
+    WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+      developer.log('Error de plataforma no atrapado',
+          name: 'guaca', error: error, stackTrace: stack);
+      return true; // lo dimos por manejado (registrado)
+    };
+    // ProviderScope es la raíz de Riverpod: habilita los providers en toda la app.
+    runApp(const ProviderScope(child: GuacaApp()));
+  }, (error, stack) {
+    developer.log('Error no atrapado en la zona raíz',
+        name: 'guaca', error: error, stackTrace: stack);
+  });
 }
 
 /// Raíz de la aplicación Guaca.
@@ -23,9 +45,16 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
   @override
   void initState() {
     super.initState();
-    // Inicializa notificaciones y pide permiso (Android 13+) tras el primer frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(notificationServiceProvider).requestPermission();
+    // Inicializa notificaciones y pide permiso (Android 13+) tras el primer
+    // frame. El permiso es accesorio: un fallo del plugin (OEM sin soporte,
+    // MissingPluginException) NO debe romper el arranque (hallazgo N48).
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await ref.read(notificationServiceProvider).requestPermission();
+      } catch (e, s) {
+        developer.log('No se pudo pedir permiso de notificaciones',
+            name: 'guaca', error: e, stackTrace: s);
+      }
     });
   }
 

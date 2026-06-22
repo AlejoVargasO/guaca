@@ -124,61 +124,71 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     final repo = ref.read(creditRepositoryProvider);
     final isCard = _type == CreditType.creditCard;
 
-    if (isCard) {
-      final minValue = _minType == MinPaymentType.fixedAmount
-          ? _money(_minValue).toDouble()
-          : _minFraction();
-      final floor = _minType == MinPaymentType.percentOfBalance
-          ? (_money(_minFloor) > 0 ? _money(_minFloor) : null)
-          : null;
-      if (widget.isEditing) {
-        await repo.updateCard(
-          id: widget.credit!.id,
-          name: _name.text.trim(),
-          currentBalance: _money(_amount),
-          tasaEa: _rateFraction(),
-          creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
-          cutDay: _day(_cutDay),
-          paymentDueDay: _day(_dueDay),
-          minPaymentType: _minType,
-          minPaymentValue: minValue,
-          minPaymentFloor: floor,
-          modality: _modality,
-        );
+    try {
+      if (isCard) {
+        final minValue = _minType == MinPaymentType.fixedAmount
+            ? _money(_minValue).toDouble()
+            : _minFraction();
+        final floor = _minType == MinPaymentType.percentOfBalance
+            ? (_money(_minFloor) > 0 ? _money(_minFloor) : null)
+            : null;
+        if (widget.isEditing) {
+          await repo.updateCard(
+            id: widget.credit!.id,
+            name: _name.text.trim(),
+            currentBalance: _money(_amount),
+            tasaEa: _rateFraction(),
+            creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
+            cutDay: _day(_cutDay),
+            paymentDueDay: _day(_dueDay),
+            minPaymentType: _minType,
+            minPaymentValue: minValue,
+            minPaymentFloor: floor,
+            modality: _modality,
+          );
+        } else {
+          await repo.createCard(
+            name: _name.text.trim(),
+            currentBalance: _money(_amount),
+            tasaEa: _rateFraction(),
+            creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
+            cutDay: _day(_cutDay),
+            paymentDueDay: _day(_dueDay),
+            minPaymentType: _minType,
+            minPaymentValue: minValue,
+            minPaymentFloor: floor,
+            modality: _modality,
+          );
+        }
       } else {
-        await repo.createCard(
-          name: _name.text.trim(),
-          currentBalance: _money(_amount),
-          tasaEa: _rateFraction(),
-          creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
-          cutDay: _day(_cutDay),
-          paymentDueDay: _day(_dueDay),
-          minPaymentType: _minType,
-          minPaymentValue: minValue,
-          minPaymentFloor: floor,
-          modality: _modality,
-        );
+        if (widget.isEditing) {
+          await repo.updateLoan(
+            id: widget.credit!.id,
+            name: _name.text.trim(),
+            currentBalance: _money(_amount),
+            principal: widget.credit!.principalOriginal ?? _money(_amount),
+            tasaEa: _rateFraction(),
+            termMonths: _money(_term),
+            paymentDueDay: _day(_dueDay),
+          );
+        } else {
+          await repo.createLoan(
+            name: _name.text.trim(),
+            principal: _money(_amount),
+            tasaEa: _rateFraction(),
+            termMonths: _money(_term),
+            paymentDueDay: _day(_dueDay),
+          );
+        }
       }
-    } else {
-      if (widget.isEditing) {
-        await repo.updateLoan(
-          id: widget.credit!.id,
-          name: _name.text.trim(),
-          currentBalance: _money(_amount),
-          principal: widget.credit!.principalOriginal ?? _money(_amount),
-          tasaEa: _rateFraction(),
-          termMonths: _money(_term),
-          paymentDueDay: _day(_dueDay),
-        );
-      } else {
-        await repo.createLoan(
-          name: _name.text.trim(),
-          principal: _money(_amount),
-          tasaEa: _rateFraction(),
-          termMonths: _money(_term),
-          paymentDueDay: _day(_dueDay),
-        );
-      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar el crédito. Inténtalo de nuevo.')),
+      );
+      return;
     }
     if (mounted) Navigator.of(context).pop();
   }

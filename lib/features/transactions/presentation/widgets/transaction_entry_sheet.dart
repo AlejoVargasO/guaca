@@ -91,39 +91,57 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     final note =
         _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
 
-    if (widget.isEditing) {
-      await repo.updateTransaction(
-        id: widget.existing!.transaction.id,
-        type: _type,
-        amount: amount,
-        accountId: accountId,
-        categoryId: _categoryId,
-        date: _date,
-        note: note,
+    // Camino crítico: persistir el movimiento. Si falla, dejamos el formulario
+    // reutilizable (no atascado en "Guardando…") y avisamos (hallazgo N8).
+    try {
+      if (widget.isEditing) {
+        await repo.updateTransaction(
+          id: widget.existing!.transaction.id,
+          type: _type,
+          amount: amount,
+          accountId: accountId,
+          categoryId: _categoryId,
+          date: _date,
+          note: note,
+        );
+      } else {
+        await repo.createTransaction(
+          type: _type,
+          amount: amount,
+          accountId: accountId,
+          categoryId: _categoryId,
+          date: _date,
+          note: note,
+        );
+        // Recuerda estas elecciones para precargar el próximo movimiento.
+        ref.read(lastEntryDefaultsProvider.notifier).remember(
+              type: _type,
+              accountId: accountId,
+              categoryId: _categoryId,
+            );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar el movimiento. Inténtalo de nuevo.')),
       );
-    } else {
-      await repo.createTransaction(
-        type: _type,
-        amount: amount,
-        accountId: accountId,
-        categoryId: _categoryId,
-        date: _date,
-        note: note,
-      );
-      // Recuerda estas elecciones para precargar el próximo movimiento.
-      ref.read(lastEntryDefaultsProvider.notifier).remember(
-            type: _type,
-            accountId: accountId,
-            categoryId: _categoryId,
-          );
+      return;
     }
 
-    // Aviso de presupuesto: si este gasto cruzó el umbral de su categoría.
+    // El movimiento YA quedó guardado. El aviso de presupuesto es ACCESORIO: si
+    // falla (p. ej. el plugin de notificaciones), no debe tumbar el flujo ni
+    // hacer que el usuario reintente y DUPLIQUE el gasto (hallazgo N8).
     if (_type == TransactionType.expense) {
-      await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
-            categoryId: _categoryId,
-            date: _date,
-          );
+      try {
+        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+              categoryId: _categoryId,
+              date: _date,
+            );
+      } catch (_) {
+        // El movimiento ya está commiteado; el aviso es secundario.
+      }
     }
 
     if (mounted) Navigator.of(context).pop();

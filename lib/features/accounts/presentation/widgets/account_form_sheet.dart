@@ -119,21 +119,31 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     final institutionCode = _needsInstitution ? _institutionCode : null;
     final repo = ref.read(accountRepositoryProvider);
 
-    if (widget.isEditing) {
-      await repo.updateAccountFields(
-        id: widget.account!.id,
-        name: _nameController.text.trim(),
-        type: _type,
-        institutionCode: institutionCode,
-        balance: balance,
+    try {
+      if (widget.isEditing) {
+        await repo.updateAccountFields(
+          id: widget.account!.id,
+          name: _nameController.text.trim(),
+          type: _type,
+          institutionCode: institutionCode,
+          balance: balance,
+        );
+      } else {
+        await repo.createAccount(
+          name: _nameController.text.trim(),
+          type: _type,
+          institutionCode: institutionCode,
+          balance: balance,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar la cuenta. Inténtalo de nuevo.')),
       );
-    } else {
-      await repo.createAccount(
-        name: _nameController.text.trim(),
-        type: _type,
-        institutionCode: institutionCode,
-        balance: balance,
-      );
+      return;
     }
 
     if (mounted) Navigator.of(context).pop();

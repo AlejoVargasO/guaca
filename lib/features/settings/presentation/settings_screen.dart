@@ -149,26 +149,44 @@ class SettingsScreen extends ConsumerWidget {
         );
   }
 
-  Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
-    final csv = await ref.read(backupServiceProvider).buildTransactionsCsv();
-    await _shareString(csv, 'guaca-movimientos.csv', 'Movimientos de Guaca');
-  }
+  Future<void> _exportCsv(BuildContext context, WidgetRef ref) => _export(
+        context,
+        build: () => ref.read(backupServiceProvider).buildTransactionsCsv(),
+        filename: 'guaca-movimientos.csv',
+        subject: 'Movimientos de Guaca',
+      );
 
-  Future<void> _exportJson(BuildContext context, WidgetRef ref) async {
-    final json = await ref.read(backupServiceProvider).buildJsonBackup();
-    await _shareString(json, 'guaca-respaldo.json', 'Respaldo de Guaca');
-  }
+  Future<void> _exportJson(BuildContext context, WidgetRef ref) => _export(
+        context,
+        build: () => ref.read(backupServiceProvider).buildJsonBackup(),
+        filename: 'guaca-respaldo.json',
+        subject: 'Respaldo de Guaca',
+      );
 
-  /// Escribe el contenido a un archivo temporal y abre el diálogo de compartir
-  /// del sistema (SharePlus no necesita BuildContext).
-  Future<void> _shareString(
-      String content, String filename, String subject) async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/$filename');
-    await file.writeAsString(content);
-    await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], subject: subject),
-    );
+  /// Genera el contenido, lo escribe a un archivo temporal y abre el diálogo de
+  /// compartir del sistema. Si algo falla (sin espacio, permiso, sin handler de
+  /// compartir), avisa con un SnackBar en vez de fallar en silencio (N20): para
+  /// una función de "respaldo" el usuario debe saber si NO se generó.
+  Future<void> _export(
+    BuildContext context, {
+    required Future<String> Function() build,
+    required String filename,
+    required String subject,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final content = await build();
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$filename');
+      await file.writeAsString(content);
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], subject: subject),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No se pudo exportar. Inténtalo de nuevo.')),
+      );
+    }
   }
 }
 
@@ -265,6 +283,7 @@ class _RateEditorDialog extends StatefulWidget {
 class _RateEditorDialogState extends State<_RateEditorDialog> {
   late final TextEditingController _controller;
   late DateTime _from;
+  String? _error;
 
   @override
   void initState() {
@@ -306,6 +325,7 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
               labelText: 'Valor',
               suffixText: widget.isRate ? '% E.A.' : null,
               prefixText: widget.isRate ? null : r'$ ',
+              errorText: _error,
             ),
             keyboardType: TextInputType.numberWithOptions(
               decimal: widget.isRate,
@@ -360,7 +380,11 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
       value = moneyOrZero(_controller.text).toDouble();
     }
     if (value == null || value <= 0) {
-      Navigator.of(context).pop();
+      // Antes se cerraba en silencio como si hubiera guardado y la app seguía
+      // con el valor viejo. Ahora avisa y no cierra (hallazgo N49).
+      setState(() => _error = widget.isRate
+          ? 'Escribe una tasa válida mayor que 0'
+          : 'Escribe un valor válido mayor que 0');
       return;
     }
     Navigator.of(context).pop((value: value, from: _from));

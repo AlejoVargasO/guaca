@@ -85,26 +85,36 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
     final description =
         _description.text.trim().isEmpty ? null : _description.text.trim();
 
-    if (widget.isEditing) {
-      await repo.updateDebt(
-        id: widget.debt!.id,
-        type: _type,
-        personName: _person.text.trim(),
-        description: description,
-        hasInterest: _hasInterest,
-        interestRate: _hasInterest ? _rateFraction() : null,
-        interestFrequency: _hasInterest ? _frequency : null,
+    try {
+      if (widget.isEditing) {
+        await repo.updateDebt(
+          id: widget.debt!.id,
+          type: _type,
+          personName: _person.text.trim(),
+          description: description,
+          hasInterest: _hasInterest,
+          interestRate: _hasInterest ? _rateFraction() : null,
+          interestFrequency: _hasInterest ? _frequency : null,
+        );
+      } else {
+        await repo.createDebt(
+          type: _type,
+          personName: _person.text.trim(),
+          description: description,
+          initialAmount: moneyOrZero(_amount.text),
+          hasInterest: _hasInterest,
+          interestRate: _hasInterest ? _rateFraction() : null,
+          interestFrequency: _hasInterest ? _frequency : null,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar la deuda. Inténtalo de nuevo.')),
       );
-    } else {
-      await repo.createDebt(
-        type: _type,
-        personName: _person.text.trim(),
-        description: description,
-        initialAmount: moneyOrZero(_amount.text),
-        hasInterest: _hasInterest,
-        interestRate: _hasInterest ? _rateFraction() : null,
-        interestFrequency: _hasInterest ? _frequency : null,
-      );
+      return;
     }
     if (mounted) Navigator.of(context).pop();
   }

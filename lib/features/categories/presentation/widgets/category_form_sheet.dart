@@ -65,20 +65,30 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final repo = ref.read(categoryRepositoryProvider);
-    if (widget.isEditing) {
-      await repo.updateCategory(
-        id: widget.category!.id,
-        name: _name.text.trim(),
-        icon: _icon,
-        color: _color,
+    try {
+      if (widget.isEditing) {
+        await repo.updateCategory(
+          id: widget.category!.id,
+          name: _name.text.trim(),
+          icon: _icon,
+          color: _color,
+        );
+      } else {
+        await repo.createCategory(
+          name: _name.text.trim(),
+          kind: widget.kind,
+          icon: _icon,
+          color: _color,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar la categoría. Inténtalo de nuevo.')),
       );
-    } else {
-      await repo.createCategory(
-        name: _name.text.trim(),
-        kind: widget.kind,
-        icon: _icon,
-        color: _color,
-      );
+      return;
     }
     if (mounted) Navigator.of(context).pop();
   }
