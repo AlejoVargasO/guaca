@@ -120,6 +120,11 @@ class StrategyPlan {
 
   final List<DebtPayoffResult> perDebt;
 
+  /// Saldo total adeudado al inicio (índice 0, ya con el abono único aplicado) y
+  /// al cerrar cada mes. Termina en 0 si el plan es factible. Es la curva del
+  /// **burndown** de deuda para los reportes (Fase 6).
+  final List<int> balanceByMonth;
+
   /// `false` si se alcanzó el tope de meses sin saldar todo.
   final bool feasible;
 
@@ -130,6 +135,7 @@ class StrategyPlan {
     required this.totalPaid,
     required this.monthlyBudget,
     required this.perDebt,
+    required this.balanceByMonth,
     required this.feasible,
   });
 }
@@ -228,6 +234,10 @@ StrategyPlan simulatePayoffStrategy({
           .fold<int>(0, (a, s) => a + s.debt.minimumNow) +
       extraPerMonth;
 
+  // Curva de burndown: saldo total adeudado al inicio (post-abono) y al cerrar
+  // cada mes. Alimenta el gráfico de la Fase 6.
+  final balanceByMonth = <int>[states.fold<int>(0, (a, s) => a + s.balance)];
+
   var month = 0;
   while (states.any((s) => s.active) && month < maxMonths) {
     month++;
@@ -278,6 +288,10 @@ StrategyPlan simulatePayoffStrategy({
       if (s.balance == 0 && s.payoffMonth == null) s.payoffMonth = month;
     }
 
+    // Registrar el saldo total al cerrar el mes (curva de burndown).
+    final totalBalance = states.fold<int>(0, (a, s) => a + s.balance);
+    balanceByMonth.add(totalBalance);
+
     // 5) Guard anti-fuga (la "trampa" a nivel de plan): si para una deuda el
     //    mínimo no cubre el interés, su saldo NO baja y crece mes a mes. Sin
     //    tope desbordaría el int de 64 bits y daría un "se saldó" falso con
@@ -287,10 +301,7 @@ StrategyPlan simulatePayoffStrategy({
     //    ritmo". El techo está muy por debajo del máximo del int, y el saldo no
     //    puede saltar de bajo el techo a desbordar en un mes (el factor de
     //    crecimiento mensual 1+i siempre es < 920).
-    if (states.where((s) => s.active).fold<int>(0, (a, s) => a + s.balance) >
-        _runawayCeiling) {
-      break;
-    }
+    if (totalBalance > _runawayCeiling) break;
   }
 
   final feasible = states.every((s) => !s.active);
@@ -311,6 +322,7 @@ StrategyPlan simulatePayoffStrategy({
     totalPaid: totalPaid,
     monthlyBudget: monthlyBudget,
     perDebt: perDebt,
+    balanceByMonth: balanceByMonth,
     feasible: feasible,
   );
 }

@@ -12,6 +12,7 @@ import 'package:guaca/features/dashboard/presentation/widgets/debt_summary_card.
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/presentation/reports_screen.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 
@@ -58,7 +59,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final accountsAsync = ref.watch(accountsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Inicio')),
+      appBar: AppBar(
+        title: const Text('Inicio'),
+        actions: [
+          IconButton(
+            tooltip: 'Reportes',
+            icon: const Icon(Icons.bar_chart_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ReportsScreen()),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => TransactionEntrySheet.show(context),
         icon: const Icon(Icons.add),

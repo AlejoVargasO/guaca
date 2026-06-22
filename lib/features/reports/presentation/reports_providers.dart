@@ -1,0 +1,115 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/tables/informal_debts_table.dart';
+import 'package:guaca/features/debts/domain/payoff_strategy.dart';
+import 'package:guaca/features/debts/domain/usura_status.dart';
+import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/category_breakdown.dart';
+import 'package:guaca/features/reports/domain/monthly_flow.dart';
+import 'package:guaca/features/transactions/data/transaction_view.dart';
+import 'package:guaca/features/transactions/domain/month_summary.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+
+/// Mes que mira el desglose de gastos del reporte. Propio (no el de Movimientos)
+/// para navegarlo sin afectar otras pantallas. Empieza en el mes en curso.
+class ReportMonth extends Notifier<DateTime> {
+  @override
+  DateTime build() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  void previous() => state = DateTime(state.year, state.month - 1);
+
+  /// Avanza un mes, sin pasar del mes en curso (en el futuro nunca hay gastos).
+  void next() {
+    final now = DateTime.now();
+    final current = DateTime(now.year, now.month);
+    final candidate = DateTime(state.year, state.month + 1);
+    if (!candidate.isAfter(current)) state = candidate;
+  }
+}
+
+final reportMonthProvider = NotifierProvider<ReportMonth, DateTime>(
+  ReportMonth.new,
+);
+
+/// Desglose de gastos por categoría del mes del reporte. Reactivo; reusa el
+/// stream del mes (cero queries nuevas) y preserva loading/error.
+final categoryBreakdownProvider =
+    Provider.autoDispose<AsyncValue<List<CategorySlice>>>((ref) {
+      final month = ref.watch(reportMonthProvider);
+      return ref
+          .watch(monthTransactionsProvider(month))
+          .whenData(expenseBreakdown);
+    });
+
+/// Flujo (ingresos/gastos) de los últimos 6 meses, del más viejo al más nuevo,
+/// para el gráfico de barras. Toma lo que haya cargado por mes (un mes que aún
+/// carga aporta 0; los streams se calientan al instante en local-first).
+final sixMonthFlowProvider = Provider.autoDispose<List<MonthlyFlow>>((ref) {
+  final now = DateTime.now();
+  final anchor = DateTime(now.year, now.month);
+  final months = [
+    for (var i = 5; i >= 0; i--) DateTime(anchor.year, anchor.month - i),
+  ];
+  final flows = <MonthlyFlow>[];
+  for (final m in months) {
+    final views =
+        ref.watch(monthTransactionsProvider(m)).value ??
+        const <TransactionView>[];
+    final summary = MonthSummary.fromViews(views);
+    flows.add(
+      MonthlyFlow(
+        month: m,
+        income: summary.income.pesos,
+        expense: summary.expense.pesos,
+      ),
+    );
+  }
+  return flows;
+});
+
+/// Plan (avalancha, solo mínimos) del que sale la curva de burndown de deuda.
+/// `null` si no hay deudas que el usuario deba.
+final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
+  final debts = ref.watch(planDebtsProvider);
+  if (debts.isEmpty) return null;
+  return simulatePayoffStrategy(
+    debts: debts,
+    strategy: PayoffStrategy.avalanche,
+  );
+});
+
+/// Usura de bajo monto vigente (fracción E.A.), para la tarjeta de tasas.
+final usuraBajoMontoProvider = StreamProvider<double?>((ref) {
+  return ref
+      .watch(financialParametersRepositoryProvider)
+      .watchValueFor('usura.bajo_monto');
+});
+
+/// UVT vigente (pesos), para la tarjeta de tasas de referencia.
+final uvtProvider = StreamProvider<double?>((ref) {
+  return ref.watch(financialParametersRepositoryProvider).watchValueFor('uvt');
+});
+
+/// Cuántas de tus deudas superan la usura de consumo (créditos + gota a gota).
+/// Concientización: alerta de usura en pantalla.
+final debtsOverUsuraProvider = Provider<int>((ref) {
+  final usura = ref.watch(usuraConsumoProvider).value;
+  if (usura == null) return 0;
+  final credits = ref.watch(creditsProvider).value ?? const [];
+  final informal = ref.watch(informalDebtsProvider).value ?? const [];
+  var count = 0;
+  for (final c in credits) {
+    if (c.currentBalance <= 0) continue; // ya saldado: no es deuda vigente
+    if (usuraLevelFor(c.tasaEa, usura) == UsuraLevel.over) count++;
+  }
+  for (final v in informal) {
+    // Solo lo que YO debo y con saldo vigente (las "me deben" son un activo).
+    if (v.debt.type != InformalDebtType.iOweThem || v.balance <= 0) continue;
+    final ea = informalEa(v.debt);
+    if (ea != null && usuraLevelFor(ea, usura) == UsuraLevel.over) count++;
+  }
+  return count;
+});

@@ -247,6 +247,33 @@ void main() {
     });
   });
 
+  group('balanceByMonth (curva de burndown)', () {
+    test('empieza en el saldo, termina en 0 y no crece', () {
+      final plan = simulatePayoffStrategy(
+        debts: [_loan('a', 1200000, 0, 100000)],
+        strategy: PayoffStrategy.snowball,
+      );
+      expect(plan.balanceByMonth.first, 1200000);
+      expect(plan.balanceByMonth.last, 0);
+      expect(plan.balanceByMonth.length, 13); // saldo inicial + 12 cierres
+      expect(plan.balanceByMonth.length, plan.totalMonths! + 1);
+      for (var i = 1; i < plan.balanceByMonth.length; i++) {
+        expect(plan.balanceByMonth[i],
+            lessThanOrEqualTo(plan.balanceByMonth[i - 1]));
+      }
+    });
+
+    test('el abono único baja el saldo inicial de la serie', () {
+      final plan = simulatePayoffStrategy(
+        debts: [_loan('a', 1000000, 0.02, 50000)],
+        strategy: PayoffStrategy.snowball,
+        extraPerMonth: 50000,
+        lumpSum: 300000,
+      );
+      expect(plan.balanceByMonth.first, 700000); // 1.000.000 - 300.000
+    });
+  });
+
   group('minimumOnlyBaseline', () {
     test('préstamos normales: suma intereses, sin "nunca paga"', () {
       final base = minimumOnlyBaseline([
