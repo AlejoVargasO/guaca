@@ -91,9 +91,18 @@ class BudgetRepository {
           .get();
       final alreadySet = current.map((b) => b.categoryId).toSet();
 
+      // No revivir presupuestos de categorías archivadas: el usuario las archivó
+      // justamente para dejar de gestionarlas (el alta normal tampoco las
+      // ofrece). Misma regla "solo categorías activas" en ambos caminos.
+      final archived = await (_db.select(_db.categories)
+            ..where((c) => c.archived.equals(true)))
+          .get();
+      final archivedIds = archived.map((c) => c.id).toSet();
+
       var copied = 0;
       for (final b in previous) {
         if (alreadySet.contains(b.categoryId)) continue;
+        if (archivedIds.contains(b.categoryId)) continue;
         await _db.into(_db.budgets).insert(
               BudgetsCompanion.insert(
                 categoryId: b.categoryId,

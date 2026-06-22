@@ -12,6 +12,29 @@ final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
   return BudgetRepository(ref.watch(databaseProvider));
 });
 
+/// Mes seleccionado en la pestaña Presupuesto. Es **propio** (no comparte el de
+/// Movimientos): antes navegar el mes en una pestaña cambiaba la otra y podías
+/// fijar un presupuesto en el mes equivocado (hallazgo H9). Igual que Reportes,
+/// cada superficie recuerda su propio mes. No avanza más allá del mes en curso.
+class BudgetMonth extends Notifier<DateTime> {
+  @override
+  DateTime build() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  void previous() => state = DateTime(state.year, state.month - 1);
+
+  void next() {
+    final candidate = DateTime(state.year, state.month + 1);
+    final now = DateTime.now();
+    if (!candidate.isAfter(DateTime(now.year, now.month))) state = candidate;
+  }
+}
+
+final budgetMonthProvider =
+    NotifierProvider<BudgetMonth, DateTime>(BudgetMonth.new);
+
 /// Presupuestos (con su categoría) de un mes. `family` por mes + `autoDispose`,
 /// mismo patrón que `monthTransactionsProvider`.
 final monthBudgetsProvider =

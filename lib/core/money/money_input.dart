@@ -57,6 +57,10 @@ String groupThousands(int value) {
   return negative ? '-$text' : text;
 }
 
+/// Atajo: el valor entero de pesos de un campo, o 0 si está vacío/ inválido.
+/// Para usar tras validar (cuando ya sabes que el texto es válido).
+int moneyOrZero(String text) => Money.tryParse(text)?.pesos ?? 0;
+
 /// Validador central para campos de dinero, usado en los `validator:` de los
 /// formularios. Devuelve `null` si es válido, o un mensaje de error claro.
 ///

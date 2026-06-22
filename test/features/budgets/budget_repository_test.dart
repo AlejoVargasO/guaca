@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -86,5 +87,26 @@ void main() {
     };
     expect(byCat[mercadoId], 999000); // intacto
     expect(byCat[transporteId], 100000); // copiado de mayo
+  });
+
+  test('copyFromPreviousMonth NO revive presupuestos de categorías archivadas',
+      () async {
+    final antojosId = await newCategory('Antojos', 'otros');
+    await repo.setBudget(
+        categoryId: mercadoId, year: 2026, month: 5, monthlyLimit: 400000);
+    await repo.setBudget(
+        categoryId: antojosId, year: 2026, month: 5, monthlyLimit: 50000);
+
+    // Archivar 'Antojos' después de presupuestarla en mayo.
+    await (db.update(db.categories)..where((c) => c.id.equals(antojosId)))
+        .write(const CategoriesCompanion(archived: Value(true)));
+
+    final copied = await repo.copyFromPreviousMonth(year: 2026, month: 6);
+    expect(copied, 1); // solo Mercado; Antojos archivada se omite
+
+    final june = await repo.watchMonthBudgets(2026, 6).first;
+    final cats = june.map((v) => v.budget.categoryId).toSet();
+    expect(cats.contains(mercadoId), isTrue);
+    expect(cats.contains(antojosId), isFalse);
   });
 }

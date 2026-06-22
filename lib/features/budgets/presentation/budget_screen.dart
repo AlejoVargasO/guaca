@@ -17,7 +17,7 @@ class BudgetScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(selectedMonthProvider);
+    final month = ref.watch(budgetMonthProvider);
     final statusesAsync = ref.watch(budgetStatusesProvider(month));
     // ¿El mes anterior tiene presupuestos que copiar? (para el estado vacío)
     final previousMonth = DateTime(month.year, month.month - 1);
@@ -36,9 +36,9 @@ class BudgetScreen extends ConsumerWidget {
         children: [
           MonthNavigator(
             month: month,
-            onPrevious: () =>
-                ref.read(selectedMonthProvider.notifier).previous(),
-            onNext: () => ref.read(selectedMonthProvider.notifier).next(),
+            canGoNext: isBeforeCurrentMonth(month),
+            onPrevious: () => ref.read(budgetMonthProvider.notifier).previous(),
+            onNext: () => ref.read(budgetMonthProvider.notifier).next(),
           ),
           Expanded(
             child: statusesAsync.when(

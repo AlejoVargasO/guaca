@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/categories/presentation/widgets/category_avatar.dart';
-import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
 /// Hoja inferior para **fijar o editar** el límite de presupuesto de una
 /// categoría en el mes seleccionado. Mismo molde que `TransactionEntrySheet`.
@@ -41,8 +40,9 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    _limitController =
-        TextEditingController(text: e != null ? e.limit.pesos.toString() : '');
+    _limitController = TextEditingController(
+      text: e != null ? groupThousands(e.limit.pesos) : '',
+    );
     _categoryId = e?.categoryId;
   }
 
@@ -52,8 +52,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     super.dispose();
   }
 
-  int _parseLimit() =>
-      int.tryParse(_limitController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  int _parseLimit() => moneyOrZero(_limitController.text);
 
   Future<void> _save(DateTime month) async {
     if (!_formKey.currentState!.validate()) return;
@@ -83,15 +82,18 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final month = ref.watch(selectedMonthProvider);
+    final month = ref.watch(budgetMonthProvider);
     final isEditing = widget.isEditing;
 
     // Para el alta: categorías de gasto que aún no tienen presupuesto este mes.
+    // El conjunto "ya presupuestadas" se deriva de monthBudgetsProvider (que NO
+    // depende del stream de transacciones): así, aunque el gasto del mes aún
+    // cargue, el selector nunca ofrece una categoría ya presupuestada (evita
+    // sobrescribir un límite existente sin avisar).
     final allExpense =
         ref.watch(expenseCategoriesProvider).value ?? const <Category>[];
-    final budgeted = (ref.watch(budgetStatusesProvider(month)).value ??
-            const <BudgetStatus>[])
-        .map((s) => s.categoryId)
+    final budgeted = (ref.watch(monthBudgetsProvider(month)).value ?? const [])
+        .map((v) => v.budget.categoryId)
         .toSet();
     final available = allExpense.where((c) => !budgeted.contains(c.id)).toList();
     final noneAvailable = !isEditing && available.isEmpty;
@@ -159,8 +161,9 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                 ),
                 style: theme.textTheme.headlineSmall,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (_) => _parseLimit() <= 0 ? 'Escribe un límite' : null,
+                inputFormatters: [ThousandsSeparatorInputFormatter()],
+                validator: (v) =>
+                    validateMoney(v, emptyMessage: 'Escribe un límite'),
               ),
               const SizedBox(height: 24),
               FilledButton(
