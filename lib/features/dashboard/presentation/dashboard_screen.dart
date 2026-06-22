@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
@@ -34,23 +36,41 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   late final AppLifecycleListener _lifecycle;
+  Timer? _monthRolloverTimer;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _refreshCurrentMonth);
+    _scheduleMonthRollover();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _monthRolloverTimer?.cancel();
     super.dispose();
   }
 
-  /// Al volver a primer plano, si cambió el mes (cruzamos el fin de mes con la
-  /// app abierta en segundo plano), refresca "este mes" en TODA la app, no solo
-  /// en el Dashboard: Movimientos, Presupuesto y Reportes que estuvieran en
-  /// "este mes" (sin que el usuario navegara) saltan al mes nuevo.
+  /// Programa un disparo al inicio del próximo mes. Cubre el caso de la app en
+  /// PRIMER PLANO cruzando la medianoche de fin de mes, donde `onResume` nunca
+  /// llega y "este mes" se quedaba en el mes viejo (hallazgo N35). Al disparar,
+  /// refresca y reprograma para el siguiente mes.
+  void _scheduleMonthRollover() {
+    _monthRolloverTimer?.cancel();
+    final now = DateTime.now();
+    final nextMonth = DateTime(now.year, now.month + 1, 1);
+    _monthRolloverTimer = Timer(nextMonth.difference(now), () {
+      _refreshCurrentMonth();
+      _scheduleMonthRollover();
+    });
+  }
+
+  /// Al volver a primer plano (o al cruzar el fin de mes), si cambió el mes,
+  /// refresca "este mes" en TODA la app, no solo en el Dashboard: Movimientos,
+  /// Presupuesto y Reportes que estuvieran en "este mes" (sin que el usuario
+  /// navegara) saltan al mes nuevo, junto con el ingreso/DTI derivado y las
+  /// tasas de referencia, que anclaban su fecha al construirse (N10, N46).
   void _refreshCurrentMonth() {
     final now = DateTime.now();
     final thisMonth = DateTime(now.year, now.month);
@@ -59,6 +79,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ref.read(selectedMonthProvider.notifier).syncToCurrentMonthIfAuto();
       ref.read(budgetMonthProvider.notifier).syncToCurrentMonthIfAuto();
       ref.read(reportMonthProvider.notifier).syncToCurrentMonthIfAuto();
+      // Estos calculan su "ahora" con DateTime.now() / fijan la fecha de vigencia
+      // al construir el stream, así que invalidar currentMonthProvider no basta:
+      // los reconstruimos para que el DTI/ingreso y la usura/UVT no queden
+      // anclados a la ventana del mes viejo (N10, N46).
+      ref.invalidate(derivedMonthlyIncomeProvider);
+      ref.invalidate(monthlyFlowProvider);
+      ref.invalidate(usuraConsumoProvider);
+      ref.invalidate(usuraBajoMontoProvider);
+      ref.invalidate(uvtProvider);
     }
   }
 
