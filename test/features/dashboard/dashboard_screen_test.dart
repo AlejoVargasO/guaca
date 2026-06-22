@@ -5,6 +5,8 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/budgets/domain/budget_status.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
@@ -66,6 +68,8 @@ void main() {
           monthTransactionsProvider
               .overrideWith((ref, month) => Stream.value(views)),
           recentTransactionsProvider.overrideWith((ref) => Stream.value(views)),
+          budgetStatusesProvider.overrideWith(
+              (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),
@@ -103,6 +107,8 @@ void main() {
               (ref, month) => Stream.value(const <TransactionView>[])),
           recentTransactionsProvider
               .overrideWith((ref) => Stream.value(const <TransactionView>[])),
+          budgetStatusesProvider.overrideWith(
+              (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),

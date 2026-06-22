@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
+import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_form_sheet.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/accounts_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/balance_hero.dart';
+import 'package:guaca/features/dashboard/presentation/widgets/budget_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
@@ -62,11 +64,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       body: accountsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => const _DashboardError(),
+        error: (e, _) => const FriendlyErrorView(),
         data: (accounts) {
           final total = ref.watch(totalBalanceProvider);
           final month = ref.watch(currentMonthProvider);
           final summary = ref.watch(currentMonthSummaryProvider);
+          final budgetHighlight = ref.watch(budgetHighlightProvider);
           final recent = ref.watch(recentTransactionsProvider).value ??
               const <TransactionView>[];
 
@@ -76,6 +79,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               BalanceHero(total: total, month: summary),
               const SizedBox(height: 12),
               MonthFlowCard(month: month, summary: summary),
+              if (budgetHighlight != null) ...[
+                const SizedBox(height: 12),
+                BudgetSummaryCard(
+                  highlight: budgetHighlight,
+                  onSeeAll: () => ref
+                      .read(homeTabProvider.notifier)
+                      .select(HomeTab.presupuesto),
+                ),
+              ],
               const SizedBox(height: 12),
               AccountsSummaryCard(
                 accounts: accounts,
@@ -95,41 +107,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-/// Estado de error en tono amable y en español (en vez del volcado técnico).
-class _DashboardError extends StatelessWidget {
-  const _DashboardError();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.cloud_off_outlined,
-                size: 56, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(height: 16),
-            Text(
-              'No pudimos cargar tu información.',
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Vuelve a abrir la app o inténtalo de nuevo en un momento.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
       ),
     );
   }

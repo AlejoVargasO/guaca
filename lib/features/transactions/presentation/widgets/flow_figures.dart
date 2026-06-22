@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:guaca/core/theme/app_colors.dart';
+import 'package:guaca/core/widgets/labeled_figure.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 
 /// Fila de tres cifras de un mes: **Ingresos / Gastos / Neto**.
@@ -12,8 +13,9 @@ import 'package:guaca/features/transactions/domain/month_summary.dart';
 ///   `intl` en los negativos. Así el glifo es consistente con el resto de la app.
 /// - El **neto en cero** se pinta neutro (ni ganancia ni pérdida).
 ///
-/// Es un widget compartido: lo usan el Dashboard (tarjeta de flujo) y la pantalla
-/// de Movimientos (resumen del mes), para que nunca se desincronicen.
+/// Cada cifra es un [LabeledFigure] compartido (mismo que el encabezado de
+/// Presupuesto). Lo usan el Dashboard (tarjeta de flujo) y la pantalla de
+/// Movimientos (resumen del mes), para que nunca se desincronicen.
 class FlowFigures extends StatelessWidget {
   final MonthSummary summary;
 
@@ -33,17 +35,17 @@ class FlowFigures extends StatelessWidget {
 
     return Row(
       children: [
-        _Figure(
+        LabeledFigure(
           label: 'Ingresos',
           text: '+ ${summary.income.format()}',
           color: AppColors.income,
         ),
-        _Figure(
+        LabeledFigure(
           label: 'Gastos',
           text: '− ${summary.expense.format()}',
           color: AppColors.expense,
         ),
-        _Figure(
+        LabeledFigure(
           label: 'Neto',
           text: netSign.isEmpty
               ? net.abs.format()
@@ -51,34 +53,6 @@ class FlowFigures extends StatelessWidget {
           color: netColor,
         ),
       ],
-    );
-  }
-}
-
-class _Figure extends StatelessWidget {
-  final String label;
-  final String text;
-  final Color color;
-
-  const _Figure({required this.label, required this.text, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Column(
-        children: [
-          Text(label, style: theme.textTheme.labelMedium),
-          const SizedBox(height: 4),
-          Text(
-            text,
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.bold, color: color),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
     );
   }
 }

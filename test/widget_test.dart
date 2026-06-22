@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/budgets/domain/budget_status.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -21,6 +23,9 @@ void main() {
               (ref, month) => Stream.value(const <TransactionView>[])),
           recentTransactionsProvider
               .overrideWith((ref) => Stream.value(const <TransactionView>[])),
+          // El Dashboard lee el resumen de presupuestos; sin tocar la BD real.
+          budgetStatusesProvider.overrideWith(
+              (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
         ],
         child: const GuacaApp(),
       ),

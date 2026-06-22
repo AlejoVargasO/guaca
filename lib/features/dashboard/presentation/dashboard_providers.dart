@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/features/budgets/domain/budget_status.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -41,4 +43,19 @@ final currentMonthSummaryProvider = Provider<MonthSummary>((ref) {
 final recentTransactionsProvider =
     StreamProvider<List<TransactionView>>((ref) {
   return ref.watch(transactionRepositoryProvider).watchRecent(limit: 5);
+});
+
+/// Resumen de presupuestos del mes en curso para la tarjeta del Dashboard: el
+/// caso más crítico y cuántas categorías están en alerta. `null` si el usuario
+/// no ha fijado ningún presupuesto este mes (entonces no mostramos la tarjeta).
+final budgetHighlightProvider = Provider<BudgetHighlight?>((ref) {
+  final month = ref.watch(currentMonthProvider);
+  final statuses = ref.watch(budgetStatusesProvider(month)).value ??
+      const <BudgetStatus>[];
+  if (statuses.isEmpty) return null;
+  final sorted = [...statuses]..sort((a, b) => b.fraction.compareTo(a.fraction));
+  final alertCount = statuses
+      .where((s) => s.level == BudgetLevel.danger || s.level == BudgetLevel.over)
+      .length;
+  return BudgetHighlight(worst: sorted.first, alertCount: alertCount);
 });

@@ -1,0 +1,52 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:guaca/core/database/app_database.dart';
+
+void main() {
+  test('migración v3 → v4 crea la tabla budgets y conserva los datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      // 1) Crea una base completa (onCreate, v4) y luego la "rebaja" a v3:
+      //    eliminamos la tabla que introdujo la v4 y fijamos user_version = 3,
+      //    para que al reabrir Drift crea que viene de la v3 y corra la migración.
+      var db = AppDatabase(NativeDatabase(file));
+      // Forzar apertura + sembrado de categorías por defecto (beforeOpen).
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+      await db.customStatement('DROP TABLE budgets');
+      await db.customStatement('PRAGMA user_version = 3');
+      await db.close();
+
+      // 2) Reabre: Drift ve user_version=3 < schemaVersion=4 y ejecuta
+      //    onUpgrade(3, 4) → createTable(budgets).
+      db = AppDatabase(NativeDatabase(file));
+
+      // Los datos de la v3 siguen ahí (no se perdieron en la migración).
+      final categories = await db.select(db.categories).get();
+      expect(categories.length, seeded);
+
+      // Y la tabla budgets existe y es usable.
+      final catId = categories.first.id;
+      await db.into(db.budgets).insert(
+            BudgetsCompanion.insert(
+              categoryId: catId,
+              year: 2026,
+              month: 6,
+              monthlyLimit: 400000,
+            ),
+          );
+      final budgets = await db.select(db.budgets).get();
+      expect(budgets.length, 1);
+      expect(budgets.first.monthlyLimit, 400000);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+}

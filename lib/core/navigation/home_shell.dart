@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
 import 'package:guaca/features/accounts/presentation/accounts_screen.dart';
+import 'package:guaca/features/budgets/presentation/budget_screen.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:guaca/features/transactions/presentation/transactions_screen.dart';
 
@@ -38,6 +39,7 @@ class HomeShell extends ConsumerWidget {
   Widget _screenFor(HomeTab tab) => switch (tab) {
         HomeTab.inicio => const DashboardScreen(),
         HomeTab.movimientos => const TransactionsScreen(),
+        HomeTab.presupuesto => const BudgetScreen(),
         HomeTab.cuentas => const AccountsScreen(),
       };
 
@@ -51,6 +53,11 @@ class HomeShell extends ConsumerWidget {
             icon: Icon(Icons.swap_vert_outlined),
             selectedIcon: Icon(Icons.swap_vert),
             label: 'Movimientos',
+          ),
+        HomeTab.presupuesto => const NavigationDestination(
+            icon: Icon(Icons.savings_outlined),
+            selectedIcon: Icon(Icons.savings),
+            label: 'Presupuesto',
           ),
         HomeTab.cuentas => const NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),

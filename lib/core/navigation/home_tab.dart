@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Las pestañas principales de la app, en el orden en que aparecen en la barra
 /// inferior. El `index` de cada valor es la posición que ocupa.
-enum HomeTab { inicio, movimientos, cuentas }
+enum HomeTab { inicio, movimientos, presupuesto, cuentas }
 
 /// Controla qué pestaña está seleccionada en el [HomeShell].
 ///

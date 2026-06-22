@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/features/transactions/presentation/widgets/flow_figures.dart';
+import 'package:guaca/features/transactions/presentation/widgets/month_navigator.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_row.dart';
 
@@ -25,7 +26,12 @@ class TransactionsScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          _MonthNavigator(month: month),
+          MonthNavigator(
+            month: month,
+            onPrevious: () =>
+                ref.read(selectedMonthProvider.notifier).previous(),
+            onNext: () => ref.read(selectedMonthProvider.notifier).next(),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: _SummaryBar(summary: summary),
@@ -48,34 +54,6 @@ class TransactionsScreen extends ConsumerWidget {
                 );
               },
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MonthNavigator extends ConsumerWidget {
-  final DateTime month;
-  const _MonthNavigator({required this.month});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final label = MaterialLocalizations.of(context).formatMonthYear(month);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            onPressed: () =>
-                ref.read(selectedMonthProvider.notifier).previous(),
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Text(label, style: Theme.of(context).textTheme.titleMedium),
-          IconButton(
-            onPressed: () => ref.read(selectedMonthProvider.notifier).next(),
-            icon: const Icon(Icons.chevron_right),
           ),
         ],
       ),

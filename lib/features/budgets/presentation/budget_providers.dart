@@ -1,0 +1,75 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/database_provider.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/features/budgets/data/budget_repository.dart';
+import 'package:guaca/features/budgets/data/budget_view.dart';
+import 'package:guaca/features/budgets/domain/budget_status.dart';
+import 'package:guaca/features/transactions/data/transaction_view.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+
+final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
+  return BudgetRepository(ref.watch(databaseProvider));
+});
+
+/// Presupuestos (con su categoría) de un mes. `family` por mes + `autoDispose`,
+/// mismo patrón que `monthTransactionsProvider`.
+final monthBudgetsProvider =
+    StreamProvider.autoDispose.family<List<BudgetView>, DateTime>((ref, month) {
+  return ref
+      .watch(budgetRepositoryProvider)
+      .watchMonthBudgets(month.year, month.month);
+});
+
+/// Gasto por categoría (categoryId → pesos) a partir de los movimientos de un
+/// mes: solo gastos (los ingresos no consumen presupuesto), ignora los sin
+/// categoría.
+Map<int, int> _spentByCategory(List<TransactionView> views) {
+  final result = <int, int>{};
+  for (final v in views) {
+    final t = v.transaction;
+    if (t.type != TransactionType.expense || t.categoryId == null) continue;
+    result.update(t.categoryId!, (acc) => acc + t.amount,
+        ifAbsent: () => t.amount);
+  }
+  return result;
+}
+
+/// Semáforo del mes: combina los presupuestos con el gasto del mes (derivado de
+/// `monthTransactionsProvider`, que el Dashboard y Movimientos ya tienen
+/// cacheado: cero queries nuevas).
+///
+/// Propaga loading/error de **cualquiera** de los dos streams: así el semáforo
+/// nunca se pinta con un gasto provisional de 0 (todo verde) mientras cargan las
+/// transacciones, ni esconde un error de esa consulta. Reactivo a cambios en
+/// presupuestos y en transacciones.
+final budgetStatusesProvider =
+    Provider.autoDispose.family<AsyncValue<List<BudgetStatus>>, DateTime>(
+        (ref, month) {
+  final budgetsAsync = ref.watch(monthBudgetsProvider(month));
+  final txAsync = ref.watch(monthTransactionsProvider(month));
+
+  return budgetsAsync.when(
+    loading: () => const AsyncValue.loading(),
+    error: AsyncValue.error,
+    data: (views) => txAsync.when(
+      loading: () => const AsyncValue.loading(),
+      error: AsyncValue.error,
+      data: (txs) {
+        final spent = _spentByCategory(txs);
+        return AsyncValue.data([
+          for (final v in views)
+            BudgetStatus(
+              categoryId: v.budget.categoryId,
+              categoryName: v.category?.name ?? 'Categoría',
+              categoryIcon: v.category?.icon ?? 'otros',
+              categoryColor: v.category?.color ?? 0xFF546E7A,
+              categoryArchived: v.category?.archived ?? false,
+              limit: Money(v.budget.monthlyLimit),
+              spent: Money(spent[v.budget.categoryId] ?? 0),
+            ),
+        ]);
+      },
+    ),
+  );
+});
