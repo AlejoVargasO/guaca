@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/notifications/notification_providers.dart';
+import 'package:guaca/features/budgets/data/budget_alert_service.dart';
 import 'package:guaca/features/budgets/data/budget_repository.dart';
 import 'package:guaca/features/budgets/data/budget_view.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
@@ -10,6 +12,14 @@ import 'package:guaca/features/transactions/presentation/transaction_providers.d
 
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
   return BudgetRepository(ref.watch(databaseProvider));
+});
+
+/// Servicio que dispara el aviso de presupuesto al cruzar el umbral.
+final budgetAlertServiceProvider = Provider<BudgetAlertService>((ref) {
+  return BudgetAlertService(
+    ref.watch(budgetRepositoryProvider),
+    ref.watch(notificationServiceProvider),
+  );
 });
 
 /// Mes seleccionado en la pestaña Presupuesto. Es **propio** (no comparte el de

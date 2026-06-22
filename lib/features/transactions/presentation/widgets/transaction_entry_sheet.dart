@@ -5,6 +5,7 @@ import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
@@ -114,6 +115,14 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
             type: _type,
             accountId: accountId,
             categoryId: _categoryId,
+          );
+    }
+
+    // Aviso de presupuesto: si este gasto cruzó el umbral de su categoría.
+    if (_type == TransactionType.expense) {
+      await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+            categoryId: _categoryId,
+            date: _date,
           );
     }
 

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/notifications/notification_providers.dart';
+import 'package:guaca/core/notifications/notification_service.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
@@ -11,12 +13,27 @@ import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/main.dart';
 
+/// Notificaciones de mentira: en el entorno de test no existe el plugin nativo.
+class _NoopNotifications extends NotificationService {
+  @override
+  Future<void> init() async {}
+  @override
+  Future<void> requestPermission() async {}
+  @override
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+  }) async {}
+}
+
 void main() {
   testWidgets('La app arranca en Inicio con las tres pestañas',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          notificationServiceProvider.overrideWith((ref) => _NoopNotifications()),
           // Sin tocar la base de datos real: todo vacío.
           accountsProvider
               .overrideWith((ref) => Stream.value(const <Account>[])),

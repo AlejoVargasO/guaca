@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/budgets/data/budget_view.dart';
 
 /// Acceso a datos de presupuestos mensuales por categoría.
@@ -36,6 +37,41 @@ class BudgetRepository {
               )
               .toList(),
         );
+  }
+
+  /// Estado puntual de una categoría en un mes: su límite, lo gastado (suma de
+  /// gastos de la categoría en el mes) y su nombre. `null` si no tiene
+  /// presupuesto ese mes. Para el aviso de presupuesto tras registrar un gasto.
+  Future<({int limit, int spent, String name})?> statusFor(
+    int categoryId,
+    int year,
+    int month,
+  ) async {
+    final budget = await (_db.select(_db.budgets)
+          ..where((b) =>
+              b.categoryId.equals(categoryId) &
+              b.year.equals(year) &
+              b.month.equals(month)))
+        .getSingleOrNull();
+    if (budget == null) return null;
+
+    final start = DateTime(year, month, 1);
+    final end = DateTime(year, month + 1, 1);
+    final sumExp = _db.transactions.amount.sum();
+    final spentRow = await (_db.selectOnly(_db.transactions)
+          ..addColumns([sumExp])
+          ..where(_db.transactions.categoryId.equals(categoryId) &
+              _db.transactions.type.equalsValue(TransactionType.expense) &
+              _db.transactions.date.isBiggerOrEqualValue(start) &
+              _db.transactions.date.isSmallerThanValue(end)))
+        .getSingle();
+    final spent = spentRow.read(sumExp) ?? 0;
+
+    final cat = await (_db.select(_db.categories)
+          ..where((c) => c.id.equals(categoryId)))
+        .getSingleOrNull();
+
+    return (limit: budget.monthlyLimit, spent: spent, name: cat?.name ?? 'categoría');
   }
 
   /// Fija o actualiza el límite de una categoría para un mes (upsert sobre la

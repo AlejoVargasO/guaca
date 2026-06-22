@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Notificaciones locales (alertas de presupuesto). Android 13+ exige
+         pedir este permiso en tiempo de ejecución (flutter_local_notifications). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="guaca"
         android:name="${applicationName}"
