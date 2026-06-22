@@ -97,10 +97,13 @@ final monthlyFlowProvider =
   return flows;
 });
 
-/// Plan del que sale la curva de burndown de deuda. Usa los **mismos mandos**
-/// (extra, abono único y estrategia) que el usuario configuró en la pantalla
-/// "Plan" (planSettingsProvider), para que la curva y la fecha "libre de deudas"
-/// coincidan entre Reportes y el Plan (H8). `null` si no hay deudas.
+/// Plan del que sale la curva de burndown de deuda. Refleja el plan **REAL
+/// recurrente** que el usuario configuró en "Plan": el pago extra mensual y la
+/// estrategia (extra + estrategia de planSettingsProvider). NO incluye el
+/// `lumpSum`: ese es un mando de SIMULACIÓN ("¿y si das un abono único hoy?")
+/// que el usuario no ha pagado; meterlo aquí mostraba en Reportes una deuda de
+/// hoy y una fecha "libre de deudas" FALSAS, en contradicción con el Dashboard
+/// (hallazgo N3, y elimina el burndown degenerado N31). `null` si no hay deudas.
 final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
   final debts = ref.watch(planDebtsProvider);
   if (debts.isEmpty) return null;
@@ -109,7 +112,7 @@ final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
     debts: debts,
     strategy: settings.strategy,
     extraPerMonth: settings.extra,
-    lumpSum: settings.lumpSum,
+    // lumpSum deliberadamente 0: el burndown es el plan recurrente, no el what-if.
   );
 });
 

@@ -24,6 +24,15 @@ class DebtBurndownCard extends ConsumerWidget {
         ? '$stratLabel, +${Money(settings.extra).format()}/mes'
         : 'solo mínimos, $stratLabel';
 
+    // Serie degenerada (sin deuda pendiente / se salda "hoy"): un solo punto
+    // haría un LineChart raro y un copy "Quedas libre en ya". Mostramos un
+    // mensaje en su lugar (N31).
+    final degenerate = plan.feasible &&
+        (plan.totalMonths == null ||
+            plan.totalMonths! <= 0 ||
+            plan.balanceByMonth.length < 2);
+    final showChart = plan.feasible && !degenerate;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -36,17 +45,19 @@ class DebtBurndownCard extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              plan.feasible
-                  ? 'Hoy debes ${Money(plan.balanceByMonth.first).format()}. '
-                        'Quedas libre en ${formatMonths(plan.totalMonths!)} · '
-                        '${freeDateLabel(plan.totalMonths!)} ($planLabel).'
-                  : 'A este ritmo ($planLabel) la deuda no se acaba. Sube tu '
-                        'pago extra en el plan para verla bajar.',
+              degenerate
+                  ? 'No tienes deuda pendiente en el plan. ¡Vas al día!'
+                  : plan.feasible
+                      ? 'Hoy debes ${Money(plan.balanceByMonth.first).format()}. '
+                            'Quedas libre en ${formatMonths(plan.totalMonths!)} · '
+                            '${freeDateLabel(plan.totalMonths!)} ($planLabel).'
+                      : 'A este ritmo ($planLabel) la deuda no se acaba. Sube tu '
+                            'pago extra en el plan para verla bajar.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (plan.feasible) ...[
+            if (showChart) ...[
               const SizedBox(height: 16),
               SizedBox(height: 200, child: _BurndownChart(plan: plan)),
               const SizedBox(height: 4),
