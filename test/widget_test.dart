@@ -5,6 +5,8 @@ import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
+import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/main.dart';
@@ -26,6 +28,11 @@ void main() {
           // El Dashboard lee el resumen de presupuestos; sin tocar la BD real.
           budgetStatusesProvider.overrideWith(
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
+          // La pestaña Deudas está montada (IndexedStack); sin tocar la BD real.
+          creditsProvider.overrideWith((ref) => Stream.value(const <Credit>[])),
+          informalDebtsProvider.overrideWith(
+              (ref) => const AsyncValue.data(<InformalDebtView>[])),
+          usuraConsumoProvider.overrideWith((ref) => Stream.value(null)),
         ],
         child: const GuacaApp(),
       ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 
 void main() {
   test('migración v3 → v4 crea la tabla budgets y conserva los datos',
@@ -43,6 +44,43 @@ void main() {
       final budgets = await db.select(db.budgets).get();
       expect(budgets.length, 1);
       expect(budgets.first.monthlyLimit, 400000);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('migración v4 → v5 crea las tablas de deudas y conserva los datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig5_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      // 1) Base completa (v5) → "rebajar" a v4: quitar las tablas de la v5 y
+      //    fijar user_version = 4.
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+      await db.customStatement('DROP TABLE informal_debt_entries');
+      await db.customStatement('DROP TABLE informal_debts');
+      await db.customStatement('DROP TABLE credits');
+      await db.customStatement('PRAGMA user_version = 4');
+      await db.close();
+
+      // 2) Reabrir: Drift corre onUpgrade(4, 5) → crea las tablas de deudas.
+      db = AppDatabase(NativeDatabase(file));
+      expect((await db.select(db.categories).get()).length, seeded);
+
+      await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.loan,
+              name: 'Préstamo',
+              currentBalance: 1000000,
+              tasaEa: 0.24,
+            ),
+          );
+      expect((await db.select(db.credits).get()).length, 1);
 
       await db.close();
     } finally {

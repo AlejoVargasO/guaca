@@ -4,6 +4,7 @@ import 'package:guaca/core/navigation/home_tab.dart';
 import 'package:guaca/features/accounts/presentation/accounts_screen.dart';
 import 'package:guaca/features/budgets/presentation/budget_screen.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:guaca/features/debts/presentation/debts_screen.dart';
 import 'package:guaca/features/transactions/presentation/transactions_screen.dart';
 
 /// Contenedor principal con la barra de navegación inferior. Mantiene el estado
@@ -39,6 +40,7 @@ class HomeShell extends ConsumerWidget {
   Widget _screenFor(HomeTab tab) => switch (tab) {
         HomeTab.inicio => const DashboardScreen(),
         HomeTab.movimientos => const TransactionsScreen(),
+        HomeTab.deudas => const DebtsScreen(),
         HomeTab.presupuesto => const BudgetScreen(),
         HomeTab.cuentas => const AccountsScreen(),
       };
@@ -53,6 +55,11 @@ class HomeShell extends ConsumerWidget {
             icon: Icon(Icons.swap_vert_outlined),
             selectedIcon: Icon(Icons.swap_vert),
             label: 'Movimientos',
+          ),
+        HomeTab.deudas => const NavigationDestination(
+            icon: Icon(Icons.credit_card_outlined),
+            selectedIcon: Icon(Icons.credit_card),
+            label: 'Deudas',
           ),
         HomeTab.presupuesto => const NavigationDestination(
             icon: Icon(Icons.savings_outlined),

@@ -6,7 +6,9 @@ import 'default_categories.dart';
 import 'tables/accounts_table.dart';
 import 'tables/budgets_table.dart';
 import 'tables/categories_table.dart';
+import 'tables/credits_table.dart';
 import 'tables/financial_parameters.dart';
+import 'tables/informal_debts_table.dart';
 import 'tables/transactions_table.dart';
 
 // El generador de Drift crea este archivo (app_database.g.dart) a partir de las
@@ -19,7 +21,16 @@ part 'app_database.g.dart';
 /// es instantánea. (Más adelante, en la Fase 7, sincronizaremos esto con el
 /// PostgreSQL del servidor, pero el dato local siempre manda.)
 @DriftDatabase(
-  tables: [Accounts, Categories, Transactions, FinancialParameters, Budgets],
+  tables: [
+    Accounts,
+    Categories,
+    Transactions,
+    FinancialParameters,
+    Budgets,
+    Credits,
+    InformalDebts,
+    InformalDebtEntries,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
@@ -27,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -48,6 +59,12 @@ class AppDatabase extends _$AppDatabase {
           // v3 → v4: presupuestos mensuales por categoría (Fase 4).
           if (from < 4) {
             await m.createTable(budgets);
+          }
+          // v4 → v5: motor de deudas (Fase 5) — créditos formales e informales.
+          if (from < 5) {
+            await m.createTable(credits);
+            await m.createTable(informalDebts);
+            await m.createTable(informalDebtEntries);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.
@@ -71,6 +88,37 @@ class AppDatabase extends _$AppDatabase {
                   ),
                 );
               }
+            });
+          }
+
+          // Sembrar parámetros financieros base si la tabla está vacía
+          // (idempotente). Son el "piso" para que el motor de deudas funcione sin
+          // internet desde el primer arranque; luego el servidor (Fase 7) empuja
+          // los valores mensuales. Valores vigentes junio 2026 (informe §2/§3).
+          final paramsExisting = await select(financialParameters).get();
+          if (paramsExisting.isEmpty) {
+            final usuraVigencia = DateTime(2026, 6, 1);
+            await batch((b) {
+              b.insertAll(financialParameters, [
+                FinancialParametersCompanion.insert(
+                  key: 'usura.consumo',
+                  effectiveFrom: usuraVigencia,
+                  value: 0.2879, // 28,79% E.A.
+                  label: const Value('Usura consumo y ordinario (jun 2026)'),
+                ),
+                FinancialParametersCompanion.insert(
+                  key: 'usura.bajo_monto',
+                  effectiveFrom: usuraVigencia,
+                  value: 0.4140, // 41,40% E.A.
+                  label: const Value('Usura crédito de bajo monto (jun 2026)'),
+                ),
+                FinancialParametersCompanion.insert(
+                  key: 'uvt',
+                  effectiveFrom: DateTime(2026, 1, 1), // la UVT rige por año
+                  value: 52374, // pesos
+                  label: const Value('UVT 2026'),
+                ),
+              ]);
             });
           }
         },

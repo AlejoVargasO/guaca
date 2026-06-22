@@ -1,0 +1,253 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/widgets/friendly_error_view.dart';
+import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/debts/presentation/widgets/credit_form_sheet.dart';
+import 'package:guaca/features/debts/presentation/widgets/credit_tile.dart';
+import 'package:guaca/features/debts/presentation/widgets/informal_debt_form_sheet.dart';
+import 'package:guaca/features/debts/presentation/widgets/informal_debt_tile.dart';
+
+/// Pantalla de Deudas (el diferenciador): créditos formales (con la trampa del
+/// pago mínimo) y deudas informales (gota a gota / fiado / familiares).
+class DebtsScreen extends ConsumerWidget {
+  const DebtsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final creditsAsync = ref.watch(creditsProvider);
+    final informalAsync = ref.watch(informalDebtsProvider);
+    final usura = ref.watch(usuraConsumoProvider).value;
+
+    final loading = creditsAsync.isLoading || informalAsync.isLoading;
+    final error = creditsAsync.hasError || informalAsync.hasError;
+    final credits = creditsAsync.value ?? const <Credit>[];
+    final informal = informalAsync.value ?? const <InformalDebtView>[];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Deudas')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showAddChooser(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Deuda'),
+      ),
+      body: Builder(
+        builder: (context) {
+          if (loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (error) return const FriendlyErrorView();
+          if (credits.isEmpty && informal.isEmpty) return const _EmptyState();
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            children: [
+              if (credits.isNotEmpty) ...[
+                const _SectionHeader('Créditos formales'),
+                for (final c in credits)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: CreditTile(
+                      credit: c,
+                      usura: usura,
+                      onTap: () => _creditActions(context, ref, c),
+                    ),
+                  ),
+              ],
+              if (informal.isNotEmpty) ...[
+                const _SectionHeader('Deudas informales'),
+                for (final v in informal)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InformalDebtTile(
+                      view: v,
+                      onTap: () => _informalActions(context, ref, v),
+                    ),
+                  ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showAddChooser(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.credit_card),
+              title: const Text('Crédito formal'),
+              subtitle: const Text('Tarjeta de crédito o préstamo'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                CreditFormSheet.show(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.handshake_outlined),
+              title: const Text('Deuda informal'),
+              subtitle: const Text('Gota a gota, fiado o préstamo familiar'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                InformalDebtFormSheet.show(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _creditActions(
+      BuildContext context, WidgetRef ref, Credit credit) async {
+    final action = await _pickAction(context, [
+      ('abono', Icons.payments_outlined, 'Registrar abono'),
+      ('delete', Icons.delete_outline, 'Eliminar'),
+    ]);
+    if (action == null || !context.mounted) return;
+    final repo = ref.read(creditRepositoryProvider);
+    if (action == 'abono') {
+      final amount = await _promptAmount(context, 'Abono a ${credit.name}');
+      if (amount != null && amount > 0) {
+        await repo.registerPayment(credit.id, amount);
+      }
+    } else if (action == 'delete') {
+      await repo.deleteCredit(credit.id);
+    }
+  }
+
+  Future<void> _informalActions(
+      BuildContext context, WidgetRef ref, InformalDebtView view) async {
+    final action = await _pickAction(context, [
+      ('abono', Icons.payments_outlined, 'Registrar abono'),
+      ('aumentar', Icons.add, 'Aumentar deuda'),
+      ('settle', Icons.check_circle_outline, 'Marcar como saldada'),
+      ('delete', Icons.delete_outline, 'Eliminar'),
+    ]);
+    if (action == null || !context.mounted) return;
+    final repo = ref.read(informalDebtRepositoryProvider);
+    final id = view.debt.id;
+    if (action == 'abono') {
+      final amount = await _promptAmount(context, 'Abono');
+      if (amount != null && amount > 0) {
+        await repo.addEntry(debtId: id, amount: -amount);
+      }
+    } else if (action == 'aumentar') {
+      final amount = await _promptAmount(context, 'Aumentar deuda');
+      if (amount != null && amount > 0) {
+        await repo.addEntry(debtId: id, amount: amount);
+      }
+    } else if (action == 'settle') {
+      await repo.settle(id);
+    } else if (action == 'delete') {
+      await repo.deleteDebt(id);
+    }
+  }
+
+  /// Muestra una lista de acciones y devuelve la clave elegida.
+  Future<String?> _pickAction(
+      BuildContext context, List<(String, IconData, String)> options) {
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (key, icon, label) in options)
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.of(sheetContext).pop(key),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Pide un monto en pesos con un diálogo simple.
+  Future<int?> _promptAmount(BuildContext context, String title) {
+    final controller = TextEditingController();
+    return showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final amount =
+                  int.tryParse(controller.text.replaceAll(RegExp(r'[^0-9]'), ''));
+              Navigator.of(dialogContext).pop(amount);
+            },
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.savings_outlined,
+                size: 64, color: theme.colorScheme.primary),
+            const SizedBox(height: 16),
+            Text('Sin deudas registradas',
+                style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(
+              'Registra tus tarjetas, préstamos y deudas informales (gota a gota, '
+              'fiado, familiares) para ver su costo real y un plan para salir.',
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
