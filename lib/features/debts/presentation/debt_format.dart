@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
@@ -6,7 +7,10 @@ import 'package:guaca/core/finance/amortization.dart';
 import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/theme/app_colors.dart';
+import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/domain/dti.dart';
 import 'package:guaca/features/debts/domain/min_payment_trap.dart';
+import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
 
 /// Color/ícono/texto del nivel de usura. El color va en elementos no textuales
@@ -23,16 +27,16 @@ extension UsuraLevelX on UsuraLevel {
   }
 
   IconData get icon => switch (this) {
-        UsuraLevel.ok => Icons.verified_outlined,
-        UsuraLevel.near => Icons.error_outline,
-        UsuraLevel.over => Icons.report_problem_outlined,
-      };
+    UsuraLevel.ok => Icons.verified_outlined,
+    UsuraLevel.near => Icons.error_outline,
+    UsuraLevel.over => Icons.report_problem_outlined,
+  };
 
   String get label => switch (this) {
-        UsuraLevel.ok => 'Tasa normal',
-        UsuraLevel.near => 'Cerca de la usura',
-        UsuraLevel.over => 'Supera la usura',
-      };
+    UsuraLevel.ok => 'Tasa normal',
+    UsuraLevel.near => 'Cerca de la usura',
+    UsuraLevel.over => 'Supera la usura',
+  };
 }
 
 /// Formatea una tasa E.A. como "28,8% E.A.". Para tasas absurdas (gota a gota,
@@ -45,11 +49,11 @@ String formatEa(double ea) {
 
 /// Mapea la frecuencia persistida de la deuda a la del motor de tasas.
 RateFrequency rateFrequencyOf(InterestFrequency f) => switch (f) {
-      InterestFrequency.daily => RateFrequency.diaria,
-      InterestFrequency.weekly => RateFrequency.semanal,
-      InterestFrequency.biweekly => RateFrequency.quincenal,
-      InterestFrequency.monthly => RateFrequency.mensual,
-    };
+  InterestFrequency.daily => RateFrequency.diaria,
+  InterestFrequency.weekly => RateFrequency.semanal,
+  InterestFrequency.biweekly => RateFrequency.quincenal,
+  InterestFrequency.monthly => RateFrequency.mensual,
+};
 
 /// E.A. equivalente de una deuda informal con interés (gota a gota). null si no
 /// cobra interés.
@@ -97,4 +101,109 @@ PayoffOutcome? cardMinimumPayoff(Credit c) {
     annualEffectiveRate: c.tasaEa,
     rule: rule,
   );
+}
+
+/// Convierte un crédito formal en la deuda que entiende el simulador de
+/// estrategias. Préstamo → cuota francesa fija; tarjeta → % del saldo con piso
+/// (o solo intereses si no tiene mínimo configurado, para que no parezca gratis).
+PlanDebt planDebtFromCredit(Credit c) {
+  final i = eaToMonthly(c.tasaEa);
+  if (c.type == CreditType.loan) {
+    return PlanDebt(
+      key: 'credit:${c.id}',
+      name: c.name,
+      balance: c.currentBalance,
+      monthlyRate: i,
+      minSpec: FixedInstallmentMin(creditMonthlyPayment(c).pesos),
+    );
+  }
+  final rule = cardMinRule(c);
+  return PlanDebt(
+    key: 'credit:${c.id}',
+    name: c.name,
+    balance: c.currentBalance,
+    monthlyRate: i,
+    minSpec: rule == null
+        ? const InterestOnlyMin()
+        : PercentOfBalanceMin(percent: rule.percent, floor: rule.floor.pesos),
+  );
+}
+
+/// Convierte una deuda informal en deuda del simulador. Con interés (gota a
+/// gota) el "mínimo" es el interés del mes (no crecer); sin interés (fiado /
+/// familiar) no hay mínimo: solo baja con lo que se le destine.
+PlanDebt planDebtFromInformal(InformalDebtView v) {
+  final ea = informalEa(v.debt);
+  return PlanDebt(
+    key: 'informal:${v.debt.id}',
+    name: v.debt.personName,
+    balance: v.balance,
+    monthlyRate: ea == null ? 0 : eaToMonthly(ea),
+    minSpec: ea == null ? const NoMinimum() : const InterestOnlyMin(),
+  );
+}
+
+/// Color/ícono/texto del nivel de DTI (semáforo cuota/ingreso). Mismo criterio
+/// de accesibilidad que la usura y los presupuestos: color en lo no textual,
+/// más ícono y etiqueta para no depender solo del color.
+extension DtiLevelX on DtiLevel {
+  Color colorFor(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return switch (this) {
+      DtiLevel.healthy => dark ? const Color(0xFF81C784) : AppColors.income,
+      DtiLevel.caution => dark ? AppColors.warning : const Color(0xFFC77800),
+      DtiLevel.high => dark ? const Color(0xFFEF9A9A) : AppColors.expense,
+    };
+  }
+
+  IconData get icon => switch (this) {
+    DtiLevel.healthy => Icons.check_circle_outline,
+    DtiLevel.caution => Icons.error_outline,
+    DtiLevel.high => Icons.report_problem_outlined,
+  };
+
+  String get label => switch (this) {
+    DtiLevel.healthy => 'Sano',
+    DtiLevel.caution => 'Atención',
+    DtiLevel.high => 'Alto',
+  };
+}
+
+/// Etiqueta, descripción e ícono de cada estrategia, para las tarjetas del plan.
+extension PayoffStrategyX on PayoffStrategy {
+  String get label => switch (this) {
+    PayoffStrategy.snowball => 'Bola de nieve',
+    PayoffStrategy.avalanche => 'Avalancha',
+  };
+
+  String get tagline => switch (this) {
+    PayoffStrategy.snowball => 'Salda primero la deuda más pequeña',
+    PayoffStrategy.avalanche => 'Salda primero la tasa más alta',
+  };
+
+  IconData get icon => switch (this) {
+    PayoffStrategy.snowball => Icons.ac_unit,
+    PayoffStrategy.avalanche => Icons.trending_down,
+  };
+}
+
+/// Formatea un número de meses como un plazo legible: "1 mes", "8 meses",
+/// "1 año y 2 meses", "3 años".
+String formatMonths(int months) {
+  if (months <= 0) return 'ya';
+  final years = months ~/ 12;
+  final rem = months % 12;
+  String mesesTxt(int m) => m == 1 ? '1 mes' : '$m meses';
+  String aniosTxt(int y) => y == 1 ? '1 año' : '$y años';
+  if (years == 0) return mesesTxt(rem);
+  if (rem == 0) return aniosTxt(years);
+  return '${aniosTxt(years)} y ${mesesTxt(rem)}';
+}
+
+/// La fecha "libre de deudas" a partir de hoy más [months] meses, en texto
+/// colombiano: "junio de 2028". [now] se inyecta para poder probarlo.
+String freeDateLabel(int months, {DateTime? now}) {
+  final base = now ?? DateTime.now();
+  final d = DateTime(base.year, base.month + months);
+  return DateFormat('MMMM \'de\' y', 'es').format(d);
 }

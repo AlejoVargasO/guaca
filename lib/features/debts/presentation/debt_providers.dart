@@ -1,24 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/database_provider.dart';
+import 'package:guaca/core/database/tables/informal_debts_table.dart';
+import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/debts/data/credit_repository.dart';
 import 'package:guaca/features/debts/data/financial_parameters_repository.dart';
 import 'package:guaca/features/debts/data/informal_debt_repository.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/domain/dti.dart';
+import 'package:guaca/features/debts/domain/payoff_strategy.dart';
+import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/settings/data/settings_repository.dart';
+import 'package:guaca/features/transactions/domain/month_summary.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
 final creditRepositoryProvider = Provider<CreditRepository>((ref) {
   return CreditRepository(ref.watch(databaseProvider));
 });
 
-final informalDebtRepositoryProvider =
-    Provider<InformalDebtRepository>((ref) {
+final informalDebtRepositoryProvider = Provider<InformalDebtRepository>((ref) {
   return InformalDebtRepository(ref.watch(databaseProvider));
 });
 
 final financialParametersRepositoryProvider =
     Provider<FinancialParametersRepository>((ref) {
-  return FinancialParametersRepository(ref.watch(databaseProvider));
-});
+      return FinancialParametersRepository(ref.watch(databaseProvider));
+    });
 
 /// Créditos formales activos. Reactivo.
 final creditsProvider = StreamProvider<List<Credit>>((ref) {
@@ -32,20 +39,19 @@ final usuraConsumoProvider = StreamProvider<double?>((ref) {
       .watchValueFor('usura.consumo');
 });
 
-final _activeInformalDebtsProvider =
-    StreamProvider<List<InformalDebt>>((ref) {
+final _activeInformalDebtsProvider = StreamProvider<List<InformalDebt>>((ref) {
   return ref.watch(informalDebtRepositoryProvider).watchActiveDebts();
 });
 
-final _informalEntriesProvider =
-    StreamProvider<List<InformalDebtEntry>>((ref) {
+final _informalEntriesProvider = StreamProvider<List<InformalDebtEntry>>((ref) {
   return ref.watch(informalDebtRepositoryProvider).watchAllEntries();
 });
 
 /// Deudas informales activas con su saldo derivado (suma de movimientos).
 /// Combina los dos streams y propaga loading/error de cualquiera.
-final informalDebtsProvider =
-    Provider<AsyncValue<List<InformalDebtView>>>((ref) {
+final informalDebtsProvider = Provider<AsyncValue<List<InformalDebtView>>>((
+  ref,
+) {
   final debtsAsync = ref.watch(_activeInformalDebtsProvider);
   final entriesAsync = ref.watch(_informalEntriesProvider);
 
@@ -58,8 +64,11 @@ final informalDebtsProvider =
       data: (entries) {
         final balanceByDebt = <int, int>{};
         for (final e in entries) {
-          balanceByDebt.update(e.debtId, (a) => a + e.amount,
-              ifAbsent: () => e.amount);
+          balanceByDebt.update(
+            e.debtId,
+            (a) => a + e.amount,
+            ifAbsent: () => e.amount,
+          );
         }
         return AsyncValue.data([
           for (final d in debts)
@@ -67,5 +76,130 @@ final informalDebtsProvider =
         ]);
       },
     ),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fase 5c: motor de salida de deudas (estrategias, DTI, resumen).
+// ---------------------------------------------------------------------------
+
+final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
+  return SettingsRepository(ref.watch(databaseProvider));
+});
+
+/// Ingreso mensual fijado a mano por el usuario (sobrescribe al derivado).
+/// `null` si no lo ha fijado.
+final manualMonthlyIncomeProvider = StreamProvider<int?>((ref) {
+  return ref.watch(settingsRepositoryProvider).watchManualMonthlyIncome();
+});
+
+/// Ingreso mensual **derivado** de los movimientos: promedio de los ingresos de
+/// los últimos 3 meses calendario, contando solo los meses que tuvieron ingreso.
+///
+/// Así un mes en curso sin sueldo todavía no baja el promedio, y un usuario nuevo
+/// con un solo mes de ingresos igual ve un número. `null` si no hay ningún
+/// ingreso registrado en la ventana (la UI invita a fijarlo a mano).
+final derivedMonthlyIncomeProvider = Provider<int?>((ref) {
+  final now = DateTime.now();
+  final anchor = DateTime(now.year, now.month);
+  final months = [
+    anchor,
+    DateTime(anchor.year, anchor.month - 1),
+    DateTime(anchor.year, anchor.month - 2),
+  ];
+  var sum = 0;
+  var count = 0;
+  for (final m in months) {
+    final views = ref.watch(monthTransactionsProvider(m)).value;
+    if (views == null) continue;
+    final income = MonthSummary.fromViews(views).income.pesos;
+    if (income > 0) {
+      sum += income;
+      count++;
+    }
+  }
+  return count == 0 ? null : (sum / count).round();
+});
+
+/// Ingreso mensual efectivo y de dónde viene (manual o derivado). `amount` es
+/// `null` cuando no se conoce por ninguna vía.
+class IncomeInfo {
+  final int? amount; // pesos
+  final bool isManual;
+  const IncomeInfo({required this.amount, required this.isManual});
+}
+
+/// Regla del ingreso "híbrido": el manual (si se fijó y es > 0) manda; si no,
+/// se usa el derivado de los movimientos. Función pura para poder probarla.
+IncomeInfo resolveIncome({required int? manual, required int? derived}) {
+  if (manual != null && manual > 0) {
+    return IncomeInfo(amount: manual, isManual: true);
+  }
+  return IncomeInfo(amount: derived, isManual: false);
+}
+
+final monthlyIncomeProvider = Provider<IncomeInfo>((ref) {
+  return resolveIncome(
+    manual: ref.watch(manualMonthlyIncomeProvider).value,
+    derived: ref.watch(derivedMonthlyIncomeProvider),
+  );
+});
+
+/// Las deudas que el usuario **debe**, mapeadas al modelo del simulador: créditos
+/// formales (saldo > 0) + deudas informales que YO debo (`iOweThem`, saldo > 0).
+/// Las informales por cobrar (`theyOweMe`) NO entran: son un activo, no deuda.
+///
+/// Colapsa loading/error de los streams a lista vacía a propósito: el único
+/// punto de entrada al plan es DebtsScreen, que ya espera la carga (y muestra
+/// su propio error) antes de habilitar el botón "Plan".
+final planDebtsProvider = Provider<List<PlanDebt>>((ref) {
+  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
+  final informal =
+      ref.watch(informalDebtsProvider).value ?? const <InformalDebtView>[];
+  return [
+    for (final c in credits)
+      if (c.currentBalance > 0) planDebtFromCredit(c),
+    for (final v in informal)
+      if (v.debt.type == InformalDebtType.iOweThem && v.balance > 0)
+        planDebtFromInformal(v),
+  ];
+});
+
+/// Estado del DTI (cuota/ingreso). `null` si no se conoce el ingreso: ahí la UI
+/// invita a registrar ingresos o a fijarlo a mano, en vez de mostrar un 0 falso.
+final dtiStatusProvider = Provider<DtiStatus?>((ref) {
+  final income = ref.watch(monthlyIncomeProvider);
+  final amount = income.amount;
+  if (amount == null || amount <= 0) return null;
+  final debts = ref.watch(planDebtsProvider);
+  final payments = debts.fold<int>(0, (a, d) => a + d.minimumNow);
+  return DtiStatus(
+    monthlyDebtPayments: Money(payments),
+    monthlyIncome: Money(amount),
+    incomeIsManual: income.isManual,
+  );
+});
+
+/// Resumen de deudas para el Dashboard: total que debo, cuántas, y el DTI.
+/// `null` si no hay deudas (entonces no mostramos la tarjeta).
+class DebtSummary {
+  final Money totalOwed;
+  final int debtCount;
+  final DtiStatus? dti;
+  const DebtSummary({
+    required this.totalOwed,
+    required this.debtCount,
+    required this.dti,
+  });
+}
+
+final debtSummaryProvider = Provider<DebtSummary?>((ref) {
+  final debts = ref.watch(planDebtsProvider);
+  if (debts.isEmpty) return null;
+  final total = debts.fold<int>(0, (a, d) => a + d.balance);
+  return DebtSummary(
+    totalOwed: Money(total),
+    debtCount: debts.length,
+    dti: ref.watch(dtiStatusProvider),
   );
 });

@@ -87,4 +87,35 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test('migración v5 → v6 crea user_settings y conserva los datos', () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig6_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      // 1) Base completa (v6) → "rebajar" a v5: quitar la tabla de la v6 y fijar
+      //    user_version = 5.
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+      await db.customStatement('DROP TABLE user_settings');
+      await db.customStatement('PRAGMA user_version = 5');
+      await db.close();
+
+      // 2) Reabrir: Drift corre onUpgrade(5, 6) → crea user_settings.
+      db = AppDatabase(NativeDatabase(file));
+      expect((await db.select(db.categories).get()).length, seeded);
+
+      await db.into(db.userSettings).insert(
+            UserSettingsCompanion.insert(key: 'income.monthly', value: '2500000'),
+          );
+      final settings = await db.select(db.userSettings).get();
+      expect(settings.length, 1);
+      expect(settings.first.value, '2500000');
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

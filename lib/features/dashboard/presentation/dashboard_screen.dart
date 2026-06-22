@@ -8,8 +8,10 @@ import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/accounts_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/balance_hero.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/budget_summary_card.dart';
+import 'package:guaca/features/dashboard/presentation/widgets/debt_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 
@@ -70,7 +72,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final month = ref.watch(currentMonthProvider);
           final summary = ref.watch(currentMonthSummaryProvider);
           final budgetHighlight = ref.watch(budgetHighlightProvider);
-          final recent = ref.watch(recentTransactionsProvider).value ??
+          final debtSummary = ref.watch(debtSummaryProvider);
+          final recent =
+              ref.watch(recentTransactionsProvider).value ??
               const <TransactionView>[];
 
           return ListView(
@@ -86,6 +90,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   onSeeAll: () => ref
                       .read(homeTabProvider.notifier)
                       .select(HomeTab.presupuesto),
+                ),
+              ],
+              if (debtSummary != null) ...[
+                const SizedBox(height: 12),
+                DebtSummaryCard(
+                  summary: debtSummary,
+                  onSeeAll: () =>
+                      ref.read(homeTabProvider.notifier).select(HomeTab.deudas),
                 ),
               ],
               const SizedBox(height: 12),

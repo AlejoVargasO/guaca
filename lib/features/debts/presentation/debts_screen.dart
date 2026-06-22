@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/presentation/debt_plan_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/debts/presentation/widgets/credit_form_sheet.dart';
 import 'package:guaca/features/debts/presentation/widgets/credit_tile.dart';
@@ -26,8 +27,23 @@ class DebtsScreen extends ConsumerWidget {
     final credits = creditsAsync.value ?? const <Credit>[];
     final informal = informalAsync.value ?? const <InformalDebtView>[];
 
+    final hasOwedDebts = ref.watch(planDebtsProvider).isNotEmpty;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Deudas')),
+      appBar: AppBar(
+        title: const Text('Deudas'),
+        actions: [
+          if (hasOwedDebts)
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const DebtPlanScreen()),
+              ),
+              icon: const Icon(Icons.insights_outlined),
+              label: const Text('Plan'),
+            ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddChooser(context),
         icon: const Icon(Icons.add),
