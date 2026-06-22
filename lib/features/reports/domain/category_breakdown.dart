@@ -54,3 +54,24 @@ List<CategorySlice> expenseBreakdown(Iterable<TransactionView> views) {
   ]..sort((a, b) => b.amount.compareTo(a.amount));
   return slices;
 }
+
+/// Reparte porcentajes ENTEROS que suman exactamente 100 (método del **resto
+/// mayor**): cada valor se redondea hacia abajo y las unidades sobrantes van a
+/// los de mayor parte decimal. Evita que la leyenda de la torta sume 99% o 104%.
+/// Devuelve la lista en el mismo orden que [values]; vacía si el total es 0.
+List<int> largestRemainderPercents(List<int> values) {
+  final total = values.fold<int>(0, (a, v) => a + v);
+  if (total <= 0) return List<int>.filled(values.length, 0);
+
+  final exact = [for (final v in values) v * 100 / total];
+  final floors = [for (final e in exact) e.floor()];
+  var remaining = 100 - floors.fold<int>(0, (a, f) => a + f);
+
+  // Índices ordenados por mayor parte fraccionaria; reparte el sobrante ahí.
+  final order = [for (var i = 0; i < values.length; i++) i]
+    ..sort((a, b) => (exact[b] - floors[b]).compareTo(exact[a] - floors[a]));
+  for (var k = 0; k < order.length && remaining > 0; k++, remaining--) {
+    floors[order[k]] += 1;
+  }
+  return floors;
+}

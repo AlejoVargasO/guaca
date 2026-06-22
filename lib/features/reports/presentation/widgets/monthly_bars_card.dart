@@ -14,13 +14,15 @@ class MonthlyBarsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final flows = ref.watch(sixMonthFlowProvider);
+    final window = ref.watch(barsWindowProvider);
+    final flows = ref.watch(monthlyFlowProvider(window));
 
     final maxValue = flows.fold<int>(
       0,
       (m, f) => [m, f.income, f.expense].reduce((a, b) => a > b ? a : b),
     );
     final maxY = maxValue == 0 ? 1.0 : maxValue * 1.2;
+    final empty = maxValue == 0;
 
     final income = theme.brightness == Brightness.dark
         ? const Color(0xFF81C784)
@@ -30,12 +32,13 @@ class MonthlyBarsCard extends ConsumerWidget {
         : AppColors.expense;
 
     // Resumen textual para lectores de pantalla (el monto exacto, de lo
-    // contrario, solo sale al tocar la barra). Informe §93.
-    final summary = StringBuffer('Ingresos y gastos de los últimos 6 meses. ');
+    // contrario, solo sale al tocar la barra). Informe §93. Incluye el neto.
+    final summary =
+        StringBuffer('Ingresos y gastos de los últimos $window meses. ');
     for (final f in flows) {
       summary.write(
         '${_monthFull(f.month)}: ingresos ${Money(f.income).format()}, '
-        'gastos ${Money(f.expense).format()}. ',
+        'gastos ${Money(f.expense).format()}, neto ${Money(f.net).format()}. ',
       );
     }
 
@@ -45,11 +48,40 @@ class MonthlyBarsCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Ingresos y gastos · últimos 6 meses',
-              style: theme.textTheme.titleMedium,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Ingresos y gastos · últimos $window meses',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                SegmentedButton<int>(
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  segments: const [
+                    ButtonSegment(value: 6, label: Text('6m')),
+                    ButtonSegment(value: 12, label: Text('12m')),
+                  ],
+                  selected: {window},
+                  onSelectionChanged: (s) =>
+                      ref.read(barsWindowProvider.notifier).set(s.first),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
+            if (empty)
+              SizedBox(
+                height: 200,
+                child: Center(
+                  child: Text(
+                    'Sin movimientos en los últimos $window meses',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              )
+            else
             Semantics(
               label: summary.toString(),
               child: SizedBox(

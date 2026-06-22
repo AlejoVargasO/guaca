@@ -190,6 +190,52 @@ final monthlyIncomeProvider = Provider<IncomeInfo>((ref) {
   );
 });
 
+/// Los "mandos" del plan de salida de deudas: pago extra mensual, abono único y
+/// estrategia. Es un provider COMPARTIDO (no estado local de la pantalla) para
+/// que el burndown de Reportes refleje el mismo plan que el usuario armó en la
+/// pantalla "Plan" (antes Reportes mostraba siempre avalancha con extra 0, y
+/// daba una fecha "libre de deudas" distinta — hallazgo H8).
+class PlanSettings {
+  final int extra; // pago extra mensual (pesos)
+  final int lumpSum; // abono único simulado (pesos)
+  final PayoffStrategy strategy;
+  final int targetMonths; // plazo deseado para el what-if fecha→pago
+
+  const PlanSettings({
+    this.extra = 0,
+    this.lumpSum = 0,
+    this.strategy = PayoffStrategy.avalanche,
+    this.targetMonths = 12,
+  });
+
+  PlanSettings copyWith({
+    int? extra,
+    int? lumpSum,
+    PayoffStrategy? strategy,
+    int? targetMonths,
+  }) =>
+      PlanSettings(
+        extra: extra ?? this.extra,
+        lumpSum: lumpSum ?? this.lumpSum,
+        strategy: strategy ?? this.strategy,
+        targetMonths: targetMonths ?? this.targetMonths,
+      );
+}
+
+class PlanSettingsNotifier extends Notifier<PlanSettings> {
+  @override
+  PlanSettings build() => const PlanSettings();
+
+  void setExtra(int v) => state = state.copyWith(extra: v);
+  void setLump(int v) => state = state.copyWith(lumpSum: v);
+  void setStrategy(PayoffStrategy s) => state = state.copyWith(strategy: s);
+  void setTargetMonths(int m) => state = state.copyWith(targetMonths: m);
+}
+
+final planSettingsProvider =
+    NotifierProvider<PlanSettingsNotifier, PlanSettings>(
+        PlanSettingsNotifier.new);
+
 /// Las deudas que el usuario **debe**, mapeadas al modelo del simulador: créditos
 /// formales (saldo > 0) + deudas informales que YO debo (`iOweThem`, saldo > 0).
 /// Las informales por cobrar (`theyOweMe`) NO entran: son un activo, no deuda.

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
 
 /// Curva de burndown: cómo baja tu deuda total mes a mes siguiendo el plan
@@ -17,6 +18,11 @@ class DebtBurndownCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final plan = ref.watch(debtBurndownProvider);
     if (plan == null) return const SizedBox.shrink();
+    final settings = ref.watch(planSettingsProvider);
+    final stratLabel = settings.strategy.label.toLowerCase();
+    final planLabel = settings.extra > 0
+        ? '$stratLabel, +${Money(settings.extra).format()}/mes'
+        : 'solo mínimos, $stratLabel';
 
     return Card(
       child: Padding(
@@ -32,9 +38,9 @@ class DebtBurndownCard extends ConsumerWidget {
             Text(
               plan.feasible
                   ? 'Hoy debes ${Money(plan.balanceByMonth.first).format()}. '
-                        'Pagando los mínimos (avalancha) quedas libre en '
-                        '${formatMonths(plan.totalMonths!)} · ${freeDateLabel(plan.totalMonths!)}.'
-                  : 'A este ritmo (solo mínimos) la deuda no se acaba. Sube tu '
+                        'Quedas libre en ${formatMonths(plan.totalMonths!)} · '
+                        '${freeDateLabel(plan.totalMonths!)} ($planLabel).'
+                  : 'A este ritmo ($planLabel) la deuda no se acaba. Sube tu '
                         'pago extra en el plan para verla bajar.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

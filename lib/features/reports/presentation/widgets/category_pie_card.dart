@@ -77,6 +77,12 @@ class _PieContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = slices.fold<int>(0, (a, s) => a + s.amount);
+    // Porcentajes enteros que suman 100 (resto mayor): la leyenda nunca da 99/104.
+    final percents =
+        largestRemainderPercents([for (final s in slices) s.amount]);
+    // Texto del %: una porción real (>0) que redondea a 0 se muestra "<1%".
+    String pctLabel(int i) =>
+        (slices[i].amount > 0 && percents[i] == 0) ? '<1%' : '${percents[i]}%';
 
     return Column(
       children: [
@@ -87,14 +93,14 @@ class _PieContent extends StatelessWidget {
               sectionsSpace: 2,
               centerSpaceRadius: 48,
               sections: [
-                for (final s in slices)
+                for (var i = 0; i < slices.length; i++)
                   PieChartSectionData(
-                    value: s.amount.toDouble(),
-                    color: Color(s.color),
+                    value: slices[i].amount.toDouble(),
+                    color: Color(slices[i].color),
                     radius: 56,
                     // Solo rotula el % en las porciones grandes para no saturar.
-                    title: total > 0 && s.amount / total >= 0.08
-                        ? '${(s.amount / total * 100).round()}%'
+                    title: total > 0 && slices[i].amount / total >= 0.08
+                        ? '${percents[i]}%'
                         : '',
                     titleStyle: const TextStyle(
                       fontSize: 12,
@@ -107,7 +113,8 @@ class _PieContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        for (final s in slices) _LegendRow(slice: s, total: total),
+        for (var i = 0; i < slices.length; i++)
+          _LegendRow(slice: slices[i], pctLabel: pctLabel(i)),
       ],
     );
   }
@@ -115,14 +122,13 @@ class _PieContent extends StatelessWidget {
 
 class _LegendRow extends StatelessWidget {
   final CategorySlice slice;
-  final int total;
-  const _LegendRow({required this.slice, required this.total});
+  final String pctLabel;
+  const _LegendRow({required this.slice, required this.pctLabel});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = Color(slice.color);
-    final pct = total > 0 ? (slice.amount / total * 100).round() : 0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -144,7 +150,7 @@ class _LegendRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '$pct%',
+            pctLabel,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

@@ -55,4 +55,28 @@ void main() {
     final total = slices.fold<int>(0, (a, s) => a + s.amount);
     expect(total, 260000);
   });
+
+  group('largestRemainderPercents', () {
+    test('los porcentajes siempre suman 100', () {
+      for (final values in [
+        [100, 100, 100], // 3 iguales (antes 33+33+33=99)
+        [50, 50, 50, 50, 50, 50, 50, 50], // 8 iguales (antes 13×8=104)
+        [990000, 5000, 5000], // dominante + chicos (antes 99+1+1=101)
+        [1, 1, 1, 1, 1, 1, 1], // 7 iguales (antes 14×7=98)
+      ]) {
+        final pcts = largestRemainderPercents(values);
+        expect(pcts.fold<int>(0, (a, p) => a + p), 100, reason: '$values');
+      }
+    });
+
+    test('total 0 devuelve ceros', () {
+      expect(largestRemainderPercents([0, 0]), [0, 0]);
+    });
+
+    test('respeta el orden de entrada', () {
+      final pcts = largestRemainderPercents([300000, 100000]);
+      expect(pcts.length, 2);
+      expect(pcts[0], greaterThan(pcts[1]));
+    });
+  });
 }

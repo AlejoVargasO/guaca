@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
@@ -21,15 +21,15 @@ class DebtPlanScreen extends ConsumerStatefulWidget {
 }
 
 class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
-  int _extra = 0; // pago extra mensual (pesos)
-  int _lump = 0; // abono único simulado (pesos)
-  int _targetMonths = 12; // plazo deseado para el what-if fecha→pago
-
   static const _extraSteps = [0, 50000, 100000, 200000, 500000];
 
   @override
   Widget build(BuildContext context) {
     final debts = ref.watch(planDebtsProvider);
+    // Los mandos viven en un provider compartido con Reportes (H8): así el
+    // burndown de Reportes refleja exactamente este plan.
+    final settings = ref.watch(planSettingsProvider);
+    final notifier = ref.read(planSettingsProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Plan para salir de deudas')),
@@ -41,12 +41,17 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
                 const DtiCard(),
                 const SizedBox(height: 16),
                 _ExtraSelector(
-                  extra: _extra,
+                  extra: settings.extra,
                   steps: _extraSteps,
-                  onChanged: (v) => setState(() => _extra = v),
+                  onChanged: notifier.setExtra,
                 ),
                 const SizedBox(height: 12),
-                _StrategyComparison(debts: debts, extra: _extra),
+                _StrategySelector(
+                  strategy: settings.strategy,
+                  onChanged: notifier.setStrategy,
+                ),
+                const SizedBox(height: 12),
+                _StrategyComparison(debts: debts, extra: settings.extra),
                 const SizedBox(height: 24),
                 Text(
                   'Simuladores',
@@ -55,18 +60,40 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
                 const SizedBox(height: 8),
                 _TargetDateCard(
                   debts: debts,
-                  targetMonths: _targetMonths,
-                  onChanged: (v) => setState(() => _targetMonths = v),
+                  targetMonths: settings.targetMonths,
+                  strategy: settings.strategy,
+                  onChanged: notifier.setTargetMonths,
                 ),
                 const SizedBox(height: 12),
                 _LumpSumCard(
                   debts: debts,
-                  extra: _extra,
-                  lump: _lump,
-                  onChanged: (v) => setState(() => _lump = v),
+                  extra: settings.extra,
+                  lump: settings.lumpSum,
+                  strategy: settings.strategy,
+                  onChanged: notifier.setLump,
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Selector de la estrategia que el usuario sigue. La eligen los simuladores y el
+/// burndown de Reportes; el comparador de abajo siempre muestra ambas.
+class _StrategySelector extends StatelessWidget {
+  final PayoffStrategy strategy;
+  final ValueChanged<PayoffStrategy> onChanged;
+  const _StrategySelector({required this.strategy, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<PayoffStrategy>(
+      segments: [
+        for (final s in PayoffStrategy.values)
+          ButtonSegment(value: s, label: Text(s.label), icon: Icon(s.icon)),
+      ],
+      selected: {strategy},
+      onSelectionChanged: (s) => onChanged(s.first),
     );
   }
 }
@@ -363,10 +390,12 @@ class _InfeasibleNote extends StatelessWidget {
 class _TargetDateCard extends StatelessWidget {
   final List<PlanDebt> debts;
   final int targetMonths;
+  final PayoffStrategy strategy;
   final ValueChanged<int> onChanged;
   const _TargetDateCard({
     required this.debts,
     required this.targetMonths,
+    required this.strategy,
     required this.onChanged,
   });
 
@@ -375,7 +404,7 @@ class _TargetDateCard extends StatelessWidget {
     final theme = Theme.of(context);
     final needed = extraNeededForMonths(
       debts: debts,
-      strategy: PayoffStrategy.avalanche,
+      strategy: strategy,
       targetMonths: targetMonths,
     );
 
@@ -440,7 +469,9 @@ class _TargetDateCard extends StatelessWidget {
                                 : '${needed.format()} extra',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          const TextSpan(text: ' al mes (avalancha).'),
+                          TextSpan(
+                              text:
+                                  ' al mes (${strategy.label.toLowerCase()}).'),
                         ],
                       ),
                     ),
@@ -457,11 +488,13 @@ class _LumpSumCard extends StatelessWidget {
   final List<PlanDebt> debts;
   final int extra;
   final int lump;
+  final PayoffStrategy strategy;
   final ValueChanged<int> onChanged;
   const _LumpSumCard({
     required this.debts,
     required this.extra,
     required this.lump,
+    required this.strategy,
     required this.onChanged,
   });
 
@@ -502,16 +535,17 @@ class _LumpSumCard extends StatelessWidget {
               _LumpImpact(
                 base: simulatePayoffStrategy(
                   debts: debts,
-                  strategy: PayoffStrategy.avalanche,
+                  strategy: strategy,
                   extraPerMonth: extra,
                 ),
                 withLump: simulatePayoffStrategy(
                   debts: debts,
-                  strategy: PayoffStrategy.avalanche,
+                  strategy: strategy,
                   extraPerMonth: extra,
                   lumpSum: lump,
                 ),
                 lump: lump,
+                strategy: strategy,
               ),
             ] else ...[
               const SizedBox(height: 4),
@@ -533,10 +567,12 @@ class _LumpImpact extends StatelessWidget {
   final StrategyPlan base;
   final StrategyPlan withLump;
   final int lump;
+  final PayoffStrategy strategy;
   const _LumpImpact({
     required this.base,
     required this.withLump,
     required this.lump,
+    required this.strategy,
   });
 
   @override
@@ -558,10 +594,11 @@ class _LumpImpact extends StatelessWidget {
     if (interestSaved > 0) {
       parts.add('te ahorras ${Money(interestSaved).format()} en intereses');
     }
+    final strat = strategy.label.toLowerCase();
     return Text(
       parts.isEmpty
-          ? 'Con tu plan actual (avalancha), este abono no cambia el plazo.'
-          : 'Con ${Money(lump).format()} hoy (avalancha), ${parts.join(' y ')}.',
+          ? 'Con tu plan actual ($strat), este abono no cambia el plazo.'
+          : 'Con ${Money(lump).format()} hoy ($strat), ${parts.join(' y ')}.',
       style: theme.textTheme.bodyMedium,
     );
   }
@@ -633,7 +670,7 @@ class _AmountDialogState extends State<_AmountDialog> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: widget.initial == 0 ? '' : widget.initial.toString(),
+      text: widget.initial == 0 ? '' : groupThousands(widget.initial),
     );
   }
 
@@ -655,7 +692,7 @@ class _AmountDialogState extends State<_AmountDialog> {
           labelText: 'Monto',
         ),
         keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        inputFormatters: [ThousandsSeparatorInputFormatter()],
       ),
       actions: [
         TextButton(
@@ -663,12 +700,8 @@ class _AmountDialogState extends State<_AmountDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () {
-            final v = int.tryParse(
-              _controller.text.replaceAll(RegExp(r'[^0-9]'), ''),
-            );
-            Navigator.of(context).pop(v ?? 0);
-          },
+          onPressed: () =>
+              Navigator.of(context).pop(moneyOrZero(_controller.text)),
           child: const Text('Aceptar'),
         ),
       ],

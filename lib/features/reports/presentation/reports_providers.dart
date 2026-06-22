@@ -44,17 +44,29 @@ final categoryBreakdownProvider =
           .whenData(expenseBreakdown);
     });
 
-/// Flujo (ingresos/gastos) de los últimos 6 meses, del más viejo al más nuevo,
-/// para el gráfico de barras. Toma lo que haya cargado por mes (un mes que aún
-/// carga aporta 0; los streams se calientan al instante en local-first).
-final sixMonthFlowProvider = Provider.autoDispose<List<MonthlyFlow>>((ref) {
+/// Ventana (en meses) del gráfico de barras de flujo: 6 o 12. Propia de Reportes.
+class BarsWindowMonths extends Notifier<int> {
+  @override
+  int build() => 6;
+  void set(int months) => state = months;
+}
+
+final barsWindowProvider =
+    NotifierProvider<BarsWindowMonths, int>(BarsWindowMonths.new);
+
+/// Flujo (ingresos/gastos) de los últimos [months] meses, del más viejo al más
+/// nuevo, para el gráfico de barras. Toma lo que haya cargado por mes (un mes
+/// que aún carga aporta 0; los streams se calientan al instante en local-first).
+final monthlyFlowProvider =
+    Provider.autoDispose.family<List<MonthlyFlow>, int>((ref, months) {
   final now = DateTime.now();
   final anchor = DateTime(now.year, now.month);
-  final months = [
-    for (var i = 5; i >= 0; i--) DateTime(anchor.year, anchor.month - i),
+  final monthsList = [
+    for (var i = months - 1; i >= 0; i--)
+      DateTime(anchor.year, anchor.month - i),
   ];
   final flows = <MonthlyFlow>[];
-  for (final m in months) {
+  for (final m in monthsList) {
     final views =
         ref.watch(monthTransactionsProvider(m)).value ??
         const <TransactionView>[];
@@ -70,14 +82,19 @@ final sixMonthFlowProvider = Provider.autoDispose<List<MonthlyFlow>>((ref) {
   return flows;
 });
 
-/// Plan (avalancha, solo mínimos) del que sale la curva de burndown de deuda.
-/// `null` si no hay deudas que el usuario deba.
+/// Plan del que sale la curva de burndown de deuda. Usa los **mismos mandos**
+/// (extra, abono único y estrategia) que el usuario configuró en la pantalla
+/// "Plan" (planSettingsProvider), para que la curva y la fecha "libre de deudas"
+/// coincidan entre Reportes y el Plan (H8). `null` si no hay deudas.
 final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
   final debts = ref.watch(planDebtsProvider);
   if (debts.isEmpty) return null;
+  final settings = ref.watch(planSettingsProvider);
   return simulatePayoffStrategy(
     debts: debts,
-    strategy: PayoffStrategy.avalanche,
+    strategy: settings.strategy,
+    extraPerMonth: settings.extra,
+    lumpSum: settings.lumpSum,
   );
 });
 
