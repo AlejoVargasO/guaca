@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/accounts/presentation/accounts_screen.dart';
+import '../navigation/home_shell.dart';
 
 /// Configuración de navegación de Guaca (go_router), expuesta como provider
 /// para que en el futuro pueda reaccionar a estado (p. ej. redirigir al login
@@ -12,8 +12,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/',
-        name: 'accounts',
-        builder: (context, state) => const AccountsScreen(),
+        name: 'home',
+        builder: (context, state) => const HomeShell(),
       ),
     ],
   );

@@ -1,0 +1,259 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/categories/presentation/category_icons.dart';
+import 'package:guaca/features/categories/presentation/category_providers.dart';
+import 'package:guaca/features/transactions/data/transaction_view.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+
+/// Hoja inferior para **crear o editar** un movimiento (ingreso/gasto).
+class TransactionEntrySheet extends ConsumerStatefulWidget {
+  final TransactionView? existing;
+
+  const TransactionEntrySheet({super.key, this.existing});
+
+  bool get isEditing => existing != null;
+
+  static Future<void> show(BuildContext context, {TransactionView? existing}) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => TransactionEntrySheet(existing: existing),
+    );
+  }
+
+  @override
+  ConsumerState<TransactionEntrySheet> createState() =>
+      _TransactionEntrySheetState();
+}
+
+class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _amountController;
+  late final TextEditingController _noteController;
+  late TransactionType _type;
+  int? _accountId;
+  int? _categoryId;
+  late DateTime _date;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final tx = widget.existing?.transaction;
+    _amountController =
+        TextEditingController(text: tx != null ? tx.amount.toString() : '');
+    _noteController = TextEditingController(text: tx?.note ?? '');
+    _type = tx?.type ?? TransactionType.expense;
+    _accountId = tx?.accountId;
+    _categoryId = tx?.categoryId;
+    _date = tx?.date ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  int _parseAmount() =>
+      int.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _save(List<Account> accounts) async {
+    if (!_formKey.currentState!.validate()) return;
+    final accountId =
+        _accountId ?? (accounts.isNotEmpty ? accounts.first.id : null);
+    if (accountId == null) return;
+
+    setState(() => _saving = true);
+    final repo = ref.read(transactionRepositoryProvider);
+    final amount = _parseAmount();
+    final note =
+        _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
+
+    if (widget.isEditing) {
+      await repo.updateTransaction(
+        id: widget.existing!.transaction.id,
+        type: _type,
+        amount: amount,
+        accountId: accountId,
+        categoryId: _categoryId,
+        date: _date,
+        note: note,
+      );
+    } else {
+      await repo.createTransaction(
+        type: _type,
+        amount: amount,
+        accountId: accountId,
+        categoryId: _categoryId,
+        date: _date,
+        note: note,
+      );
+    }
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    await ref
+        .read(transactionRepositoryProvider)
+        .deleteTransaction(widget.existing!.transaction.id);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
+    final categories = (_type == TransactionType.expense
+            ? ref.watch(expenseCategoriesProvider)
+            : ref.watch(incomeCategoriesProvider))
+        .value ??
+        const <Category>[];
+    final selectedAccountId =
+        _accountId ?? (accounts.isNotEmpty ? accounts.first.id : null);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.isEditing ? 'Editar movimiento' : 'Nuevo movimiento',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<TransactionType>(
+                segments: const [
+                  ButtonSegment(
+                    value: TransactionType.expense,
+                    label: Text('Gasto'),
+                    icon: Icon(Icons.south_west),
+                  ),
+                  ButtonSegment(
+                    value: TransactionType.income,
+                    label: Text('Ingreso'),
+                    icon: Icon(Icons.north_east),
+                  ),
+                ],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() {
+                  _type = s.first;
+                  _categoryId = null; // las categorías cambian según el tipo
+                }),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _amountController,
+                decoration: const InputDecoration(
+                  labelText: 'Monto',
+                  prefixText: r'$ ',
+                ),
+                style: theme.textTheme.headlineSmall,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                validator: (_) =>
+                    _parseAmount() <= 0 ? 'Escribe un monto' : null,
+              ),
+              const SizedBox(height: 12),
+              if (accounts.isEmpty)
+                Card(
+                  color: theme.colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Primero crea una cuenta en la pestaña Cuentas.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                DropdownButtonFormField<int>(
+                  initialValue: selectedAccountId,
+                  decoration: const InputDecoration(labelText: 'Cuenta'),
+                  items: [
+                    for (final a in accounts)
+                      DropdownMenuItem(value: a.id, child: Text(a.name)),
+                  ],
+                  onChanged: (v) => setState(() => _accountId = v),
+                ),
+              const SizedBox(height: 16),
+              Text('Categoría', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in categories)
+                    ChoiceChip(
+                      avatar: Icon(
+                        categoryIcon(c.icon),
+                        size: 18,
+                        color: Color(c.color),
+                      ),
+                      label: Text(c.name),
+                      selected: _categoryId == c.id,
+                      onSelected: (sel) =>
+                          setState(() => _categoryId = sel ? c.id : null),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _pickDate,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text(
+                  MaterialLocalizations.of(context).formatMediumDate(_date),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _noteController,
+                decoration: const InputDecoration(labelText: 'Nota (opcional)'),
+                textCapitalization: TextCapitalization.sentences,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _saving || accounts.isEmpty
+                    ? null
+                    : () => _save(accounts),
+                child: Text(_saving ? 'Guardando…' : 'Guardar movimiento'),
+              ),
+              if (widget.isEditing) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: _saving ? null : _delete,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Eliminar movimiento'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
