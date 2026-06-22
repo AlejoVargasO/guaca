@@ -85,6 +85,13 @@ class AppDatabase extends _$AppDatabase {
         },
         // Se ejecuta en cada apertura, después de crear/migrar.
         beforeOpen: (details) async {
+          // Activa la integridad referencial en runtime. Al proveer un beforeOpen
+          // propio se pierde la activación por defecto de Drift, dejando el
+          // onDelete:cascade declarado como código muerto y sin red de seguridad
+          // contra huérfanos (hallazgo N18). Va aquí (tras migrar) porque durante
+          // la migración conviene tenerla apagada.
+          await customStatement('PRAGMA foreign_keys = ON');
+
           // Sembrar las categorías por defecto si la tabla está vacía
           // (idempotente: no duplica en arranques posteriores).
           final existing = await select(categories).get();

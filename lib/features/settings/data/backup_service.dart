@@ -2,7 +2,18 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
-import 'package:guaca/core/money/money.dart';
+
+/// Serializa los `DateTime` como ISO8601 legible (`2026-06-22T...`) en vez del
+/// epoch entero opaco que usa Drift por defecto, para que el respaldo JSON sea
+/// legible (N33). El resto delega en el serializador por defecto.
+class _ReadableDateSerializer extends ValueSerializer {
+  final ValueSerializer _inner = const ValueSerializer.defaults();
+  @override
+  T fromJson<T>(dynamic json) => _inner.fromJson<T>(json);
+  @override
+  dynamic toJson<T>(T value) =>
+      value is DateTime ? value.toIso8601String() : _inner.toJson<T>(value);
+}
 
 /// Genera exportaciones de los datos del usuario: la promesa de marca de Guaca
 /// ("tus datos son tuyos", a diferencia de Mint). Sin esto, desinstalar la app
@@ -23,8 +34,14 @@ class BackupService {
     };
 
     String esc(String v) {
-      final needsQuote = v.contains(',') || v.contains('"') || v.contains('\n');
-      final body = v.replaceAll('"', '""');
+      // Mitiga la inyección de fórmulas (CWE-1236): Excel/Sheets EVALÚAN una
+      // celda que empieza por = + - @ (o tab/CR). Prefijamos un apóstrofo para
+      // neutralizarla en columnas de texto libre (cuenta/categoría/nota). N32.
+      var s = v;
+      if (s.isNotEmpty && '=+-@\t\r'.contains(s[0])) s = "'$s";
+      final needsQuote =
+          s.contains(',') || s.contains('"') || s.contains('\n');
+      final body = s.replaceAll('"', '""');
       return needsQuote ? '"$body"' : body;
     }
 
@@ -32,11 +49,15 @@ class BackupService {
     for (final t in txs) {
       final fecha =
           '${t.date.year.toString().padLeft(4, '0')}-${t.date.month.toString().padLeft(2, '0')}-${t.date.day.toString().padLeft(2, '0')}';
-      final tipo = t.type.name == 'income' ? 'ingreso' : 'gasto';
+      final isIncome = t.type.name == 'income';
+      final tipo = isIncome ? 'ingreso' : 'gasto';
+      // Entero plano con signo (ingreso +, gasto −), no el formato de pantalla
+      // '$1.200.000' que Excel/Sheets leen como texto y no se puede sumar (N50).
+      final monto = (isIncome ? t.amount : -t.amount).toString();
       rows.add([
         fecha,
         tipo,
-        Money(t.amount).format(),
+        monto,
         esc(accounts[t.accountId] ?? ''),
         esc(t.categoryId == null ? 'Sin categoría' : (categories[t.categoryId] ?? '')),
         esc(t.note ?? ''),
@@ -45,12 +66,16 @@ class BackupService {
     return rows.join('\n');
   }
 
-  /// Respaldo COMPLETO en JSON (todas las tablas), para no perder nada y poder
-  /// migrar de teléfono. Usa el `toJson()` que genera Drift en cada fila.
+  /// Respaldo COMPLETO en JSON (todas las tablas) para guardar o compartir una
+  /// copia de tus datos. Las fechas salen en ISO8601 legible (N33).
   Future<String> buildJsonBackup() async {
+    final serializer = _ReadableDateSerializer();
     Future<List<Map<String, dynamic>>> dump(TableInfo table) async {
       final rows = await _db.select(table).get();
-      return [for (final r in rows) (r as dynamic).toJson() as Map<String, dynamic>];
+      return [
+        for (final r in rows)
+          (r as dynamic).toJson(serializer: serializer) as Map<String, dynamic>
+      ];
     }
 
     final data = {

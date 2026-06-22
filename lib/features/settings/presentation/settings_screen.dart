@@ -105,8 +105,10 @@ class SettingsScreen extends ConsumerWidget {
           ),
           ListTile(
             leading: const Icon(Icons.backup_outlined),
-            title: const Text('Respaldo completo (JSON)'),
-            subtitle: const Text('Todos tus datos, para no perder nada'),
+            title: const Text('Exportar copia completa (JSON)'),
+            // No prometer "restaurar/migrar" hasta que exista importación (N19):
+            // hoy solo exporta/comparte una copia de todos los datos.
+            subtitle: const Text('Guarda o comparte una copia de todos tus datos'),
             onTap: () => _exportJson(context, ref),
           ),
           const SizedBox(height: 24),
