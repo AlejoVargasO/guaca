@@ -35,4 +35,28 @@ class FinancialParametersRepository {
       return value ?? rows.first.value;
     });
   }
+
+  /// Fija/actualiza el valor de [key] con vigencia [effectiveFrom] (upsert sobre
+  /// la PK key+effectiveFrom). Entrada MANUAL del usuario: permite actualizar la
+  /// usura/UVT cuando la SFC publica una nueva sin esperar al backend (Fase 7).
+  /// H12: la app sembraba un valor fijo de jun-2026 que se volvía obsoleto.
+  Future<void> setParameter({
+    required String key,
+    required DateTime effectiveFrom,
+    required double value,
+    String? label,
+  }) {
+    return _db.into(_db.financialParameters).insertOnConflictUpdate(
+          FinancialParametersCompanion.insert(
+            key: key,
+            effectiveFrom: DateTime(
+              effectiveFrom.year,
+              effectiveFrom.month,
+              effectiveFrom.day,
+            ),
+            value: value,
+            label: Value(label),
+          ),
+        );
+  }
 }

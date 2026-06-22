@@ -1,0 +1,368 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
+import 'package:guaca/features/categories/presentation/category_management_screen.dart';
+import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
+import 'package:guaca/features/settings/presentation/settings_providers.dart';
+
+/// Pantalla de Ajustes: un hogar para el ingreso manual, las tasas de referencia
+/// (usura/UVT actualizables a mano — H12), la gestión de categorías y la
+/// exportación/respaldo de datos. Antes no existía esta pantalla.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  static Future<void> open(BuildContext context) {
+    return Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final manualIncome = ref.watch(manualMonthlyIncomeProvider).value;
+    final derivedIncome = ref.watch(derivedMonthlyIncomeProvider);
+    final usuraConsumo = ref.watch(usuraConsumoProvider).value;
+    final usuraBajo = ref.watch(usuraBajoMontoProvider).value;
+    final uvt = ref.watch(uvtProvider).value;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ajustes')),
+      body: ListView(
+        children: [
+          _SectionTitle('Tu ingreso'),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('Ingreso mensual'),
+            subtitle: Text(
+              manualIncome != null
+                  ? '${Money(manualIncome).format()} (fijado a mano)'
+                  : derivedIncome != null
+                      ? '${Money(derivedIncome).format()} (estimado de tus movimientos)'
+                      : 'Sin definir',
+            ),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => _editIncome(context, ref, manualIncome),
+          ),
+
+          const Divider(),
+          _SectionTitle('Tasas de referencia (Colombia)'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Actualízalas cuando la Superfinanciera publique nuevos valores.',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+          _RateTile(
+            label: 'Usura de consumo y ordinario',
+            valueText: usuraConsumo != null ? formatEa(usuraConsumo) : '—',
+            onTap: () => _editRate(context, ref,
+                key: 'usura.consumo',
+                label: 'Usura consumo',
+                current: usuraConsumo,
+                isRate: true),
+          ),
+          _RateTile(
+            label: 'Usura de crédito de bajo monto',
+            valueText: usuraBajo != null ? formatEa(usuraBajo) : '—',
+            onTap: () => _editRate(context, ref,
+                key: 'usura.bajo_monto',
+                label: 'Usura bajo monto',
+                current: usuraBajo,
+                isRate: true),
+          ),
+          _RateTile(
+            label: 'UVT',
+            valueText: uvt != null ? Money(uvt.round()).format() : '—',
+            onTap: () => _editRate(context, ref,
+                key: 'uvt', label: 'UVT', current: uvt, isRate: false),
+          ),
+
+          const Divider(),
+          _SectionTitle('Datos'),
+          ListTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('Categorías'),
+            subtitle: const Text('Crear, editar, archivar y reordenar'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => CategoryManagementScreen.open(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.table_view_outlined),
+            title: const Text('Exportar movimientos (CSV)'),
+            subtitle: const Text('Para abrir en Excel o Google Sheets'),
+            onTap: () => _exportCsv(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.backup_outlined),
+            title: const Text('Respaldo completo (JSON)'),
+            subtitle: const Text('Todos tus datos, para no perder nada'),
+            onTap: () => _exportJson(context, ref),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editIncome(
+      BuildContext context, WidgetRef ref, int? current) async {
+    final value = await _promptMoney(context, 'Ingreso mensual neto', current);
+    if (value == null) return;
+    final repo = ref.read(settingsRepositoryProvider);
+    if (value <= 0) {
+      await repo.clearManualMonthlyIncome();
+    } else {
+      await repo.setManualMonthlyIncome(value);
+    }
+  }
+
+  Future<void> _editRate(
+    BuildContext context,
+    WidgetRef ref, {
+    required String key,
+    required String label,
+    required double? current,
+    required bool isRate,
+  }) async {
+    final result = await showDialog<({double value, DateTime from})>(
+      context: context,
+      builder: (_) =>
+          _RateEditorDialog(label: label, current: current, isRate: isRate),
+    );
+    if (result == null) return;
+    await ref.read(financialParametersRepositoryProvider).setParameter(
+          key: key,
+          effectiveFrom: result.from,
+          value: result.value,
+          label: label,
+        );
+  }
+
+  Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
+    final csv = await ref.read(backupServiceProvider).buildTransactionsCsv();
+    await _shareString(csv, 'guaca-movimientos.csv', 'Movimientos de Guaca');
+  }
+
+  Future<void> _exportJson(BuildContext context, WidgetRef ref) async {
+    final json = await ref.read(backupServiceProvider).buildJsonBackup();
+    await _shareString(json, 'guaca-respaldo.json', 'Respaldo de Guaca');
+  }
+
+  /// Escribe el contenido a un archivo temporal y abre el diálogo de compartir
+  /// del sistema (SharePlus no necesita BuildContext).
+  Future<void> _shareString(
+      String content, String filename, String subject) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$filename');
+    await file.writeAsString(content);
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(file.path)], subject: subject),
+    );
+  }
+}
+
+Future<int?> _promptMoney(BuildContext context, String title, int? initial) {
+  final controller = TextEditingController(
+    text: initial != null ? groupThousands(initial) : '',
+  );
+  return showDialog<int>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
+        keyboardType: TextInputType.number,
+        inputFormatters: [ThousandsSeparatorInputFormatter()],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(ctx).pop(moneyOrZero(controller.text)),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  const _SectionTitle(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Text(
+        title,
+        style: theme.textTheme.titleSmall
+            ?.copyWith(color: theme.colorScheme.primary),
+      ),
+    );
+  }
+}
+
+class _RateTile extends StatelessWidget {
+  final String label;
+  final String valueText;
+  final VoidCallback onTap;
+  const _RateTile({
+    required this.label,
+    required this.valueText,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: Text(label),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(valueText),
+          const SizedBox(width: 8),
+          const Icon(Icons.edit_outlined, size: 18),
+        ],
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Diálogo para editar una tasa (%) o la UVT (pesos), con fecha de vigencia.
+class _RateEditorDialog extends StatefulWidget {
+  final String label;
+  final double? current;
+  final bool isRate;
+  const _RateEditorDialog({
+    required this.label,
+    required this.current,
+    required this.isRate,
+  });
+
+  @override
+  State<_RateEditorDialog> createState() => _RateEditorDialogState();
+}
+
+class _RateEditorDialogState extends State<_RateEditorDialog> {
+  late final TextEditingController _controller;
+  late DateTime _from;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _from = DateTime(now.year, now.month, 1);
+    final c = widget.current;
+    _controller = TextEditingController(
+      text: c == null
+          ? ''
+          : widget.isRate
+              ? _trim((c * 100).toStringAsFixed(2))
+              : groupThousands(c.round()),
+    );
+  }
+
+  String _trim(String s) {
+    if (!s.contains('.')) return s;
+    return s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.label),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Valor',
+              suffixText: widget.isRate ? '% E.A.' : null,
+              prefixText: widget.isRate ? null : r'$ ',
+            ),
+            keyboardType: TextInputType.numberWithOptions(
+              decimal: widget.isRate,
+            ),
+            inputFormatters: widget.isRate
+                ? null
+                : [ThousandsSeparatorInputFormatter()],
+          ),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Vigente desde'),
+            subtitle: Text(
+              '${_from.day.toString().padLeft(2, '0')}/${_from.month.toString().padLeft(2, '0')}/${_from.year}',
+            ),
+            trailing: const Icon(Icons.calendar_today_outlined),
+            onTap: _pickDate,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _from,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(DateTime.now().year + 5, 12, 31),
+    );
+    if (picked != null) setState(() => _from = picked);
+  }
+
+  void _save() {
+    final double? value;
+    if (widget.isRate) {
+      final raw =
+          _controller.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+      final pct = double.tryParse(raw);
+      value = pct == null ? null : pct / 100;
+    } else {
+      value = moneyOrZero(_controller.text).toDouble();
+    }
+    if (value == null || value <= 0) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pop((value: value, from: _from));
+  }
+}

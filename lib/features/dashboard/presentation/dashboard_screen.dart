@@ -15,6 +15,7 @@ import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/reports/presentation/reports_screen.dart';
+import 'package:guaca/features/settings/presentation/settings_screen.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
@@ -75,6 +76,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const ReportsScreen()),
             ),
+          ),
+          IconButton(
+            tooltip: 'Ajustes',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => SettingsScreen.open(context),
           ),
         ],
       ),
