@@ -60,10 +60,11 @@ double? informalEa(InformalDebt d) {
   return periodicToEa(d.interestRate!, rateFrequencyOf(d.interestFrequency!));
 }
 
-/// Regla de pago mínimo de una tarjeta a partir de sus campos. null si faltan.
+/// Regla de pago mínimo de una tarjeta a partir de sus campos. null si faltan o
+/// son 0 (un mínimo de 0 no es una regla válida: equivaldría a "no se acaba").
 MinimumPaymentRule? cardMinRule(Credit c) {
   final v = c.minPaymentValue;
-  if (v == null) return null;
+  if (v == null || v <= 0) return null;
   return c.minPaymentType == MinPaymentType.fixedAmount
       ? MinimumPaymentRule(percent: 0, floor: Money(v.round()))
       : MinimumPaymentRule(percent: v, floor: Money.zero);

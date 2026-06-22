@@ -63,6 +63,7 @@ class DebtsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: InformalDebtTile(
                       view: v,
+                      usura: usura,
                       onTap: () => _informalActions(context, ref, v),
                     ),
                   ),
@@ -120,7 +121,9 @@ class DebtsScreen extends ConsumerWidget {
         await repo.registerPayment(credit.id, amount);
       }
     } else if (action == 'delete') {
-      await repo.deleteCredit(credit.id);
+      if (await _confirmDelete(context, credit.name)) {
+        await repo.deleteCredit(credit.id);
+      }
     }
   }
 
@@ -148,8 +151,33 @@ class DebtsScreen extends ConsumerWidget {
     } else if (action == 'settle') {
       await repo.settle(id);
     } else if (action == 'delete') {
-      await repo.deleteDebt(id);
+      if (await _confirmDelete(context, view.debt.personName)) {
+        await repo.deleteDebt(id);
+      }
     }
+  }
+
+  /// Pide confirmación antes de un borrado irreversible.
+  Future<bool> _confirmDelete(BuildContext context, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Eliminar?'),
+        content: Text(
+            'Se borrará "$name" y su historial. Esta acción no se puede deshacer.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   /// Muestra una lista de acciones y devuelve la clave elegida.

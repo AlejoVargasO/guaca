@@ -169,6 +169,12 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                   ),
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  validator: (_) {
+                    final ok = _minType == MinPaymentType.fixedAmount
+                        ? _digits(_minValue) > 0
+                        : _minFraction() > 0;
+                    return ok ? null : 'Escribe el pago mínimo';
+                  },
                 ),
               ] else ...[
                 TextFormField(

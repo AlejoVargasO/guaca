@@ -12,9 +12,15 @@ import 'package:guaca/features/debts/presentation/debt_format.dart';
 /// (concientización del costo real). Tocar abre las acciones (abono / aumentar).
 class InformalDebtTile extends StatelessWidget {
   final InformalDebtView view;
+  final double? usura;
   final VoidCallback onTap;
 
-  const InformalDebtTile({super.key, required this.view, required this.onTap});
+  const InformalDebtTile({
+    super.key,
+    required this.view,
+    required this.usura,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +80,7 @@ class InformalDebtTile extends StatelessWidget {
               ),
               if (ea != null) ...[
                 const SizedBox(height: 12),
-                _GotaGota(debt: debt, ea: ea),
+                _GotaGota(debt: debt, ea: ea, usura: usura),
               ],
             ],
           ),
@@ -84,18 +90,21 @@ class InformalDebtTile extends StatelessWidget {
   }
 }
 
-/// Aviso del costo real de un gota a gota: la tasa pactada y su equivalente E.A.
+/// Aviso del costo real de la deuda con interés: la tasa pactada, su equivalente
+/// E.A., y la comparación REAL contra la usura (no asumimos que siempre la
+/// supera: 2% mensual ≈ 26,8% E.A. está por debajo del techo).
 class _GotaGota extends StatelessWidget {
   final InformalDebt debt;
   final double ea;
+  final double? usura;
 
-  const _GotaGota({required this.debt, required this.ea});
+  const _GotaGota({required this.debt, required this.ea, required this.usura});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Un gota a gota casi siempre supera la usura; lo marcamos como alerta.
-    final color = UsuraLevel.over.colorFor(theme.brightness);
+    final level = usuraLevelFor(ea, usura);
+    final color = level.colorFor(theme.brightness);
     final rate = debt.interestRate ?? 0;
     final freqLabel = switch (debt.interestFrequency) {
       InterestFrequency.daily => 'diario',
@@ -104,15 +113,19 @@ class _GotaGota extends StatelessWidget {
       InterestFrequency.monthly || null => 'mensual',
     };
     final ratePct = (rate * 100).toStringAsFixed(0);
+    final suffix = switch (level) {
+      UsuraLevel.over => ' Costo altísimo: supera la tasa de usura.',
+      UsuraLevel.near => ' Ojo: se acerca a la tasa de usura.',
+      UsuraLevel.ok => '',
+    };
 
     return Row(
       children: [
-        Icon(Icons.report_problem_outlined, size: 18, color: color),
+        Icon(level.icon, size: 18, color: color),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            '$ratePct% $freqLabel ≈ ${formatEa(ea)}. Costo altísimo: '
-            'supera de lejos la tasa de usura.',
+            '$ratePct% $freqLabel ≈ ${formatEa(ea)}.$suffix',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurface),
           ),
