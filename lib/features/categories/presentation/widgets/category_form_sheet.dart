@@ -1,0 +1,173 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/categories_table.dart';
+import 'package:guaca/features/categories/presentation/category_icons.dart';
+import 'package:guaca/features/categories/presentation/category_providers.dart';
+
+/// Paleta de colores para categorías del usuario (ARGB). Tonos legibles en
+/// claro y oscuro.
+const List<int> kCategoryColors = [
+  0xFF1976D2, 0xFF388E3C, 0xFFD32F2F, 0xFFF57C00,
+  0xFF7B1FA2, 0xFF00796B, 0xFFC2185B, 0xFF5D4037,
+  0xFF455A64, 0xFF0288D1, 0xFF689F38, 0xFFE64A19,
+];
+
+/// Hoja para **crear o editar** una categoría del usuario: nombre, ícono y color.
+class CategoryFormSheet extends ConsumerStatefulWidget {
+  final CategoryKind kind;
+  final Category? category;
+
+  const CategoryFormSheet({super.key, required this.kind, this.category});
+
+  bool get isEditing => category != null;
+
+  static Future<void> show(
+    BuildContext context, {
+    required CategoryKind kind,
+    Category? category,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => CategoryFormSheet(kind: kind, category: category),
+    );
+  }
+
+  @override
+  ConsumerState<CategoryFormSheet> createState() => _CategoryFormSheetState();
+}
+
+class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late String _icon;
+  late int _color;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.category;
+    _name = TextEditingController(text: c?.name ?? '');
+    _icon = c?.icon ?? kCategoryIcons.keys.first;
+    _color = c?.color ?? kCategoryColors.first;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final repo = ref.read(categoryRepositoryProvider);
+    if (widget.isEditing) {
+      await repo.updateCategory(
+        id: widget.category!.id,
+        name: _name.text.trim(),
+        icon: _icon,
+        color: _color,
+      );
+    } else {
+      await repo.createCategory(
+        name: _name.text.trim(),
+        kind: widget.kind,
+        icon: _icon,
+        color: _color,
+      );
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final iconKeys = kCategoryIcons.keys.toList();
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.isEditing ? 'Editar categoría' : 'Nueva categoría',
+                  style: theme.textTheme.titleLarge),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Nombre'),
+                textCapitalization: TextCapitalization.sentences,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Ponle un nombre' : null,
+              ),
+              const SizedBox(height: 16),
+              Text('Ícono', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final key in iconKeys)
+                    InkWell(
+                      onTap: () => setState(() => _icon = key),
+                      borderRadius: BorderRadius.circular(24),
+                      child: CircleAvatar(
+                        backgroundColor: _icon == key
+                            ? Color(_color).withValues(alpha: 0.2)
+                            : theme.colorScheme.surfaceContainerHighest,
+                        child: Icon(
+                          categoryIcon(key),
+                          color: _icon == key
+                              ? Color(_color)
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text('Color', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in kCategoryColors)
+                    InkWell(
+                      onTap: () => setState(() => _color = c),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Color(c),
+                          shape: BoxShape.circle,
+                          border: _color == c
+                              ? Border.all(
+                                  color: theme.colorScheme.onSurface, width: 3)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Guardando…' : 'Guardar categoría'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

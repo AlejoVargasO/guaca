@@ -23,6 +23,12 @@ final allCategoriesProvider = StreamProvider<List<Category>>((ref) {
   return ref.watch(categoryRepositoryProvider).watchAll();
 });
 
+/// Categorías de un tipo incluidas las archivadas (pantalla de gestión).
+final categoriesByKindProvider =
+    StreamProvider.family<List<Category>, CategoryKind>((ref, kind) {
+  return ref.watch(categoryRepositoryProvider).watchAllByKind(kind);
+});
+
 /// Mapa id → categoría, para resolver rápido la categoría de un movimiento.
 final categoriesByIdProvider = Provider<Map<int, Category>>((ref) {
   final categories = ref.watch(allCategoriesProvider).value ?? const <Category>[];
