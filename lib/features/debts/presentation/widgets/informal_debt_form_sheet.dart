@@ -59,8 +59,10 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
     _description = TextEditingController(text: d?.description ?? '');
   }
 
+  // Conserva hasta 4 decimales (y recorta ceros) para que abrir y guardar sin
+  // tocar la tasa no la altere por redondeo (N26).
   String _pct(double fraction) {
-    var s = (fraction * 100).toStringAsFixed(2);
+    var s = (fraction * 100).toStringAsFixed(4);
     if (s.contains('.')) {
       s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
     }

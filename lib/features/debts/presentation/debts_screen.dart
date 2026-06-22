@@ -180,6 +180,7 @@ class DebtsScreen extends ConsumerWidget {
       ('editar', Icons.edit_outlined, 'Editar'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
       ('aumentar', Icons.add, 'Aumentar deuda'),
+      ('ajustar', Icons.tune, 'Ajustar saldo'),
       ('settle', Icons.check_circle_outline, 'Marcar como saldada'),
       ('delete', Icons.delete_outline, 'Eliminar'),
     ]);
@@ -194,7 +195,19 @@ class DebtsScreen extends ConsumerWidget {
       if (amount != null && amount > 0) {
         // Capa el abono al saldo: no deja saldo negativo con encabezado confuso.
         final pay = amount > view.balance ? view.balance : amount;
-        await repo.addEntry(debtId: id, amount: -pay);
+        // No registrar un movimiento de $0 (p. ej. abono sobre saldo ya en 0,
+        // que ensuciaría el historial y el respaldo). Hallazgo N27.
+        if (pay > 0) await repo.addEntry(debtId: id, amount: -pay);
+      }
+    } else if (action == 'ajustar') {
+      // Corrige el saldo a un valor objetivo con un movimiento de ajuste, dando
+      // paridad con la edición de saldo de los créditos (un abono mal tecleado
+      // ya no obliga a borrar y recrear la deuda). Hallazgo N24.
+      final target =
+          await _promptAmount(context, 'Saldo correcto', initial: view.balance);
+      if (target != null && target >= 0) {
+        final delta = target - view.balance;
+        if (delta != 0) await repo.addEntry(debtId: id, amount: delta);
       }
     } else if (action == 'aumentar') {
       final amount = await _promptAmount(context, 'Aumentar deuda');

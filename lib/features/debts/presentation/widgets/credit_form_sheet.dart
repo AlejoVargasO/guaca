@@ -33,6 +33,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _amount;
+  late final TextEditingController _principal; // solo préstamo, modo edición (N12)
   late final TextEditingController _rate;
   late final TextEditingController _minValue;
   late final TextEditingController _minFloor;
@@ -56,6 +57,11 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     _amount = TextEditingController(
       text: c != null ? groupThousands(c.currentBalance) : '',
     );
+    _principal = TextEditingController(
+      text: c?.principalOriginal != null
+          ? groupThousands(c!.principalOriginal!)
+          : '',
+    );
     _rate = TextEditingController(
       text: c != null ? _pct(c.tasaEa) : '',
     );
@@ -78,8 +84,10 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   }
 
   /// Formatea una fracción E.A. (0.2879) como porcentaje legible ("28,79").
+  /// Conserva hasta 4 decimales (y recorta ceros), para que abrir y guardar el
+  /// form sin tocar la tasa no la altere por redondeo a 2 decimales (N26).
   String _pct(double fraction) {
-    var s = (fraction * 100).toStringAsFixed(2);
+    var s = (fraction * 100).toStringAsFixed(4);
     if (s.contains('.')) {
       s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
     }
@@ -90,6 +98,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   void dispose() {
     _name.dispose();
     _amount.dispose();
+    _principal.dispose();
     _rate.dispose();
     _minValue.dispose();
     _minFloor.dispose();
@@ -167,7 +176,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             id: widget.credit!.id,
             name: _name.text.trim(),
             currentBalance: _money(_amount),
-            principal: widget.credit!.principalOriginal ?? _money(_amount),
+            // Monto original editable (N12): cae al saldo actual si quedó vacío.
+            principal:
+                _money(_principal) > 0 ? _money(_principal) : _money(_amount),
             tasaEa: _rateFraction(),
             termMonths: _money(_term),
             paymentDueDay: _day(_dueDay),
@@ -368,6 +379,25 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                   ],
                 ),
               ] else ...[
+                // El monto original del préstamo define la cuota francesa. En
+                // creación, el "Saldo actual" ES el original; al editar lo
+                // exponemos para poder corregir un principal mal capturado, que
+                // antes quedaba anclado para siempre (cuota/meses/DTI). N12.
+                if (widget.isEditing) ...[
+                  TextFormField(
+                    controller: _principal,
+                    decoration: const InputDecoration(
+                      labelText: 'Monto original del préstamo',
+                      prefixText: r'$ ',
+                      helperText: 'Define tu cuota. El saldo actual va arriba.',
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
+                    validator: (v) =>
+                        validateMoney(v, emptyMessage: 'Escribe el monto original'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextFormField(
                   controller: _term,
                   decoration: const InputDecoration(

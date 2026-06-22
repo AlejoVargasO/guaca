@@ -182,7 +182,9 @@ class _CardTrap extends StatelessWidget {
     final theme = Theme.of(context);
     final outcome = cardMinimumPayoff(credit);
     if (outcome == null) {
-      return Text('Pago mínimo no configurado',
+      // Sin regla de mínimo, el plan/DTI tratan la tarjeta como "solo interés"
+      // (no como gratis); reflejarlo aquí para no contradecir esas vistas (N25).
+      return Text('Mínimo no configurado: el plan asume solo el interés.',
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant));
     }
