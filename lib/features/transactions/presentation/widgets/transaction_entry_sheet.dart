@@ -46,13 +46,16 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   void initState() {
     super.initState();
     final tx = widget.existing?.transaction;
+    // Para un movimiento NUEVO, precargamos con lo último que usó el usuario
+    // (tipo, cuenta y categoría) para que registrar sea casi de un toque.
+    final defaults = ref.read(lastEntryDefaultsProvider);
     _amountController = TextEditingController(
       text: tx != null ? groupThousands(tx.amount) : '',
     );
     _noteController = TextEditingController(text: tx?.note ?? '');
-    _type = tx?.type ?? TransactionType.expense;
-    _accountId = tx?.accountId;
-    _categoryId = tx?.categoryId;
+    _type = tx?.type ?? defaults.type;
+    _accountId = tx?.accountId ?? defaults.accountId;
+    _categoryId = tx?.categoryId ?? (tx == null ? defaults.categoryId : null);
     _date = tx?.date ?? DateTime.now();
   }
 
@@ -106,6 +109,12 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
         date: _date,
         note: note,
       );
+      // Recuerda estas elecciones para precargar el próximo movimiento.
+      ref.read(lastEntryDefaultsProvider.notifier).remember(
+            type: _type,
+            accountId: accountId,
+            categoryId: _categoryId,
+          );
     }
 
     if (mounted) Navigator.of(context).pop();

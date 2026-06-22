@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/database_provider.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/transactions/data/transaction_repository.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
@@ -18,7 +19,20 @@ class SelectedMonth extends Notifier<DateTime> {
   }
 
   void previous() => state = DateTime(state.year, state.month - 1);
-  void next() => state = DateTime(state.year, state.month + 1);
+
+  /// Avanza un mes, pero **no más allá del mes en curso**: en una app de
+  /// finanzas no hay movimientos en el futuro (coherente con Reportes).
+  void next() {
+    final candidate = DateTime(state.year, state.month + 1);
+    final now = DateTime.now();
+    if (!candidate.isAfter(DateTime(now.year, now.month))) state = candidate;
+  }
+}
+
+/// ¿El mes [m] es anterior al mes en curso? (para habilitar la flecha "›").
+bool isBeforeCurrentMonth(DateTime m) {
+  final now = DateTime.now();
+  return m.isBefore(DateTime(now.year, now.month));
 }
 
 final selectedMonthProvider =
@@ -54,3 +68,37 @@ final monthSummaryProvider = Provider<MonthSummary>((ref) {
       ref.watch(transactionsProvider).value ?? const <TransactionView>[];
   return MonthSummary.fromViews(views);
 });
+
+/// Lo último que el usuario usó al registrar un movimiento, para precargar el
+/// formulario y que la captura sea casi de un toque (defaults inteligentes).
+/// Vive en memoria durante la sesión (suficiente para "registrar varios gastos
+/// seguidos de la misma categoría").
+class EntryDefaults {
+  final TransactionType type;
+  final int? accountId;
+  final int? categoryId;
+  const EntryDefaults({
+    this.type = TransactionType.expense,
+    this.accountId,
+    this.categoryId,
+  });
+}
+
+class LastEntryDefaults extends Notifier<EntryDefaults> {
+  @override
+  EntryDefaults build() => const EntryDefaults();
+
+  void remember({
+    required TransactionType type,
+    required int accountId,
+    int? categoryId,
+  }) =>
+      state = EntryDefaults(
+        type: type,
+        accountId: accountId,
+        categoryId: categoryId,
+      );
+}
+
+final lastEntryDefaultsProvider =
+    NotifierProvider<LastEntryDefaults, EntryDefaults>(LastEntryDefaults.new);

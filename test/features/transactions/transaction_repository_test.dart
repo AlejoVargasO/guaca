@@ -162,6 +162,27 @@ void main() {
     expect(recent.first.account.name, 'Efectivo');
   });
 
+  test('el repositorio rechaza montos <= 0 (defensa en profundidad)', () async {
+    expect(
+      () => repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 0,
+        accountId: accountId,
+        date: DateTime(2026, 6, 1),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => repo.createTransaction(
+        type: TransactionType.expense,
+        amount: -100,
+        accountId: accountId,
+        date: DateTime(2026, 6, 1),
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('watchMonth y watchRecent excluyen los movimientos de cuentas archivadas',
       () async {
     final archivedId = await db.into(db.accounts).insert(

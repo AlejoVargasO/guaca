@@ -77,6 +77,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
   }) {
+    _requirePositive(amount);
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
             TransactionsCompanion.insert(
@@ -104,6 +105,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
   }) {
+    _requirePositive(amount);
     return _db.transaction(() async {
       final old = await (_db.select(_db.transactions)
             ..where((t) => t.id.equals(id)))
@@ -140,6 +142,15 @@ class TransactionRepository {
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
       await _applyDelta(tx.accountId, -_delta(tx.type, tx.amount));
     });
+  }
+
+  /// El monto de un movimiento es SIEMPRE positivo (el signo lo da el tipo).
+  /// Defensa en la capa de datos: aunque hoy el formulario lo valida, cualquier
+  /// otro llamador (import, sync futuro, tests) no debe poder insertar <= 0.
+  void _requirePositive(int amount) {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'El monto debe ser positivo');
+    }
   }
 
   /// Cuánto cambia el saldo: +monto si es ingreso, −monto si es gasto.

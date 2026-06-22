@@ -8,11 +8,16 @@ class MonthNavigator extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
 
+  /// Si es `false`, la flecha "›" se deshabilita (p. ej. ya estás en el mes en
+  /// curso y no tiene sentido avanzar al futuro).
+  final bool canGoNext;
+
   const MonthNavigator({
     super.key,
     required this.month,
     required this.onPrevious,
     required this.onNext,
+    this.canGoNext = true,
   });
 
   @override
@@ -29,7 +34,8 @@ class MonthNavigator extends StatelessWidget {
           ),
           Text(label, style: Theme.of(context).textTheme.titleMedium),
           IconButton(
-            onPressed: onNext,
+            tooltip: canGoNext ? 'Mes siguiente' : null,
+            onPressed: canGoNext ? onNext : null,
             icon: const Icon(Icons.chevron_right),
           ),
         ],

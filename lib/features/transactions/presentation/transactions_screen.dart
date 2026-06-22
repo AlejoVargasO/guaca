@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 import 'package:guaca/features/transactions/presentation/widgets/flow_figures.dart';
@@ -7,18 +9,76 @@ import 'package:guaca/features/transactions/presentation/widgets/month_navigator
 import 'package:guaca/features/transactions/presentation/widgets/transaction_entry_sheet.dart';
 import 'package:guaca/features/transactions/presentation/widgets/transaction_row.dart';
 
-/// Pantalla de Movimientos: navegación por mes, resumen y lista.
-class TransactionsScreen extends ConsumerWidget {
+/// Pantalla de Movimientos: navegación por mes, resumen, búsqueda/filtro y lista.
+class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
+  String _query = '';
+  TransactionType? _typeFilter; // null = todos
+  bool _searching = false;
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Aplica búsqueda por texto (categoría, cuenta, nota) y filtro por tipo.
+  List<TransactionView> _filter(List<TransactionView> views) {
+    final q = _query.trim().toLowerCase();
+    return views.where((v) {
+      if (_typeFilter != null && v.transaction.type != _typeFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      final hay = [
+        v.category?.name ?? '',
+        v.account.name,
+        v.transaction.note ?? '',
+      ].join(' ').toLowerCase();
+      return hay.contains(q);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final month = ref.watch(selectedMonthProvider);
     final txAsync = ref.watch(transactionsProvider);
     final summary = ref.watch(monthSummaryProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Movimientos')),
+      appBar: AppBar(
+        title: _searching
+            ? TextField(
+                controller: _searchController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Buscar por categoría, cuenta o nota…',
+                  border: InputBorder.none,
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              )
+            : const Text('Movimientos'),
+        actions: [
+          IconButton(
+            tooltip: _searching ? 'Cerrar búsqueda' : 'Buscar',
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) {
+                _query = '';
+                _searchController.clear();
+              }
+            }),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => TransactionEntrySheet.show(context),
         icon: const Icon(Icons.add),
@@ -28,6 +88,7 @@ class TransactionsScreen extends ConsumerWidget {
         children: [
           MonthNavigator(
             month: month,
+            canGoNext: isBeforeCurrentMonth(month),
             onPrevious: () =>
                 ref.read(selectedMonthProvider.notifier).previous(),
             onNext: () => ref.read(selectedMonthProvider.notifier).next(),
@@ -36,26 +97,90 @@ class TransactionsScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: _SummaryBar(summary: summary),
           ),
-          const SizedBox(height: 8),
+          _TypeFilterBar(
+            selected: _typeFilter,
+            onChanged: (t) => setState(() => _typeFilter = t),
+          ),
           Expanded(
             child: txAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Error: $e')),
               data: (views) {
                 if (views.isEmpty) return const _EmptyState();
+                final filtered = _filter(views);
+                if (filtered.isEmpty) return const _NoMatches();
                 return ListView.builder(
                   padding: const EdgeInsets.only(bottom: 96),
-                  itemCount: views.length,
+                  itemCount: filtered.length,
                   itemBuilder: (_, i) => TransactionRow(
-                    view: views[i],
-                    onTap: () =>
-                        TransactionEntrySheet.show(context, existing: views[i]),
+                    view: filtered[i],
+                    onTap: () => TransactionEntrySheet.show(
+                      context,
+                      existing: filtered[i],
+                    ),
                   ),
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Chips para filtrar el feed por tipo: Todos · Ingresos · Gastos.
+class _TypeFilterBar extends StatelessWidget {
+  final TransactionType? selected;
+  final ValueChanged<TransactionType?> onChanged;
+
+  const _TypeFilterBar({required this.selected, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Row(
+        children: [
+          ChoiceChip(
+            label: const Text('Todos'),
+            selected: selected == null,
+            onSelected: (_) => onChanged(null),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Ingresos'),
+            selected: selected == TransactionType.income,
+            onSelected: (_) => onChanged(TransactionType.income),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Gastos'),
+            selected: selected == TransactionType.expense,
+            onSelected: (_) => onChanged(TransactionType.expense),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cuando hay movimientos en el mes pero ninguno coincide con la búsqueda/filtro.
+class _NoMatches extends StatelessWidget {
+  const _NoMatches();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Text(
+          'Ningún movimiento coincide con tu búsqueda.',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
