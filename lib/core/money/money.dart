@@ -35,7 +35,17 @@ class Money implements Comparable<Money> {
 
   /// Multiplica por un factor (p. ej. una cuota × número de cuotas) y redondea
   /// al peso más cercano, manteniendo la regla de "todo en enteros".
-  Money operator *(num factor) => Money((pesos * factor).round());
+  ///
+  /// Precondición: el resultado debe caber en el rango de enteros exactos
+  /// (|pesos·factor| < 2^53 cuando `factor` es `double`). Los montos de finanzas
+  /// personales están muy por debajo; fuera de ese rango el `double` intermedio
+  /// pierde precisión. El `factor` debe ser **finito**: uno Infinity/NaN haría
+  /// que `.round()` lance, señal de una tasa sin acotar (ver el tope de tasa).
+  Money operator *(num factor) {
+    assert(factor is! double || factor.isFinite,
+        'factor no finito en Money.*: tasa sin acotar');
+    return Money((pesos * factor).round());
+  }
 
   bool get isNegative => pesos < 0;
   bool get isPositive => pesos > 0;
@@ -70,22 +80,28 @@ class Money implements Comparable<Money> {
   /// `Money`, o devuelve `null` si la entrada no es válida.
   ///
   /// Reglas (defensa central para que cada formulario no reinvente su regex):
-  /// - Ignora separadores de miles (puntos), espacios y el símbolo `$`.
+  /// - Acepta dígitos planos (`1200000`) o con separador de miles **bien
+  ///   formado** (puntos en grupos de 3: `1.200.000`), más el símbolo `$` y los
+  ///   espacios EXTERNOS.
   /// - Acepta un único signo negativo al inicio **solo** si [allowNegative].
   /// - Rechaza entradas malformadas como `1-2`, `5-`, `--5` o `abc`
   ///   (devuelve `null` en vez de coaccionar a 0 en silencio).
+  /// - El COP es un entero de pesos: **no hay decimales**. Cualquier separador
+  ///   decimal (coma, o un punto que no agrupe de a 3) o espacio/salto INTERNO
+  ///   devuelve `null` en vez de fundirse en silencio (`1.5`→15, `1\n000`→1000).
   /// - Rechaza montos que **desbordan** el entero de 64 bits (devuelve `null`,
   ///   para poder avisar "monto demasiado grande" en vez de guardar 0).
   static Money? tryParse(String text, {bool allowNegative = false}) {
     var s = text.trim();
     if (s.isEmpty) return null;
-    // Normaliza el guion U+2212 a ASCII y quita símbolo, espacios y miles.
-    s = s
-        .replaceAll('−', '-')
-        .replaceAll(RegExp(r'[\$\s.]'), '');
-    if (!RegExp(r'^-?[0-9]+$').hasMatch(s)) return null;
+    // Normaliza el guion U+2212 a ASCII y quita el símbolo de moneda y los
+    // espacios EXTERNOS (no los internos: un pegado multilínea no debe fundirse).
+    s = s.replaceAll('−', '-').replaceAll(r'$', '').trim();
+    final plano = RegExp(r'^-?\d+$').hasMatch(s);
+    final miles = RegExp(r'^-?\d{1,3}(\.\d{3})+$').hasMatch(s);
+    if (!plano && !miles) return null;
     if (s.startsWith('-') && !allowNegative) return null;
-    final value = int.tryParse(s); // null si desborda int64
+    final value = int.tryParse(s.replaceAll('.', '')); // null si desborda int64
     if (value == null) return null;
     return Money(value);
   }

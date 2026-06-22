@@ -26,8 +26,20 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
     final raw = newValue.text;
     if (raw.isEmpty) return newValue;
 
-    final negative = allowNegative && (raw.startsWith('-') || raw.startsWith('−'));
-    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    final negative =
+        allowNegative && (raw.startsWith('-') || raw.startsWith('−'));
+
+    // Descarta una parte decimal pegada (Excel/banco): la coma decimal de es_CO,
+    // o un punto con 1-2 dígitos al final (los miles van en grupos de 3). El COP
+    // es entero, así que '1.234,56' → '1.234' en vez de fundirse en '123.456'
+    // (≈100x). El tecleo normal nunca trae decimales (este formatter las quita).
+    var body = raw;
+    final coma = body.lastIndexOf(',');
+    if (coma != -1) body = body.substring(0, coma);
+    final dec = RegExp(r'\.\d{1,2}$').firstMatch(body);
+    if (dec != null) body = body.substring(0, dec.start);
+
+    final digits = body.replaceAll(RegExp(r'[^0-9]'), '');
 
     if (digits.isEmpty) {
       // Solo el signo, todavía sin dígitos.
@@ -42,11 +54,29 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
     if (value == null) return oldValue; // desborda int64 → rechaza el cambio
 
     final formatted = (negative ? '-' : '') + _grouping.format(value);
+
+    // Preserva la posición del cursor: cuenta los dígitos a la izquierda del
+    // cursor en la entrada y reubica el cursor tras esa misma cantidad de
+    // dígitos en el texto formateado, en vez de saltar siempre al final (lo que
+    // impedía corregir un dígito en medio de un monto largo).
+    final selBase = newValue.selection.baseOffset;
+    final cursor = selBase < 0 ? raw.length : selBase.clamp(0, raw.length);
+    final digitsLeft =
+        raw.substring(0, cursor).replaceAll(RegExp(r'[^0-9]'), '').length;
+    var offset = 0;
+    var seen = 0;
+    while (offset < formatted.length && seen < digitsLeft) {
+      if (_isDigit(formatted.codeUnitAt(offset))) seen++;
+      offset++;
+    }
+
     return TextEditingValue(
       text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
+      selection: TextSelection.collapsed(offset: offset),
     );
   }
+
+  static bool _isDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
 }
 
 /// Formatea un entero de pesos con separadores de miles (sin símbolo `$`), para

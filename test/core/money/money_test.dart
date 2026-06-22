@@ -69,6 +69,19 @@ void main() {
         expect(Money.tryParse('9223372036854775808'), isNull);
         expect(Money.tryParse('99999999999999999999'), isNull);
       });
+
+      test('rechaza decimales y espacios internos (COP es entero, no coacciona)',
+          () {
+        // Antes '1.5' se colaba como 15 (viola-contrato); ahora es null.
+        expect(Money.tryParse('1.5'), isNull);
+        expect(Money.tryParse('1.234.5'), isNull);
+        expect(Money.tryParse('1,5'), isNull); // coma decimal es_CO
+        expect(Money.tryParse('10 5'), isNull); // espacio interno
+        expect(Money.tryParse('1\n000'), isNull); // salto de línea
+        // El separador de miles bien formado sigue siendo válido.
+        expect(Money.tryParse('1.200')?.pesos, 1200);
+        expect(Money.tryParse('1.234.567')?.pesos, 1234567);
+      });
     });
   });
 }
