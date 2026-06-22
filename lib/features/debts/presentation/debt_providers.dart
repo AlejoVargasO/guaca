@@ -39,6 +39,31 @@ final usuraConsumoProvider = StreamProvider<double?>((ref) {
       .watchValueFor('usura.consumo');
 });
 
+/// Usura de crédito de bajo monto vigente hoy (fracción E.A.). Es un techo más
+/// alto que el de consumo; aplica a los créditos marcados como bajo monto.
+final usuraBajoMontoProvider = StreamProvider<double?>((ref) {
+  return ref
+      .watch(financialParametersRepositoryProvider)
+      .watchValueFor('usura.bajo_monto');
+});
+
+/// Créditos saldados (historial).
+final settledCreditsProvider = StreamProvider<List<Credit>>((ref) {
+  return ref.watch(creditRepositoryProvider).watchSettledCredits();
+});
+
+/// Deudas informales saldadas (historial).
+final settledInformalDebtsProvider = StreamProvider<List<InformalDebt>>((ref) {
+  return ref.watch(informalDebtRepositoryProvider).watchSettledDebts();
+});
+
+/// ¿Hay alguna deuda saldada? (para mostrar el acceso al historial).
+final hasSettledDebtsProvider = Provider<bool>((ref) {
+  final credits = ref.watch(settledCreditsProvider).value ?? const [];
+  final informal = ref.watch(settledInformalDebtsProvider).value ?? const [];
+  return credits.isNotEmpty || informal.isNotEmpty;
+});
+
 final _activeInformalDebtsProvider = StreamProvider<List<InformalDebt>>((ref) {
   return ref.watch(informalDebtRepositoryProvider).watchActiveDebts();
 });
@@ -102,21 +127,41 @@ final manualMonthlyIncomeProvider = StreamProvider<int?>((ref) {
 final derivedMonthlyIncomeProvider = Provider<int?>((ref) {
   final now = DateTime.now();
   final anchor = DateTime(now.year, now.month);
-  final months = [
-    anchor,
-    DateTime(anchor.year, anchor.month - 1),
+  // Cronológico: [hace 2 meses, mes pasado, mes en curso].
+  final chrono = [
     DateTime(anchor.year, anchor.month - 2),
+    DateTime(anchor.year, anchor.month - 1),
+    anchor,
   ];
+  final incomes = [
+    for (final m in chrono)
+      MonthSummary.fromViews(
+        ref.watch(monthTransactionsProvider(m)).value ?? const [],
+      ).income.pesos,
+  ];
+
+  // Primer mes (más antiguo) con ingreso: antes de eso el usuario no tenía
+  // actividad, así que no penalizamos con ceros previos a su historial.
+  var firstIdx = -1;
+  for (var i = 0; i < incomes.length; i++) {
+    if (incomes[i] > 0) {
+      firstIdx = i;
+      break;
+    }
+  }
+  if (firstIdx == -1) return null; // sin ningún ingreso en la ventana
+
+  // El mes en curso (índice 2) solo cuenta si ya tuvo ingreso (está incompleto);
+  // los meses pasados completos SÍ cuentan aunque hayan sido $0 (eso representa
+  // bien un ingreso irregular y evita inflar el promedio dividiendo por 1).
+  final lastIdx = incomes[2] > 0 ? 2 : 1;
+  final end = lastIdx < firstIdx ? firstIdx : lastIdx;
+
   var sum = 0;
   var count = 0;
-  for (final m in months) {
-    final views = ref.watch(monthTransactionsProvider(m)).value;
-    if (views == null) continue;
-    final income = MonthSummary.fromViews(views).income.pesos;
-    if (income > 0) {
-      sum += income;
-      count++;
-    }
+  for (var i = firstIdx; i <= end; i++) {
+    sum += incomes[i];
+    count++;
   }
   return count == 0 ? null : (sum / count).round();
 });

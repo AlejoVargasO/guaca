@@ -16,6 +16,26 @@ class CreditRepository {
         .watch();
   }
 
+  /// Créditos saldados (historial). Reactivo.
+  Stream<List<Credit>> watchSettledCredits() {
+    return (_db.select(_db.credits)
+          ..where((c) => c.isPaid.equals(true))
+          ..orderBy([(c) => OrderingTerm.desc(c.settledAt)]))
+        .watch();
+  }
+
+  /// Reabre un crédito saldado (vuelve a activos). Si quedó en saldo 0, se deja
+  /// en 0 para que el usuario lo corrija con "Editar saldo".
+  Future<void> reopen(int id) {
+    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+      CreditsCompanion(
+        isPaid: const Value(false),
+        settledAt: const Value(null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
   /// Crea una tarjeta de crédito.
   Future<int> createCard({
     required String name,
@@ -27,6 +47,8 @@ class CreditRepository {
     int? paymentDueDay,
     required MinPaymentType minPaymentType,
     required double minPaymentValue,
+    int? minPaymentFloor,
+    CreditModality? modality,
   }) {
     return _db.into(_db.credits).insert(
           CreditsCompanion.insert(
@@ -40,8 +62,44 @@ class CreditRepository {
             paymentDueDay: Value(paymentDueDay),
             minPaymentType: Value(minPaymentType),
             minPaymentValue: Value(minPaymentValue),
+            minPaymentFloor: Value(minPaymentFloor),
+            modality: Value(modality),
           ),
         );
+  }
+
+  /// Edita una tarjeta existente (corrige saldo, tasa, mínimo, cupo, etc.) sin
+  /// perder su historial (createdAt). H10: antes no se podía editar un crédito.
+  Future<void> updateCard({
+    required int id,
+    required String name,
+    String? institutionCode,
+    required int currentBalance,
+    required double tasaEa,
+    int? creditLimit,
+    int? cutDay,
+    int? paymentDueDay,
+    required MinPaymentType minPaymentType,
+    required double minPaymentValue,
+    int? minPaymentFloor,
+    CreditModality? modality,
+  }) {
+    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+      CreditsCompanion(
+        name: Value(name),
+        institutionCode: Value(institutionCode),
+        currentBalance: Value(currentBalance),
+        tasaEa: Value(tasaEa),
+        creditLimit: Value(creditLimit),
+        cutDay: Value(cutDay),
+        paymentDueDay: Value(paymentDueDay),
+        minPaymentType: Value(minPaymentType),
+        minPaymentValue: Value(minPaymentValue),
+        minPaymentFloor: Value(minPaymentFloor),
+        modality: Value(modality),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   /// Crea un préstamo de sistema francés.
@@ -67,6 +125,32 @@ class CreditRepository {
             startDate: Value(startDate),
           ),
         );
+  }
+
+  /// Edita un préstamo. La cuota se RECALCULA desde saldo/tasa/plazo, así que
+  /// editar esos campos actualiza la cuota mostrada sin guardar un dato redundante.
+  Future<void> updateLoan({
+    required int id,
+    required String name,
+    String? institutionCode,
+    required int currentBalance,
+    required int principal,
+    required double tasaEa,
+    required int termMonths,
+    int? paymentDueDay,
+  }) {
+    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+      CreditsCompanion(
+        name: Value(name),
+        institutionCode: Value(institutionCode),
+        currentBalance: Value(currentBalance),
+        principalOriginal: Value(principal),
+        tasaEa: Value(tasaEa),
+        termMonths: Value(termMonths),
+        paymentDueDay: Value(paymentDueDay),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   /// Registra un abono al crédito: baja el saldo de forma atómica y, si llega a

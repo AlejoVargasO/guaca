@@ -20,6 +20,14 @@ class InformalDebtRepository {
         .watch();
   }
 
+  /// Deudas saldadas (historial). Reactivo.
+  Stream<List<InformalDebt>> watchSettledDebts() {
+    return (_db.select(_db.informalDebts)
+          ..where((d) => d.isPaid.equals(true))
+          ..orderBy([(d) => OrderingTerm.desc(d.settledAt)]))
+        .watch();
+  }
+
   /// Todos los movimientos de deuda (para derivar saldos en el provider).
   Stream<List<InformalDebtEntry>> watchAllEntries() {
     return _db.select(_db.informalDebtEntries).watch();
@@ -77,12 +85,45 @@ class InformalDebtRepository {
         );
   }
 
+  /// Edita los datos de una deuda informal (nombre, tipo, descripción e interés)
+  /// sin tocar sus movimientos. Antes solo se podía borrar y recrear.
+  Future<void> updateDebt({
+    required int id,
+    required InformalDebtType type,
+    required String personName,
+    String? description,
+    required bool hasInterest,
+    double? interestRate,
+    InterestFrequency? interestFrequency,
+  }) {
+    return (_db.update(_db.informalDebts)..where((d) => d.id.equals(id))).write(
+      InformalDebtsCompanion(
+        type: Value(type),
+        personName: Value(personName),
+        description: Value(description),
+        hasInterest: Value(hasInterest),
+        interestRate: Value(hasInterest ? interestRate : null),
+        interestFrequency: Value(hasInterest ? interestFrequency : null),
+      ),
+    );
+  }
+
   /// Marca la deuda como saldada.
   Future<void> settle(int id) {
     return (_db.update(_db.informalDebts)..where((d) => d.id.equals(id))).write(
       InformalDebtsCompanion(
         isPaid: const Value(true),
         settledAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Reabre una deuda saldada (vuelve a activas).
+  Future<void> reopen(int id) {
+    return (_db.update(_db.informalDebts)..where((d) => d.id.equals(id))).write(
+      InformalDebtsCompanion(
+        isPaid: const Value(false),
+        settledAt: const Value(null),
       ),
     );
   }

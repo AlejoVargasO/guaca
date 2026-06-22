@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
-/// Hoja para agregar un crédito formal: tarjeta de crédito o préstamo (francés).
+/// Hoja para **crear o editar** un crédito formal: tarjeta de crédito o préstamo
+/// (sistema francés). Si recibe un [credit], entra en modo edición (H10).
 class CreditFormSheet extends ConsumerStatefulWidget {
-  const CreditFormSheet({super.key});
+  final Credit? credit;
 
-  static Future<void> show(BuildContext context) {
+  const CreditFormSheet({super.key, this.credit});
+
+  bool get isEditing => credit != null;
+
+  static Future<void> show(BuildContext context, {Credit? credit}) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => const CreditFormSheet(),
+      builder: (_) => CreditFormSheet(credit: credit),
     );
   }
 
@@ -23,14 +30,60 @@ class CreditFormSheet extends ConsumerStatefulWidget {
 
 class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _amount = TextEditingController();
-  final _rate = TextEditingController(); // % E.A.
-  final _minValue = TextEditingController(); // % o pesos según tipo
-  final _term = TextEditingController(); // meses (préstamo)
-  CreditType _type = CreditType.creditCard;
-  MinPaymentType _minType = MinPaymentType.percentOfBalance;
+  late final TextEditingController _name;
+  late final TextEditingController _amount;
+  late final TextEditingController _rate;
+  late final TextEditingController _minValue;
+  late final TextEditingController _minFloor;
+  late final TextEditingController _term;
+  late final TextEditingController _limit;
+  late final TextEditingController _cutDay;
+  late final TextEditingController _dueDay;
+  late CreditType _type;
+  late MinPaymentType _minType;
+  late CreditModality _modality;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.credit;
+    _type = c?.type ?? CreditType.creditCard;
+    _minType = c?.minPaymentType ?? MinPaymentType.percentOfBalance;
+    _modality = c?.modality ?? CreditModality.consumo;
+    _name = TextEditingController(text: c?.name ?? '');
+    _amount = TextEditingController(
+      text: c != null ? groupThousands(c.currentBalance) : '',
+    );
+    _rate = TextEditingController(
+      text: c != null ? _pct(c.tasaEa) : '',
+    );
+    _minValue = TextEditingController(
+      text: c == null
+          ? ''
+          : (c.minPaymentType == MinPaymentType.fixedAmount
+              ? groupThousands((c.minPaymentValue ?? 0).round())
+              : _pct(c.minPaymentValue ?? 0)),
+    );
+    _minFloor = TextEditingController(
+      text: c?.minPaymentFloor != null ? groupThousands(c!.minPaymentFloor!) : '',
+    );
+    _term = TextEditingController(text: c?.termMonths?.toString() ?? '');
+    _limit = TextEditingController(
+      text: c?.creditLimit != null ? groupThousands(c!.creditLimit!) : '',
+    );
+    _cutDay = TextEditingController(text: c?.cutDay?.toString() ?? '');
+    _dueDay = TextEditingController(text: c?.paymentDueDay?.toString() ?? '');
+  }
+
+  /// Formatea una fracción E.A. (0.2879) como porcentaje legible ("28,79").
+  String _pct(double fraction) {
+    var s = (fraction * 100).toStringAsFixed(2);
+    if (s.contains('.')) {
+      s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
+    return s.replaceAll('.', ',');
+  }
 
   @override
   void dispose() {
@@ -38,12 +91,15 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     _amount.dispose();
     _rate.dispose();
     _minValue.dispose();
+    _minFloor.dispose();
     _term.dispose();
+    _limit.dispose();
+    _cutDay.dispose();
+    _dueDay.dispose();
     super.dispose();
   }
 
-  int _digits(TextEditingController c) =>
-      int.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  int _money(TextEditingController c) => moneyOrZero(c.text);
 
   double _rateFraction() {
     final raw = _rate.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
@@ -56,27 +112,73 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     return (double.tryParse(raw) ?? 0) / 100;
   }
 
+  int? _day(TextEditingController c) {
+    final v = int.tryParse(c.text.trim());
+    if (v == null || v < 1 || v > 31) return null;
+    return v;
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final repo = ref.read(creditRepositoryProvider);
-    if (_type == CreditType.creditCard) {
-      await repo.createCard(
-        name: _name.text.trim(),
-        currentBalance: _digits(_amount),
-        tasaEa: _rateFraction(),
-        minPaymentType: _minType,
-        minPaymentValue: _minType == MinPaymentType.fixedAmount
-            ? _digits(_minValue).toDouble()
-            : _minFraction(),
-      );
+    final isCard = _type == CreditType.creditCard;
+
+    if (isCard) {
+      final minValue = _minType == MinPaymentType.fixedAmount
+          ? _money(_minValue).toDouble()
+          : _minFraction();
+      final floor = _minType == MinPaymentType.percentOfBalance
+          ? (_money(_minFloor) > 0 ? _money(_minFloor) : null)
+          : null;
+      if (widget.isEditing) {
+        await repo.updateCard(
+          id: widget.credit!.id,
+          name: _name.text.trim(),
+          currentBalance: _money(_amount),
+          tasaEa: _rateFraction(),
+          creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
+          cutDay: _day(_cutDay),
+          paymentDueDay: _day(_dueDay),
+          minPaymentType: _minType,
+          minPaymentValue: minValue,
+          minPaymentFloor: floor,
+          modality: _modality,
+        );
+      } else {
+        await repo.createCard(
+          name: _name.text.trim(),
+          currentBalance: _money(_amount),
+          tasaEa: _rateFraction(),
+          creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
+          cutDay: _day(_cutDay),
+          paymentDueDay: _day(_dueDay),
+          minPaymentType: _minType,
+          minPaymentValue: minValue,
+          minPaymentFloor: floor,
+          modality: _modality,
+        );
+      }
     } else {
-      await repo.createLoan(
-        name: _name.text.trim(),
-        principal: _digits(_amount),
-        tasaEa: _rateFraction(),
-        termMonths: _digits(_term),
-      );
+      if (widget.isEditing) {
+        await repo.updateLoan(
+          id: widget.credit!.id,
+          name: _name.text.trim(),
+          currentBalance: _money(_amount),
+          principal: widget.credit!.principalOriginal ?? _money(_amount),
+          tasaEa: _rateFraction(),
+          termMonths: _money(_term),
+          paymentDueDay: _day(_dueDay),
+        );
+      } else {
+        await repo.createLoan(
+          name: _name.text.trim(),
+          principal: _money(_amount),
+          tasaEa: _rateFraction(),
+          termMonths: _money(_term),
+          paymentDueDay: _day(_dueDay),
+        );
+      }
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -96,7 +198,8 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Nuevo crédito', style: theme.textTheme.titleLarge),
+              Text(widget.isEditing ? 'Editar crédito' : 'Nuevo crédito',
+                  style: theme.textTheme.titleLarge),
               const SizedBox(height: 16),
               SegmentedButton<CreditType>(
                 segments: const [
@@ -110,7 +213,10 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                       icon: Icon(Icons.account_balance_outlined)),
                 ],
                 selected: {_type},
-                onSelectionChanged: (s) => setState(() => _type = s.first),
+                // En edición no se cambia el tipo (campos distintos por tipo).
+                onSelectionChanged: widget.isEditing
+                    ? null
+                    : (s) => setState(() => _type = s.first),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -125,12 +231,12 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
               TextFormField(
                 controller: _amount,
                 decoration: InputDecoration(
-                  labelText: isCard ? 'Saldo actual' : 'Monto del préstamo',
+                  labelText: isCard ? 'Saldo actual' : 'Saldo actual',
                   prefixText: r'$ ',
                 ),
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (_) => _digits(_amount) <= 0 ? 'Escribe el monto' : null,
+                inputFormatters: [ThousandsSeparatorInputFormatter()],
+                validator: (v) => validateMoney(v, emptyMessage: 'Escribe el monto'),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -141,6 +247,21 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                     const TextInputType.numberWithOptions(decimal: true),
                 validator: (_) =>
                     _rateFraction() <= 0 ? 'Escribe la tasa anual' : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<CreditModality>(
+                initialValue: _modality,
+                decoration: const InputDecoration(labelText: 'Modalidad'),
+                items: const [
+                  DropdownMenuItem(
+                      value: CreditModality.consumo,
+                      child: Text('Consumo / ordinario')),
+                  DropdownMenuItem(
+                      value: CreditModality.bajoMonto,
+                      child: Text('Crédito de bajo monto')),
+                ],
+                onChanged: (v) =>
+                    setState(() => _modality = v ?? CreditModality.consumo),
               ),
               const SizedBox(height: 12),
               if (isCard) ...[
@@ -171,10 +292,61 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                       const TextInputType.numberWithOptions(decimal: true),
                   validator: (_) {
                     final ok = _minType == MinPaymentType.fixedAmount
-                        ? _digits(_minValue) > 0
+                        ? _money(_minValue) > 0
                         : _minFraction() > 0;
                     return ok ? null : 'Escribe el pago mínimo';
                   },
+                ),
+                if (_minType == MinPaymentType.percentOfBalance) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _minFloor,
+                    decoration: const InputDecoration(
+                      labelText: 'Piso del mínimo (opcional)',
+                      prefixText: r'$ ',
+                      helperText: 'El mínimo nunca baja de este valor',
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _limit,
+                  decoration: const InputDecoration(
+                    labelText: 'Cupo total (opcional)',
+                    prefixText: r'$ ',
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _cutDay,
+                        decoration: const InputDecoration(
+                            labelText: 'Día de corte', hintText: '1–31'),
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _dueDay,
+                        decoration: const InputDecoration(
+                            labelText: 'Día límite pago', hintText: '1–31'),
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ] else ...[
                 TextFormField(
@@ -184,7 +356,15 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   validator: (_) =>
-                      _digits(_term) <= 0 ? 'Escribe el plazo en meses' : null,
+                      _money(_term) <= 0 ? 'Escribe el plazo en meses' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _dueDay,
+                  decoration: const InputDecoration(
+                      labelText: 'Día de pago (opcional)', hintText: '1–31'),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 ),
               ],
               const SizedBox(height: 24),

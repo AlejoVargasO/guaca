@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -112,6 +113,42 @@ void main() {
       final settings = await db.select(db.userSettings).get();
       expect(settings.length, 1);
       expect(settings.first.value, '2500000');
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('migración v6 → v7 agrega piso del mínimo y modalidad al crédito',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig7_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      // "Rebajar" a v6: quitar las columnas que introdujo la v7 y fijar version.
+      await db.customStatement('ALTER TABLE credits DROP COLUMN min_payment_floor');
+      await db.customStatement('ALTER TABLE credits DROP COLUMN modality');
+      await db.customStatement('PRAGMA user_version = 6');
+      await db.close();
+
+      // Reabrir: onUpgrade(6, 7) añade de nuevo las columnas.
+      db = AppDatabase(NativeDatabase(file));
+      await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Visa',
+              currentBalance: 1000000,
+              tasaEa: 0.32,
+              minPaymentFloor: const Value(50000),
+              modality: const Value(CreditModality.bajoMonto),
+            ),
+          );
+      final c = (await db.select(db.credits).get()).single;
+      expect(c.minPaymentFloor, 50000);
+      expect(c.modality, CreditModality.bajoMonto);
 
       await db.close();
     } finally {

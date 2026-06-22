@@ -112,11 +112,17 @@ class _GotaGota extends StatelessWidget {
       InterestFrequency.biweekly => 'quincenal',
       InterestFrequency.monthly || null => 'mensual',
     };
-    final ratePct = (rate * 100).toStringAsFixed(0);
-    final suffix = switch (level) {
-      UsuraLevel.over => ' Costo altísimo: supera la tasa de usura.',
-      UsuraLevel.near => ' Ojo: se acerca a la tasa de usura.',
-      UsuraLevel.ok => '',
+    final ratePct = _formatRate(rate * 100);
+    // El aviso de usura protege al DEUDOR ("te cobran carísimo"). Si soy el
+    // acreedor (me deben con interés), el mensaje se reescribe en términos
+    // neutros (es un hecho legal), no como si a mí me estuvieran cobrando.
+    final theyOweMe = debt.type == InformalDebtType.theyOweMe;
+    final suffix = switch ((level, theyOweMe)) {
+      (UsuraLevel.over, false) => ' Costo altísimo: supera la tasa de usura.',
+      (UsuraLevel.over, true) => ' Supera el techo de usura legal.',
+      (UsuraLevel.near, false) => ' Ojo: se acerca a la tasa de usura.',
+      (UsuraLevel.near, true) => ' Cerca del techo de usura legal.',
+      (UsuraLevel.ok, _) => '',
     };
 
     return Row(
@@ -132,5 +138,15 @@ class _GotaGota extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// Formatea la tasa pactada respetando los decimales ingresados: 2,5% (no 3%),
+  /// 0,4% (no 0%), pero 3% (no 3,00%). Recorta ceros finales y usa coma decimal.
+  static String _formatRate(double pct) {
+    var s = pct.toStringAsFixed(2);
+    if (s.contains('.')) {
+      s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
+    return s.replaceAll('.', ',');
   }
 }

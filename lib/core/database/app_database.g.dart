@@ -2476,6 +2476,26 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _minPaymentFloorMeta = const VerificationMeta(
+    'minPaymentFloor',
+  );
+  @override
+  late final GeneratedColumn<int> minPaymentFloor = GeneratedColumn<int>(
+    'min_payment_floor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<CreditModality?, String>
+  modality = GeneratedColumn<String>(
+    'modality',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<CreditModality?>($CreditsTable.$convertermodalityn);
   static const VerificationMeta _termMonthsMeta = const VerificationMeta(
     'termMonths',
   );
@@ -2560,6 +2580,8 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
     paymentDueDay,
     minPaymentType,
     minPaymentValue,
+    minPaymentFloor,
+    modality,
     termMonths,
     startDate,
     isPaid,
@@ -2660,6 +2682,15 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
         ),
       );
     }
+    if (data.containsKey('min_payment_floor')) {
+      context.handle(
+        _minPaymentFloorMeta,
+        minPaymentFloor.isAcceptableOrUnknown(
+          data['min_payment_floor']!,
+          _minPaymentFloorMeta,
+        ),
+      );
+    }
     if (data.containsKey('term_months')) {
       context.handle(
         _termMonthsMeta,
@@ -2757,6 +2788,16 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
         DriftSqlType.double,
         data['${effectivePrefix}min_payment_value'],
       ),
+      minPaymentFloor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}min_payment_floor'],
+      ),
+      modality: $CreditsTable.$convertermodalityn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}modality'],
+        ),
+      ),
       termMonths: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}term_months'],
@@ -2799,6 +2840,10 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
   $converterminPaymentTypen = JsonTypeConverter2.asNullable(
     $converterminPaymentType,
   );
+  static JsonTypeConverter2<CreditModality, String, String> $convertermodality =
+      const EnumNameConverter<CreditModality>(CreditModality.values);
+  static JsonTypeConverter2<CreditModality?, String?, String?>
+  $convertermodalityn = JsonTypeConverter2.asNullable($convertermodality);
 }
 
 class Credit extends DataClass implements Insertable<Credit> {
@@ -2836,6 +2881,15 @@ class Credit extends DataClass implements Insertable<Credit> {
   /// percentOfBalance. REAL para admitir ambos.
   final double? minPaymentValue;
 
+  /// Piso en pesos del pago mínimo cuando es por % del saldo (en Colombia el
+  /// mínimo siempre tiene un piso, p. ej. "$X o el 4%, lo mayor"). Nullable: si
+  /// no se captura, el % manda solo.
+  final int? minPaymentFloor;
+
+  /// Modalidad regulatoria (para elegir el techo de usura correcto). Nullable:
+  /// los créditos antiguos y los que no se especifican se tratan como consumo.
+  final CreditModality? modality;
+
   /// Plazo en meses. Con tasaEa + principalOriginal define la cuota.
   final int? termMonths;
 
@@ -2860,6 +2914,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     this.paymentDueDay,
     this.minPaymentType,
     this.minPaymentValue,
+    this.minPaymentFloor,
+    this.modality,
     this.termMonths,
     this.startDate,
     required this.isPaid,
@@ -2899,6 +2955,14 @@ class Credit extends DataClass implements Insertable<Credit> {
     }
     if (!nullToAbsent || minPaymentValue != null) {
       map['min_payment_value'] = Variable<double>(minPaymentValue);
+    }
+    if (!nullToAbsent || minPaymentFloor != null) {
+      map['min_payment_floor'] = Variable<int>(minPaymentFloor);
+    }
+    if (!nullToAbsent || modality != null) {
+      map['modality'] = Variable<String>(
+        $CreditsTable.$convertermodalityn.toSql(modality),
+      );
     }
     if (!nullToAbsent || termMonths != null) {
       map['term_months'] = Variable<int>(termMonths);
@@ -2943,6 +3007,12 @@ class Credit extends DataClass implements Insertable<Credit> {
       minPaymentValue: minPaymentValue == null && nullToAbsent
           ? const Value.absent()
           : Value(minPaymentValue),
+      minPaymentFloor: minPaymentFloor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(minPaymentFloor),
+      modality: modality == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modality),
       termMonths: termMonths == null && nullToAbsent
           ? const Value.absent()
           : Value(termMonths),
@@ -2980,6 +3050,10 @@ class Credit extends DataClass implements Insertable<Credit> {
         serializer.fromJson<String?>(json['minPaymentType']),
       ),
       minPaymentValue: serializer.fromJson<double?>(json['minPaymentValue']),
+      minPaymentFloor: serializer.fromJson<int?>(json['minPaymentFloor']),
+      modality: $CreditsTable.$convertermodalityn.fromJson(
+        serializer.fromJson<String?>(json['modality']),
+      ),
       termMonths: serializer.fromJson<int?>(json['termMonths']),
       startDate: serializer.fromJson<DateTime?>(json['startDate']),
       isPaid: serializer.fromJson<bool>(json['isPaid']),
@@ -3008,6 +3082,10 @@ class Credit extends DataClass implements Insertable<Credit> {
         $CreditsTable.$converterminPaymentTypen.toJson(minPaymentType),
       ),
       'minPaymentValue': serializer.toJson<double?>(minPaymentValue),
+      'minPaymentFloor': serializer.toJson<int?>(minPaymentFloor),
+      'modality': serializer.toJson<String?>(
+        $CreditsTable.$convertermodalityn.toJson(modality),
+      ),
       'termMonths': serializer.toJson<int?>(termMonths),
       'startDate': serializer.toJson<DateTime?>(startDate),
       'isPaid': serializer.toJson<bool>(isPaid),
@@ -3030,6 +3108,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     Value<int?> paymentDueDay = const Value.absent(),
     Value<MinPaymentType?> minPaymentType = const Value.absent(),
     Value<double?> minPaymentValue = const Value.absent(),
+    Value<int?> minPaymentFloor = const Value.absent(),
+    Value<CreditModality?> modality = const Value.absent(),
     Value<int?> termMonths = const Value.absent(),
     Value<DateTime?> startDate = const Value.absent(),
     bool? isPaid,
@@ -3059,6 +3139,10 @@ class Credit extends DataClass implements Insertable<Credit> {
     minPaymentValue: minPaymentValue.present
         ? minPaymentValue.value
         : this.minPaymentValue,
+    minPaymentFloor: minPaymentFloor.present
+        ? minPaymentFloor.value
+        : this.minPaymentFloor,
+    modality: modality.present ? modality.value : this.modality,
     termMonths: termMonths.present ? termMonths.value : this.termMonths,
     startDate: startDate.present ? startDate.value : this.startDate,
     isPaid: isPaid ?? this.isPaid,
@@ -3094,6 +3178,10 @@ class Credit extends DataClass implements Insertable<Credit> {
       minPaymentValue: data.minPaymentValue.present
           ? data.minPaymentValue.value
           : this.minPaymentValue,
+      minPaymentFloor: data.minPaymentFloor.present
+          ? data.minPaymentFloor.value
+          : this.minPaymentFloor,
+      modality: data.modality.present ? data.modality.value : this.modality,
       termMonths: data.termMonths.present
           ? data.termMonths.value
           : this.termMonths,
@@ -3120,6 +3208,8 @@ class Credit extends DataClass implements Insertable<Credit> {
           ..write('paymentDueDay: $paymentDueDay, ')
           ..write('minPaymentType: $minPaymentType, ')
           ..write('minPaymentValue: $minPaymentValue, ')
+          ..write('minPaymentFloor: $minPaymentFloor, ')
+          ..write('modality: $modality, ')
           ..write('termMonths: $termMonths, ')
           ..write('startDate: $startDate, ')
           ..write('isPaid: $isPaid, ')
@@ -3144,6 +3234,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     paymentDueDay,
     minPaymentType,
     minPaymentValue,
+    minPaymentFloor,
+    modality,
     termMonths,
     startDate,
     isPaid,
@@ -3167,6 +3259,8 @@ class Credit extends DataClass implements Insertable<Credit> {
           other.paymentDueDay == this.paymentDueDay &&
           other.minPaymentType == this.minPaymentType &&
           other.minPaymentValue == this.minPaymentValue &&
+          other.minPaymentFloor == this.minPaymentFloor &&
+          other.modality == this.modality &&
           other.termMonths == this.termMonths &&
           other.startDate == this.startDate &&
           other.isPaid == this.isPaid &&
@@ -3188,6 +3282,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
   final Value<int?> paymentDueDay;
   final Value<MinPaymentType?> minPaymentType;
   final Value<double?> minPaymentValue;
+  final Value<int?> minPaymentFloor;
+  final Value<CreditModality?> modality;
   final Value<int?> termMonths;
   final Value<DateTime?> startDate;
   final Value<bool> isPaid;
@@ -3207,6 +3303,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     this.paymentDueDay = const Value.absent(),
     this.minPaymentType = const Value.absent(),
     this.minPaymentValue = const Value.absent(),
+    this.minPaymentFloor = const Value.absent(),
+    this.modality = const Value.absent(),
     this.termMonths = const Value.absent(),
     this.startDate = const Value.absent(),
     this.isPaid = const Value.absent(),
@@ -3227,6 +3325,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     this.paymentDueDay = const Value.absent(),
     this.minPaymentType = const Value.absent(),
     this.minPaymentValue = const Value.absent(),
+    this.minPaymentFloor = const Value.absent(),
+    this.modality = const Value.absent(),
     this.termMonths = const Value.absent(),
     this.startDate = const Value.absent(),
     this.isPaid = const Value.absent(),
@@ -3250,6 +3350,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     Expression<int>? paymentDueDay,
     Expression<String>? minPaymentType,
     Expression<double>? minPaymentValue,
+    Expression<int>? minPaymentFloor,
+    Expression<String>? modality,
     Expression<int>? termMonths,
     Expression<DateTime>? startDate,
     Expression<bool>? isPaid,
@@ -3270,6 +3372,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
       if (paymentDueDay != null) 'payment_due_day': paymentDueDay,
       if (minPaymentType != null) 'min_payment_type': minPaymentType,
       if (minPaymentValue != null) 'min_payment_value': minPaymentValue,
+      if (minPaymentFloor != null) 'min_payment_floor': minPaymentFloor,
+      if (modality != null) 'modality': modality,
       if (termMonths != null) 'term_months': termMonths,
       if (startDate != null) 'start_date': startDate,
       if (isPaid != null) 'is_paid': isPaid,
@@ -3292,6 +3396,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     Value<int?>? paymentDueDay,
     Value<MinPaymentType?>? minPaymentType,
     Value<double?>? minPaymentValue,
+    Value<int?>? minPaymentFloor,
+    Value<CreditModality?>? modality,
     Value<int?>? termMonths,
     Value<DateTime?>? startDate,
     Value<bool>? isPaid,
@@ -3312,6 +3418,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
       paymentDueDay: paymentDueDay ?? this.paymentDueDay,
       minPaymentType: minPaymentType ?? this.minPaymentType,
       minPaymentValue: minPaymentValue ?? this.minPaymentValue,
+      minPaymentFloor: minPaymentFloor ?? this.minPaymentFloor,
+      modality: modality ?? this.modality,
       termMonths: termMonths ?? this.termMonths,
       startDate: startDate ?? this.startDate,
       isPaid: isPaid ?? this.isPaid,
@@ -3364,6 +3472,14 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     if (minPaymentValue.present) {
       map['min_payment_value'] = Variable<double>(minPaymentValue.value);
     }
+    if (minPaymentFloor.present) {
+      map['min_payment_floor'] = Variable<int>(minPaymentFloor.value);
+    }
+    if (modality.present) {
+      map['modality'] = Variable<String>(
+        $CreditsTable.$convertermodalityn.toSql(modality.value),
+      );
+    }
     if (termMonths.present) {
       map['term_months'] = Variable<int>(termMonths.value);
     }
@@ -3400,6 +3516,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
           ..write('paymentDueDay: $paymentDueDay, ')
           ..write('minPaymentType: $minPaymentType, ')
           ..write('minPaymentValue: $minPaymentValue, ')
+          ..write('minPaymentFloor: $minPaymentFloor, ')
+          ..write('modality: $modality, ')
           ..write('termMonths: $termMonths, ')
           ..write('startDate: $startDate, ')
           ..write('isPaid: $isPaid, ')
@@ -6545,6 +6663,8 @@ typedef $$CreditsTableCreateCompanionBuilder =
       Value<int?> paymentDueDay,
       Value<MinPaymentType?> minPaymentType,
       Value<double?> minPaymentValue,
+      Value<int?> minPaymentFloor,
+      Value<CreditModality?> modality,
       Value<int?> termMonths,
       Value<DateTime?> startDate,
       Value<bool> isPaid,
@@ -6566,6 +6686,8 @@ typedef $$CreditsTableUpdateCompanionBuilder =
       Value<int?> paymentDueDay,
       Value<MinPaymentType?> minPaymentType,
       Value<double?> minPaymentValue,
+      Value<int?> minPaymentFloor,
+      Value<CreditModality?> modality,
       Value<int?> termMonths,
       Value<DateTime?> startDate,
       Value<bool> isPaid,
@@ -6643,6 +6765,17 @@ class $$CreditsTableFilterComposer
   ColumnFilters<double> get minPaymentValue => $composableBuilder(
     column: $table.minPaymentValue,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get minPaymentFloor => $composableBuilder(
+    column: $table.minPaymentFloor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<CreditModality?, CreditModality, String>
+  get modality => $composableBuilder(
+    column: $table.modality,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   ColumnFilters<int> get termMonths => $composableBuilder(
@@ -6745,6 +6878,16 @@ class $$CreditsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get minPaymentFloor => $composableBuilder(
+    column: $table.minPaymentFloor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modality => $composableBuilder(
+    column: $table.modality,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get termMonths => $composableBuilder(
     column: $table.termMonths,
     builder: (column) => ColumnOrderings(column),
@@ -6836,6 +6979,14 @@ class $$CreditsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get minPaymentFloor => $composableBuilder(
+    column: $table.minPaymentFloor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<CreditModality?, String> get modality =>
+      $composableBuilder(column: $table.modality, builder: (column) => column);
+
   GeneratedColumn<int> get termMonths => $composableBuilder(
     column: $table.termMonths,
     builder: (column) => column,
@@ -6897,6 +7048,8 @@ class $$CreditsTableTableManager
                 Value<int?> paymentDueDay = const Value.absent(),
                 Value<MinPaymentType?> minPaymentType = const Value.absent(),
                 Value<double?> minPaymentValue = const Value.absent(),
+                Value<int?> minPaymentFloor = const Value.absent(),
+                Value<CreditModality?> modality = const Value.absent(),
                 Value<int?> termMonths = const Value.absent(),
                 Value<DateTime?> startDate = const Value.absent(),
                 Value<bool> isPaid = const Value.absent(),
@@ -6916,6 +7069,8 @@ class $$CreditsTableTableManager
                 paymentDueDay: paymentDueDay,
                 minPaymentType: minPaymentType,
                 minPaymentValue: minPaymentValue,
+                minPaymentFloor: minPaymentFloor,
+                modality: modality,
                 termMonths: termMonths,
                 startDate: startDate,
                 isPaid: isPaid,
@@ -6937,6 +7092,8 @@ class $$CreditsTableTableManager
                 Value<int?> paymentDueDay = const Value.absent(),
                 Value<MinPaymentType?> minPaymentType = const Value.absent(),
                 Value<double?> minPaymentValue = const Value.absent(),
+                Value<int?> minPaymentFloor = const Value.absent(),
+                Value<CreditModality?> modality = const Value.absent(),
                 Value<int?> termMonths = const Value.absent(),
                 Value<DateTime?> startDate = const Value.absent(),
                 Value<bool> isPaid = const Value.absent(),
@@ -6956,6 +7113,8 @@ class $$CreditsTableTableManager
                 paymentDueDay: paymentDueDay,
                 minPaymentType: minPaymentType,
                 minPaymentValue: minPaymentValue,
+                minPaymentFloor: minPaymentFloor,
+                modality: modality,
                 termMonths: termMonths,
                 startDate: startDate,
                 isPaid: isPaid,

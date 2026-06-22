@@ -40,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -71,6 +71,16 @@ class AppDatabase extends _$AppDatabase {
           // v5 → v6: ajustes del usuario (ingreso manual para el DTI — Fase 5c).
           if (from < 6) {
             await m.createTable(userSettings);
+          }
+          // v6 → v7: piso del pago mínimo y modalidad regulatoria del crédito
+          // (auditoría: techo de usura correcto y mínimo % con piso real).
+          // Idempotente: si se viene de una versión < 5, `credits` se acaba de
+          // crear con el esquema actual (ya trae estas columnas), así que solo
+          // las añade cuando faltan de verdad.
+          if (from < 7) {
+            await _addColumnIfMissing(m, credits, 'min_payment_floor',
+                credits.minPaymentFloor);
+            await _addColumnIfMissing(m, credits, 'modality', credits.modality);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.
@@ -129,6 +139,20 @@ class AppDatabase extends _$AppDatabase {
           }
         },
       );
+
+  /// Añade [column] a [table] solo si aún no existe (consulta el esquema real con
+  /// PRAGMA table_info). Hace la migración por `addColumn` idempotente y robusta.
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo table,
+    String columnName,
+    GeneratedColumn<Object> column,
+  ) async {
+    final info =
+        await customSelect('PRAGMA table_info(${table.actualTableName})').get();
+    final exists = info.any((row) => row.data['name'] == columnName);
+    if (!exists) await m.addColumn(table, column);
+  }
 
   /// Abre la base SQLite local. `drift_flutter` se encarga de empaquetar SQLite
   /// y de ubicar el archivo en el directorio de soporte de la app.

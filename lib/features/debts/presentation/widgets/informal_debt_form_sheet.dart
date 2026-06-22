@@ -1,20 +1,27 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
-/// Hoja para registrar una deuda informal: gota a gota, fiado o préstamo
-/// familiar. "Quién me debe / a quién le debo", con saldo corrido.
+/// Hoja para **registrar o editar** una deuda informal: gota a gota, fiado o
+/// préstamo familiar. En modo edición ([debt] != null) cambia nombre, tipo,
+/// descripción e interés sin tocar los movimientos (el monto inicial solo se
+/// captura al crear; luego se ajusta con abono / aumentar).
 class InformalDebtFormSheet extends ConsumerStatefulWidget {
-  const InformalDebtFormSheet({super.key});
+  final InformalDebt? debt;
 
-  static Future<void> show(BuildContext context) {
+  const InformalDebtFormSheet({super.key, this.debt});
+
+  bool get isEditing => debt != null;
+
+  static Future<void> show(BuildContext context, {InformalDebt? debt}) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => const InformalDebtFormSheet(),
+      builder: (_) => InformalDebtFormSheet(debt: debt),
     );
   }
 
@@ -23,27 +30,48 @@ class InformalDebtFormSheet extends ConsumerStatefulWidget {
       _InformalDebtFormSheetState();
 }
 
-class _InformalDebtFormSheetState
-    extends ConsumerState<InformalDebtFormSheet> {
+class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _person = TextEditingController();
-  final _amount = TextEditingController();
-  final _rate = TextEditingController();
-  InformalDebtType _type = InformalDebtType.iOweThem;
-  bool _hasInterest = false;
-  InterestFrequency _frequency = InterestFrequency.monthly;
+  late final TextEditingController _person;
+  late final TextEditingController _amount;
+  late final TextEditingController _rate;
+  late final TextEditingController _description;
+  late InformalDebtType _type;
+  late bool _hasInterest;
+  late InterestFrequency _frequency;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.debt;
+    _type = d?.type ?? InformalDebtType.iOweThem;
+    _hasInterest = d?.hasInterest ?? false;
+    _frequency = d?.interestFrequency ?? InterestFrequency.monthly;
+    _person = TextEditingController(text: d?.personName ?? '');
+    _amount = TextEditingController();
+    _rate = TextEditingController(
+      text: d?.interestRate != null ? _pct(d!.interestRate!) : '',
+    );
+    _description = TextEditingController(text: d?.description ?? '');
+  }
+
+  String _pct(double fraction) {
+    var s = (fraction * 100).toStringAsFixed(2);
+    if (s.contains('.')) {
+      s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
+    return s.replaceAll('.', ',');
+  }
 
   @override
   void dispose() {
     _person.dispose();
     _amount.dispose();
     _rate.dispose();
+    _description.dispose();
     super.dispose();
   }
-
-  int _amountValue() =>
-      int.tryParse(_amount.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
   double _rateFraction() {
     final raw = _rate.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
@@ -53,14 +81,31 @@ class _InformalDebtFormSheetState
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    await ref.read(informalDebtRepositoryProvider).createDebt(
-          type: _type,
-          personName: _person.text.trim(),
-          initialAmount: _amountValue(),
-          hasInterest: _hasInterest,
-          interestRate: _hasInterest ? _rateFraction() : null,
-          interestFrequency: _hasInterest ? _frequency : null,
-        );
+    final repo = ref.read(informalDebtRepositoryProvider);
+    final description =
+        _description.text.trim().isEmpty ? null : _description.text.trim();
+
+    if (widget.isEditing) {
+      await repo.updateDebt(
+        id: widget.debt!.id,
+        type: _type,
+        personName: _person.text.trim(),
+        description: description,
+        hasInterest: _hasInterest,
+        interestRate: _hasInterest ? _rateFraction() : null,
+        interestFrequency: _hasInterest ? _frequency : null,
+      );
+    } else {
+      await repo.createDebt(
+        type: _type,
+        personName: _person.text.trim(),
+        description: description,
+        initialAmount: moneyOrZero(_amount.text),
+        hasInterest: _hasInterest,
+        interestRate: _hasInterest ? _rateFraction() : null,
+        interestFrequency: _hasInterest ? _frequency : null,
+      );
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -78,7 +123,8 @@ class _InformalDebtFormSheetState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Deuda informal', style: theme.textTheme.titleLarge),
+              Text(widget.isEditing ? 'Editar deuda' : 'Deuda informal',
+                  style: theme.textTheme.titleLarge),
               const SizedBox(height: 16),
               SegmentedButton<InformalDebtType>(
                 segments: const [
@@ -105,13 +151,26 @@ class _InformalDebtFormSheetState
                     : null,
               ),
               const SizedBox(height: 12),
+              // El monto inicial solo se pide al crear; al editar se ajusta con
+              // abono/aumentar (no se reescriben los movimientos).
+              if (!widget.isEditing) ...[
+                TextFormField(
+                  controller: _amount,
+                  decoration: const InputDecoration(
+                      labelText: 'Monto', prefixText: r'$ '),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
+                  validator: (v) =>
+                      validateMoney(v, emptyMessage: 'Escribe el monto'),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
-                controller: _amount,
+                controller: _description,
                 decoration: const InputDecoration(
-                    labelText: 'Monto', prefixText: r'$ '),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (_) => _amountValue() <= 0 ? 'Escribe el monto' : null,
+                    labelText: 'Motivo (opcional)',
+                    hintText: 'mercado fiado, préstamo para la moto…'),
+                textCapitalization: TextCapitalization.sentences,
               ),
               const SizedBox(height: 8),
               SwitchListTile(

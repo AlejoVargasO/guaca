@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/debts/presentation/debt_history_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_plan_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/debts/presentation/widgets/credit_form_sheet.dart';
@@ -20,7 +23,8 @@ class DebtsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final creditsAsync = ref.watch(creditsProvider);
     final informalAsync = ref.watch(informalDebtsProvider);
-    final usura = ref.watch(usuraConsumoProvider).value;
+    final usuraConsumo = ref.watch(usuraConsumoProvider).value;
+    final usuraBajoMonto = ref.watch(usuraBajoMontoProvider).value;
 
     final loading = creditsAsync.isLoading || informalAsync.isLoading;
     final error = creditsAsync.hasError || informalAsync.hasError;
@@ -28,11 +32,18 @@ class DebtsScreen extends ConsumerWidget {
     final informal = informalAsync.value ?? const <InformalDebtView>[];
 
     final hasOwedDebts = ref.watch(planDebtsProvider).isNotEmpty;
+    final hasHistory = ref.watch(hasSettledDebtsProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Deudas'),
         actions: [
+          if (hasHistory)
+            IconButton(
+              tooltip: 'Deudas saldadas',
+              icon: const Icon(Icons.history),
+              onPressed: () => DebtHistoryScreen.open(context),
+            ),
           if (hasOwedDebts)
             TextButton.icon(
               onPressed: () => Navigator.of(context).push(
@@ -67,7 +78,8 @@ class DebtsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: CreditTile(
                       credit: c,
-                      usura: usura,
+                      usura: usuraCeilingFor(c,
+                          consumo: usuraConsumo, bajoMonto: usuraBajoMonto),
                       onTap: () => _creditActions(context, ref, c),
                     ),
                   ),
@@ -79,7 +91,7 @@ class DebtsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: InformalDebtTile(
                       view: v,
-                      usura: usura,
+                      usura: usuraConsumo,
                       onTap: () => _informalActions(context, ref, v),
                     ),
                   ),
@@ -126,15 +138,34 @@ class DebtsScreen extends ConsumerWidget {
   Future<void> _creditActions(
       BuildContext context, WidgetRef ref, Credit credit) async {
     final action = await _pickAction(context, [
+      ('editar', Icons.edit_outlined, 'Editar'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
+      ('saldo', Icons.tune, 'Editar saldo'),
       ('delete', Icons.delete_outline, 'Eliminar'),
     ]);
     if (action == null || !context.mounted) return;
     final repo = ref.read(creditRepositoryProvider);
-    if (action == 'abono') {
-      final amount = await _promptAmount(context, 'Abono a ${credit.name}');
+    if (action == 'editar') {
+      await CreditFormSheet.show(context, credit: credit);
+    } else if (action == 'abono') {
+      final amount = await _promptAmount(context, 'Abono a ${credit.name}',
+          max: credit.currentBalance);
       if (amount != null && amount > 0) {
-        await repo.registerPayment(credit.id, amount);
+        // Capa el abono al saldo: pagar de más no debe dejar saldo negativo ni
+        // perderse en silencio (la deuda se salda exactamente).
+        final pay = amount > credit.currentBalance
+            ? credit.currentBalance
+            : amount;
+        await repo.registerPayment(credit.id, pay);
+      }
+    } else if (action == 'saldo') {
+      final amount = await _promptAmount(
+        context,
+        'Nuevo saldo de ${credit.name}',
+        initial: credit.currentBalance,
+      );
+      if (amount != null && amount >= 0) {
+        await repo.updateBalance(credit.id, amount);
       }
     } else if (action == 'delete') {
       if (await _confirmDelete(context, credit.name)) {
@@ -146,6 +177,7 @@ class DebtsScreen extends ConsumerWidget {
   Future<void> _informalActions(
       BuildContext context, WidgetRef ref, InformalDebtView view) async {
     final action = await _pickAction(context, [
+      ('editar', Icons.edit_outlined, 'Editar'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
       ('aumentar', Icons.add, 'Aumentar deuda'),
       ('settle', Icons.check_circle_outline, 'Marcar como saldada'),
@@ -154,10 +186,15 @@ class DebtsScreen extends ConsumerWidget {
     if (action == null || !context.mounted) return;
     final repo = ref.read(informalDebtRepositoryProvider);
     final id = view.debt.id;
-    if (action == 'abono') {
-      final amount = await _promptAmount(context, 'Abono');
+    if (action == 'editar') {
+      await InformalDebtFormSheet.show(context, debt: view.debt);
+    } else if (action == 'abono') {
+      final amount =
+          await _promptAmount(context, 'Abono', max: view.balance);
       if (amount != null && amount > 0) {
-        await repo.addEntry(debtId: id, amount: -amount);
+        // Capa el abono al saldo: no deja saldo negativo con encabezado confuso.
+        final pay = amount > view.balance ? view.balance : amount;
+        await repo.addEntry(debtId: id, amount: -pay);
       }
     } else if (action == 'aumentar') {
       final amount = await _promptAmount(context, 'Aumentar deuda');
@@ -165,12 +202,38 @@ class DebtsScreen extends ConsumerWidget {
         await repo.addEntry(debtId: id, amount: amount);
       }
     } else if (action == 'settle') {
-      await repo.settle(id);
+      final ok = await _confirmSettle(context, view.debt.personName);
+      if (ok) await repo.settle(id);
     } else if (action == 'delete') {
       if (await _confirmDelete(context, view.debt.personName)) {
         await repo.deleteDebt(id);
       }
     }
+  }
+
+  /// Confirmación antes de marcar una deuda como saldada (es reversible desde
+  /// "Deudas saldadas", pero un toque accidental no debería ocultarla).
+  Future<bool> _confirmSettle(BuildContext context, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Marcar como saldada?'),
+        content: Text(
+            '"$name" pasará a "Deudas saldadas". Puedes reabrirla luego si '
+            'hace falta.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Saldada'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   /// Pide confirmación antes de un borrado irreversible.
@@ -218,9 +281,17 @@ class DebtsScreen extends ConsumerWidget {
     );
   }
 
-  /// Pide un monto en pesos con un diálogo simple.
-  Future<int?> _promptAmount(BuildContext context, String title) {
-    final controller = TextEditingController();
+  /// Pide un monto en pesos con un diálogo simple. [initial] precarga un valor;
+  /// [max] muestra una pista del saldo (p. ej. para un abono).
+  Future<int?> _promptAmount(
+    BuildContext context,
+    String title, {
+    int? initial,
+    int? max,
+  }) {
+    final controller = TextEditingController(
+      text: initial != null ? groupThousands(initial) : '',
+    );
     return showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -228,9 +299,13 @@ class DebtsScreen extends ConsumerWidget {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
+          decoration: InputDecoration(
+            prefixText: r'$ ',
+            labelText: 'Monto',
+            helperText: max != null ? 'Saldo: ${Money(max).format()}' : null,
+          ),
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          inputFormatters: [ThousandsSeparatorInputFormatter()],
         ),
         actions: [
           TextButton(
@@ -238,11 +313,8 @@ class DebtsScreen extends ConsumerWidget {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () {
-              final amount =
-                  int.tryParse(controller.text.replaceAll(RegExp(r'[^0-9]'), ''));
-              Navigator.of(dialogContext).pop(amount);
-            },
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(Money.tryParse(controller.text)?.pesos),
             child: const Text('Aceptar'),
           ),
         ],

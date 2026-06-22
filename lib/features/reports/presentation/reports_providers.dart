@@ -81,35 +81,40 @@ final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
   );
 });
 
-/// Usura de bajo monto vigente (fracción E.A.), para la tarjeta de tasas.
-final usuraBajoMontoProvider = StreamProvider<double?>((ref) {
-  return ref
-      .watch(financialParametersRepositoryProvider)
-      .watchValueFor('usura.bajo_monto');
-});
+// `usuraBajoMontoProvider` vive en debt_providers.dart (canónico, junto a
+// usuraConsumoProvider) y se reexporta vía ese import.
 
 /// UVT vigente (pesos), para la tarjeta de tasas de referencia.
 final uvtProvider = StreamProvider<double?>((ref) {
   return ref.watch(financialParametersRepositoryProvider).watchValueFor('uvt');
 });
 
-/// Cuántas de tus deudas superan la usura de consumo (créditos + gota a gota).
-/// Concientización: alerta de usura en pantalla.
+/// Cuántas de tus deudas superan la usura (créditos + gota a gota). Cada crédito
+/// se compara contra el techo de SU modalidad (consumo vs bajo monto), para no
+/// marcar como usurero un crédito de bajo monto legal. Concientización en pantalla.
 final debtsOverUsuraProvider = Provider<int>((ref) {
-  final usura = ref.watch(usuraConsumoProvider).value;
-  if (usura == null) return 0;
+  final consumo = ref.watch(usuraConsumoProvider).value;
+  final bajoMonto = ref.watch(usuraBajoMontoProvider).value;
   final credits = ref.watch(creditsProvider).value ?? const [];
   final informal = ref.watch(informalDebtsProvider).value ?? const [];
   var count = 0;
   for (final c in credits) {
     if (c.currentBalance <= 0) continue; // ya saldado: no es deuda vigente
-    if (usuraLevelFor(c.tasaEa, usura) == UsuraLevel.over) count++;
+    final ceiling =
+        usuraCeilingFor(c, consumo: consumo, bajoMonto: bajoMonto);
+    if (ceiling != null && usuraLevelFor(c.tasaEa, ceiling) == UsuraLevel.over) {
+      count++;
+    }
   }
   for (final v in informal) {
     // Solo lo que YO debo y con saldo vigente (las "me deben" son un activo).
     if (v.debt.type != InformalDebtType.iOweThem || v.balance <= 0) continue;
     final ea = informalEa(v.debt);
-    if (ea != null && usuraLevelFor(ea, usura) == UsuraLevel.over) count++;
+    if (consumo != null &&
+        ea != null &&
+        usuraLevelFor(ea, consumo) == UsuraLevel.over) {
+      count++;
+    }
   }
   return count;
 });

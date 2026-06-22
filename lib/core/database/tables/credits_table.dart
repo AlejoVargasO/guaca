@@ -8,6 +8,12 @@ enum CreditType { creditCard, loan }
 /// un valor fijo en pesos, o un porcentaje del saldo.
 enum MinPaymentType { fixedAmount, percentOfBalance }
 
+/// Modalidad regulatoria del crédito, que determina **qué techo de usura** le
+/// aplica (la SFC certifica techos distintos): consumo/ordinario vs. crédito de
+/// bajo monto. Sin esto, un crédito de bajo monto legal (p. ej. 35% E.A.) se
+/// marcaba como usurero al compararlo siempre contra el techo de consumo.
+enum CreditModality { consumo, bajoMonto }
+
 /// Créditos **formales**: tarjeta de crédito y préstamos de sistema francés.
 ///
 /// Una sola tabla con discriminador `type` porque el motor de deudas (DTI,
@@ -56,6 +62,15 @@ class Credits extends Table {
   /// Valor del pago mínimo: pesos si fixedAmount; fracción (0.05) si
   /// percentOfBalance. REAL para admitir ambos.
   RealColumn get minPaymentValue => real().nullable()();
+
+  /// Piso en pesos del pago mínimo cuando es por % del saldo (en Colombia el
+  /// mínimo siempre tiene un piso, p. ej. "$X o el 4%, lo mayor"). Nullable: si
+  /// no se captura, el % manda solo.
+  IntColumn get minPaymentFloor => integer().nullable()();
+
+  /// Modalidad regulatoria (para elegir el techo de usura correcto). Nullable:
+  /// los créditos antiguos y los que no se especifican se tratan como consumo.
+  TextColumn get modality => textEnum<CreditModality>().nullable()();
 
   // --- Solo préstamo francés (nullable para tarjetas) ---
 

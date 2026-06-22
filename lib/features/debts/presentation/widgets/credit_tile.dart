@@ -83,12 +83,47 @@ class CreditTile extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
+              if (isCard) _CardExtras(credit: credit),
               const SizedBox(height: 12),
               if (isCard) _CardTrap(credit: credit) else _LoanInfo(credit: credit),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cupo/disponible y fechas de una tarjeta, cuando se capturaron. El disponible
+/// se deriva (cupo − saldo).
+class _CardExtras extends StatelessWidget {
+  final Credit credit;
+  const _CardExtras({required this.credit});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall
+        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final lines = <String>[];
+    if (credit.creditLimit != null) {
+      final available = credit.creditLimit! - credit.currentBalance;
+      lines.add(
+          'Cupo ${Money(credit.creditLimit!).format()} · Disponible ${Money(available).format()}');
+    }
+    final cut = credit.cutDay;
+    final due = credit.paymentDueDay;
+    if (cut != null && due != null) {
+      lines.add('Corte día $cut · Pago día $due');
+    } else if (due != null) {
+      lines.add('Pago día $due');
+    } else if (cut != null) {
+      lines.add('Corte día $cut');
+    }
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(lines.join('\n'), style: style),
     );
   }
 }

@@ -69,13 +69,24 @@ double? informalEa(InformalDebt d) {
 
 /// Regla de pago mínimo de una tarjeta a partir de sus campos. null si faltan o
 /// son 0 (un mínimo de 0 no es una regla válida: equivaldría a "no se acaba").
+/// Para el mínimo por %, usa el piso en pesos capturado (si lo hay).
 MinimumPaymentRule? cardMinRule(Credit c) {
   final v = c.minPaymentValue;
   if (v == null || v <= 0) return null;
   return c.minPaymentType == MinPaymentType.fixedAmount
       ? MinimumPaymentRule(percent: 0, floor: Money(v.round()))
-      : MinimumPaymentRule(percent: v, floor: Money.zero);
+      : MinimumPaymentRule(percent: v, floor: Money(c.minPaymentFloor ?? 0));
 }
+
+/// El techo de usura que le aplica a un crédito según su modalidad: bajo monto
+/// usa el techo (más alto) de bajo monto; lo demás, el de consumo. Evita marcar
+/// como usurero un crédito de bajo monto legal (p. ej. 35% E.A.).
+double? usuraCeilingFor(
+  Credit c, {
+  required double? consumo,
+  required double? bajoMonto,
+}) =>
+    c.modality == CreditModality.bajoMonto ? bajoMonto : consumo;
 
 /// Pago mensual de referencia del crédito: cuota francesa (préstamo) o pago
 /// mínimo (tarjeta).
