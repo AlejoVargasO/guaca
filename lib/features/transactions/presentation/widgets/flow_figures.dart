@@ -25,11 +25,13 @@ class FlowFigures extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final net = summary.net;
+    final income = AppColors.incomeFor(theme.brightness);
+    final expense = AppColors.expenseFor(theme.brightness);
 
     // Color y signo del neto: positivo = ingreso, negativo = gasto, cero = neutro.
     final (Color netColor, String netSign) = switch (net) {
-      _ when net.isPositive => (AppColors.income, '+'),
-      _ when net.isNegative => (AppColors.expense, '−'),
+      _ when net.isPositive => (income, '+'),
+      _ when net.isNegative => (expense, '−'),
       _ => (theme.colorScheme.onSurfaceVariant, ''),
     };
 
@@ -38,12 +40,12 @@ class FlowFigures extends StatelessWidget {
         LabeledFigure(
           label: 'Ingresos',
           text: '+ ${summary.income.format()}',
-          color: AppColors.income,
+          color: income,
         ),
         LabeledFigure(
           label: 'Gastos',
           text: '− ${summary.expense.format()}',
-          color: AppColors.expense,
+          color: expense,
         ),
         LabeledFigure(
           label: 'Neto',

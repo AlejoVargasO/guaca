@@ -23,16 +23,27 @@ class HomeShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(homeTabProvider);
 
-    return Scaffold(
-      body: IndexedStack(
-        index: tab.index,
-        children: [for (final t in HomeTab.values) _screenFor(t)],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab.index,
-        onDestinationSelected: (i) =>
-            ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),
-        destinations: [for (final t in HomeTab.values) _destinationFor(t)],
+    // El botón Atrás de Android, estando en una sub-pestaña, vuelve a Inicio en
+    // vez de cerrar la app (convención de barra inferior). Solo deja salir
+    // cuando ya está en Inicio (hallazgo N17).
+    return PopScope(
+      canPop: tab == HomeTab.inicio,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && tab != HomeTab.inicio) {
+          ref.read(homeTabProvider.notifier).select(HomeTab.inicio);
+        }
+      },
+      child: Scaffold(
+        body: IndexedStack(
+          index: tab.index,
+          children: [for (final t in HomeTab.values) _screenFor(t)],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: tab.index,
+          onDestinationSelected: (i) =>
+              ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),
+          destinations: [for (final t in HomeTab.values) _destinationFor(t)],
+        ),
       ),
     );
   }

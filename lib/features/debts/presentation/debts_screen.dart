@@ -302,36 +302,72 @@ class DebtsScreen extends ConsumerWidget {
     int? initial,
     int? max,
   }) {
-    final controller = TextEditingController(
-      text: initial != null ? groupThousands(initial) : '',
-    );
     return showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            prefixText: r'$ ',
-            labelText: 'Monto',
-            helperText: max != null ? 'Saldo: ${Money(max).format()}' : null,
-          ),
-          keyboardType: TextInputType.number,
-          inputFormatters: [ThousandsSeparatorInputFormatter()],
+      builder: (_) =>
+          _AmountPromptDialog(title: title, initial: initial, max: max),
+    );
+  }
+}
+
+/// Diálogo de monto que es **dueño** de su controller y lo libera en dispose (la
+/// forma segura; liberarlo a mano tras cerrar corrompe el árbol). Antes el
+/// controller se creaba inline en el builder y nunca se liberaba (fuga N47).
+class _AmountPromptDialog extends StatefulWidget {
+  final String title;
+  final int? initial;
+  final int? max;
+  const _AmountPromptDialog({required this.title, this.initial, this.max});
+
+  @override
+  State<_AmountPromptDialog> createState() => _AmountPromptDialogState();
+}
+
+class _AmountPromptDialogState extends State<_AmountPromptDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initial != null ? groupThousands(widget.initial!) : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: InputDecoration(
+          prefixText: r'$ ',
+          labelText: 'Monto',
+          helperText: widget.max != null
+              ? 'Saldo: ${Money(widget.max!).format()}'
+              : null,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(Money.tryParse(controller.text)?.pesos),
-            child: const Text('Aceptar'),
-          ),
-        ],
+        keyboardType: TextInputType.number,
+        inputFormatters: [ThousandsSeparatorInputFormatter()],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(Money.tryParse(_controller.text)?.pesos),
+          child: const Text('Aceptar'),
+        ),
+      ],
     );
   }
 }

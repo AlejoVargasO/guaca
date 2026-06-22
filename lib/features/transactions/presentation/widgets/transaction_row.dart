@@ -29,7 +29,10 @@ class TransactionRow extends StatelessWidget {
       parts.add(tx.note!.trim());
     }
 
-    final amountColor = isIncome ? AppColors.income : AppColors.expense;
+    // Color sensible al brillo (contraste AA en modo oscuro). Hallazgo N16.
+    final amountColor = isIncome
+        ? AppColors.incomeFor(theme.brightness)
+        : AppColors.expenseFor(theme.brightness);
     final sign = isIncome ? '+' : '−';
 
     return ListTile(

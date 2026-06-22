@@ -232,7 +232,10 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
             if (_needsInstitution) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: _institutionCode,
+                // Normaliza el valor: si el code guardado no está en el catálogo
+                // (p. ej. tras un import/sync futuro), cae a null en vez de
+                // romper el Dropdown con "exactly one item" (hallazgo N21).
+                initialValue: institutionByCode(_institutionCode)?.code,
                 decoration: const InputDecoration(labelText: 'Institución'),
                 items: [
                   for (final i in kColombianInstitutions)

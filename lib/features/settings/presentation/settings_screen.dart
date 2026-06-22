@@ -193,33 +193,65 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 Future<int?> _promptMoney(BuildContext context, String title, int? initial) {
-  final controller = TextEditingController(
-    text: initial != null ? groupThousands(initial) : '',
-  );
   return showDialog<int>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
+    builder: (_) => _MoneyPromptDialog(title: title, initial: initial),
+  );
+}
+
+/// Diálogo de monto dueño de su controller (lo libera en dispose). Antes el
+/// controller se creaba inline y nunca se liberaba (fuga N47).
+class _MoneyPromptDialog extends StatefulWidget {
+  final String title;
+  final int? initial;
+  const _MoneyPromptDialog({required this.title, this.initial});
+
+  @override
+  State<_MoneyPromptDialog> createState() => _MoneyPromptDialogState();
+}
+
+class _MoneyPromptDialogState extends State<_MoneyPromptDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initial != null ? groupThousands(widget.initial!) : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
       content: TextField(
-        controller: controller,
+        controller: _controller,
         autofocus: true,
-        decoration: const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
+        decoration:
+            const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
         keyboardType: TextInputType.number,
         inputFormatters: [ThousandsSeparatorInputFormatter()],
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
+          onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
         FilledButton(
           onPressed: () =>
-              Navigator.of(ctx).pop(moneyOrZero(controller.text)),
+              Navigator.of(context).pop(moneyOrZero(_controller.text)),
           child: const Text('Guardar'),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class _SectionTitle extends StatelessWidget {

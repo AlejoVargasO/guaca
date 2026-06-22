@@ -12,7 +12,17 @@ class BalanceHero extends StatelessWidget {
   final Money total;
   final MonthSummary month;
 
-  const BalanceHero({super.key, required this.total, required this.month});
+  /// El resumen del mes aún está cargando (primer frame en arranque frío). Sin
+  /// esto, el hero pintaba un falso "Sin movimientos" sobre datos que aún no
+  /// llegaban (hallazgo N34).
+  final bool loading;
+
+  const BalanceHero({
+    super.key,
+    required this.total,
+    required this.month,
+    this.loading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +55,7 @@ class BalanceHero extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            _MonthHint(month: month, color: onContainer),
+            _MonthHint(month: month, color: onContainer, loading: loading),
           ],
         ),
       ),
@@ -58,14 +68,29 @@ class BalanceHero extends StatelessWidget {
 class _MonthHint extends StatelessWidget {
   final MonthSummary month;
   final Color color;
+  final bool loading;
 
-  const _MonthHint({required this.month, required this.color});
+  const _MonthHint({
+    required this.month,
+    required this.color,
+    this.loading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final net = month.net;
     final noMovement = month.income.isZero && month.expense.isZero;
+
+    // Mientras carga no afirmamos "sin movimientos" (sería falso si aún no
+    // llegan los datos): mostramos un texto neutro de carga (N34).
+    if (loading) {
+      return Text(
+        'Cargando este mes…',
+        style: theme.textTheme.bodyMedium
+            ?.copyWith(color: color.withValues(alpha: 0.7)),
+      );
+    }
 
     if (noMovement) {
       return Text(

@@ -125,6 +125,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final total = ref.watch(totalBalanceProvider);
           final month = ref.watch(currentMonthProvider);
           final summary = ref.watch(currentMonthSummaryProvider);
+          // ¿El resumen del mes aún carga? (arranque frío: las cuentas resuelven
+          // antes que las transacciones). Para no pintar un falso "sin
+          // movimientos" en el hero (N34).
+          final summaryLoading =
+              ref.watch(currentMonthTransactionsProvider).isLoading;
           final budgetHighlight = ref.watch(budgetHighlightProvider);
           final debtSummary = ref.watch(debtSummaryProvider);
           final recent =
@@ -134,7 +139,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              BalanceHero(total: total, month: summary),
+              BalanceHero(total: total, month: summary, loading: summaryLoading),
               const SizedBox(height: 12),
               MonthFlowCard(month: month, summary: summary),
               if (budgetHighlight != null) ...[
