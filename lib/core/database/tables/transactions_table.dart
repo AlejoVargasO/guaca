@@ -2,21 +2,33 @@ import 'package:drift/drift.dart';
 
 import 'accounts_table.dart';
 import 'categories_table.dart';
+import 'credits_table.dart';
 
 /// Tipo de movimiento: gasto, ingreso o transferencia entre cuentas.
 ///
 /// Una **transferencia** mueve dinero de una cuenta a otra (`accountId` →
 /// `toAccountId`) SIN ser ingreso ni gasto: no infla el flujo del mes ni los
 /// reportes/presupuestos. Cubre el retiro de efectivo (Banco→Efectivo) y el pago
-/// de tarjeta de crédito (Banco→Tarjeta, que reduce la deuda).
+/// de una tarjeta de crédito (Banco→Tarjeta-`Credit`, que reduce la deuda).
 enum TransactionType { expense, income, transfer }
 
-/// Movimientos de dinero (ingresos, gastos y transferencias). Cada uno pertenece
-/// a una cuenta y, opcionalmente, a una categoría.
+/// Movimientos de dinero (ingresos, gastos y transferencias). Cada uno tiene un
+/// "lado" que puede ser una **cuenta** ([accountId]) o una **tarjeta de
+/// crédito** ([creditId]), y, opcionalmente, una categoría.
 ///
 /// El `amount` se guarda SIEMPRE positivo (en pesos enteros); el `type` define
-/// si suma o resta al saldo de la cuenta. Ese ajuste de saldo se hace de forma
+/// si suma o resta al saldo/deuda afectado. Ese ajuste se hace de forma
 /// **atómica** en el repositorio (ver TransactionRepository).
+///
+/// **Formas válidas** (la unificación N36/N37 hizo que la tarjeta viva solo como
+/// `Credit`, una deuda con cupo; las invariantes las valida el repo/dominio,
+/// Drift no hace CHECK por tipo):
+///   - Ingreso/gasto desde **cuenta**: `accountId` (sin `creditId`).
+///   - **Gasto con tarjeta**: `creditId` (sin `accountId`) → sube la deuda de la
+///     tarjeta y cuenta como gasto con su categoría (presupuestos, cubos…).
+///   - Transferencia propia: `accountId` → `toAccountId`.
+///   - **Pago de tarjeta**: `accountId` → `toCreditId` → baja el banco y baja la
+///     deuda de la tarjeta, sin inflar el flujo del mes.
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -26,10 +38,12 @@ class Transactions extends Table {
   IntColumn get amount => integer()();
 
   /// Cuenta afectada. En una transferencia es la cuenta **origen** (la que pierde
-  /// el dinero); el destino va en [toAccountId]. El `@ReferenceName` desambigua la
-  /// doble referencia a Accounts (origen vs. destino) en el manager API de Drift.
+  /// el dinero); el destino va en [toAccountId]. **Nullable** desde la
+  /// unificación N36/N37: un *gasto con tarjeta* no tiene cuenta (su lado es
+  /// [creditId]). El `@ReferenceName` desambigua la doble referencia a Accounts
+  /// (origen vs. destino) en el manager API de Drift.
   @ReferenceName('transactions')
-  IntColumn get accountId => integer().references(Accounts, #id)();
+  IntColumn get accountId => integer().nullable().references(Accounts, #id)();
 
   /// Cuenta **destino** de una transferencia (la que recibe). Nula para
   /// ingresos/gastos. `SetNull` al borrar la cuenta destino: el movimiento no
@@ -38,6 +52,22 @@ class Transactions extends Table {
   IntColumn get toAccountId => integer()
       .nullable()
       .references(Accounts, #id, onDelete: KeyAction.setNull)();
+
+  /// Tarjeta de crédito que **carga** el movimiento (su lado, en vez de una
+  /// cuenta): un *gasto con tarjeta* sube su deuda. Nula salvo en ese caso. Sin
+  /// `onDelete` (RESTRICT): una tarjeta con movimientos **no se borra**, se
+  /// archiva (`isPaid`); borrarla dejaría gastos huérfanos sin cuenta ni tarjeta,
+  /// rompiendo la invariante de que ingreso/gasto tiene exactamente un lado.
+  @ReferenceName('cardCharges')
+  IntColumn get creditId => integer().nullable().references(Credits, #id)();
+
+  /// Tarjeta de crédito **destino** de un pago (`accountId` → `toCreditId`): baja
+  /// la deuda de la tarjeta. Nula salvo en un pago de tarjeta. `SetNull` al borrar
+  /// la tarjeta: el abono conserva la cuenta de origen (igual que [toAccountId]).
+  @ReferenceName('incomingCreditPayments')
+  IntColumn get toCreditId => integer()
+      .nullable()
+      .references(Credits, #id, onDelete: KeyAction.setNull)();
 
   IntColumn get categoryId =>
       integer().nullable().references(Categories, #id)();

@@ -98,7 +98,7 @@ class TransactionRepository {
             TransactionsCompanion.insert(
               type: type,
               amount: amount,
-              accountId: accountId,
+              accountId: Value(accountId),
               categoryId: Value(categoryId),
               date: date,
               note: Value(note),
@@ -128,7 +128,7 @@ class TransactionRepository {
             TransactionsCompanion.insert(
               type: TransactionType.transfer,
               amount: amount,
-              accountId: fromAccountId,
+              accountId: Value(fromAccountId),
               toAccountId: Value(toAccountId),
               date: date,
               note: Value(note),
@@ -167,8 +167,11 @@ class TransactionRepository {
 
       // Revierte el efecto anterior (su tipo viejo decide si afectó una o dos
       // cuentas; podía ser una transferencia entre cuentas distintas).
+      // `accountId!`: en esta etapa (esquema + migración de N36/N37) todo
+      // movimiento aún tiene cuenta; la rama del lado-tarjeta (creditId) en
+      // _applyMovement llega en el sub-paso 3, que quitará el unwrap.
       await _applyMovement(
-          -1, old.type, old.amount, old.accountId, old.toAccountId);
+          -1, old.type, old.amount, old.accountId!, old.toAccountId);
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
@@ -199,7 +202,9 @@ class TransactionRepository {
           .getSingleOrNull();
       if (tx == null) return;
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
-      await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId);
+      // `accountId!`: ver nota en updateTransaction (lado-tarjeta llega en el
+      // sub-paso 3 de N36/N37).
+      await _applyMovement(-1, tx.type, tx.amount, tx.accountId!, tx.toAccountId);
     });
   }
 

@@ -42,7 +42,7 @@ void main() {
         db.into(db.transactions).insert(TransactionsCompanion.insert(
               type: TransactionType.expense,
               amount: amount,
-              accountId: accountId,
+              accountId: Value(accountId),
               categoryId: Value(cat.id),
               date: date,
             ));
@@ -82,7 +82,7 @@ void main() {
         db.into(db.transactions).insert(TransactionsCompanion.insert(
               type: TransactionType.expense,
               amount: amount,
-              accountId: accountId,
+              accountId: Value(accountId),
               categoryId: Value(cat.id),
               date: DateTime(2026, 6, 5),
             ));

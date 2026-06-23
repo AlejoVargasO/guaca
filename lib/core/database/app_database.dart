@@ -44,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -126,6 +126,22 @@ class AppDatabase extends _$AppDatabase {
           // createTable es seguro (una instalación < v11 nunca la tiene).
           if (from < 11) {
             await m.createTable(goals);
+          }
+          // v11 → v12: unificación tarjeta-cuenta ↔ Credit (N36/N37, Etapa 2).
+          // `transactions.accountId` pasa a NULLABLE (un gasto con tarjeta no
+          // tiene cuenta) y se añaden `credit_id`/`to_credit_id` (FK nullable a
+          // Credits). SQLite NO permite quitar el NOT NULL de una columna con
+          // ALTER, así que recreamos la tabla con `alterTable(TableMigration)`:
+          // copia los datos 1:1 por nombre (accountId se preserva). Las dos
+          // columnas NUEVAS van en `newColumns` para que la copia NO intente
+          // leerlas de la tabla vieja (donde no existen → "no such column"); al
+          // ser nullable quedan en NULL. Las FKs están apagadas durante la
+          // migración.
+          if (from < 12) {
+            await m.alterTable(TableMigration(
+              transactions,
+              newColumns: [transactions.creditId, transactions.toCreditId],
+            ));
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

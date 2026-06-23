@@ -177,7 +177,7 @@ void main() {
             TransactionsCompanion.insert(
               type: TransactionType.expense,
               amount: 5000,
-              accountId: accId,
+              accountId: Value(accId),
               date: DateTime(2026, 6, 1),
             ),
           );
@@ -208,7 +208,7 @@ void main() {
             TransactionsCompanion.insert(
               type: TransactionType.transfer,
               amount: 20000,
-              accountId: accId,
+              accountId: Value(accId),
               toAccountId: Value(destId),
               date: DateTime(2026, 6, 2),
             ),
@@ -248,7 +248,7 @@ void main() {
             TransactionsCompanion.insert(
               type: TransactionType.expense,
               amount: 5000,
-              accountId: accId,
+              accountId: Value(accId),
               date: DateTime(2026, 6, 1),
             ),
           );
@@ -292,7 +292,7 @@ void main() {
             TransactionsCompanion.insert(
               type: TransactionType.expense,
               amount: 30000,
-              accountId: accId,
+              accountId: Value(accId),
               date: DateTime(2026, 6, 3),
               recipientName: const Value('Juan'),
             ),
@@ -413,6 +413,117 @@ void main() {
           await (db.select(db.goals)..where((g) => g.id.equals(goalId)))
               .getSingle();
       expect(survived.accountId, isNull); // SET NULL disparó
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test(
+      'migración v11 → v12: accountId pasa a nullable y agrega credit_id/to_credit_id',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig12_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    AppDatabase openDb() => AppDatabase(NativeDatabase(file));
+
+    try {
+      var db = openDb();
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      // Datos previos a la migración: una cuenta y un gasto CON cuenta (lo normal
+      // antes de la unificación N36/N37), que deben sobrevivir intactos.
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Efectivo', type: AccountType.efectivo),
+          );
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 5000,
+              accountId: Value(accId),
+              date: DateTime(2026, 6, 1),
+            ),
+          );
+
+      // "Rebajar" a v11: soltar las dos columnas que introdujo la v12 y fijar la
+      // versión (FKs apagadas, igual que durante la migración real, que recrea la
+      // tabla con las FKs desactivadas).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
+      await db
+          .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
+      await db.customStatement('PRAGMA user_version = 11');
+      await db.close();
+
+      // Reabrir: onUpgrade(11, 12) recrea `transactions` con accountId NULLABLE +
+      // credit_id/to_credit_id (alterTable+TableMigration copia los datos 1:1).
+      db = openDb();
+
+      // El gasto previo sigue ahí: accountId intacto, las FK nuevas en NULL.
+      final txs = await db.select(db.transactions).get();
+      expect(txs.length, 1);
+      expect(txs.single.accountId, accId);
+      expect(txs.single.creditId, isNull);
+      expect(txs.single.toCreditId, isNull);
+
+      // Un gasto AHORA puede ir sin cuenta, cargado a una tarjeta-Credit
+      // (accountId NULL + creditId): prueba que el NOT NULL se relajó de verdad.
+      final cardId = await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Visa',
+              currentBalance: 0,
+              tasaEa: 0.28,
+            ),
+          );
+      final cardExpenseId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 80000,
+              // accountId omitido → NULL (un gasto con tarjeta no tiene cuenta).
+              creditId: Value(cardId),
+              date: DateTime(2026, 6, 2),
+            ),
+          );
+      final cardExpense = (await (db.select(db.transactions)
+                ..where((t) => t.id.equals(cardExpenseId)))
+              .get())
+          .single;
+      expect(cardExpense.accountId, isNull);
+      expect(cardExpense.creditId, cardId);
+
+      // El FK SET NULL de to_credit_id quedó PERSISTIDO tras migrar: un pago a una
+      // tarjeta que luego se borra conserva su cuenta de origen (to_credit_id → NULL),
+      // igual que to_account_id. Con las FKs activas en runtime.
+      final card2 = await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Mastercard',
+              currentBalance: 100000,
+              tasaEa: 0.28,
+            ),
+          );
+      final paymentId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 50000,
+              accountId: Value(accId),
+              toCreditId: Value(card2),
+              date: DateTime(2026, 6, 3),
+            ),
+          );
+      await db.customStatement('DELETE FROM credits WHERE id = $card2');
+      final payment = (await (db.select(db.transactions)
+                ..where((t) => t.id.equals(paymentId)))
+              .get())
+          .single;
+      expect(payment.toCreditId, isNull); // SET NULL disparó
+      expect(payment.accountId, accId); // conserva el origen
+      // (El FK RESTRICT de credit_id —no se puede borrar una tarjeta con gastos—
+      // se verifica en el test del repositorio con BD en memoria, en el sub-paso
+      // 3: provocar ese error de SQLite aquí dejaría el archivo bloqueado en
+      // Windows.)
 
       await db.close();
     } finally {

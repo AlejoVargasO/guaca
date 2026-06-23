@@ -27,7 +27,7 @@ void main() {
           TransactionsCompanion.insert(
             type: TransactionType.expense,
             amount: 30000,
-            accountId: accountId,
+            accountId: Value(accountId),
             date: DateTime(2026, 6, 10),
             note: const Value('almuerzo, con coma'),
           ),
@@ -54,7 +54,7 @@ void main() {
     await db.into(db.transactions).insert(TransactionsCompanion.insert(
           type: TransactionType.income,
           amount: 1200000,
-          accountId: accountId,
+          accountId: Value(accountId),
           date: DateTime(2026, 6, 1),
           note: const Value('=HYPERLINK("http://x")'),
         ));
@@ -80,7 +80,7 @@ void main() {
           TransactionsCompanion.insert(
             type: TransactionType.transfer,
             amount: 50000,
-            accountId: origen,
+            accountId: Value(origen),
             toAccountId: Value(destino),
             date: DateTime(2026, 6, 5),
           ),
@@ -104,7 +104,7 @@ void main() {
           TransactionsCompanion.insert(
             type: TransactionType.transfer,
             amount: 50000,
-            accountId: origen,
+            accountId: Value(origen),
             date: DateTime(2026, 6, 5), // toAccountId queda en NULL
           ),
         );

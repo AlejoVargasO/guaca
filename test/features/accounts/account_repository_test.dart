@@ -61,7 +61,7 @@ void main() {
           TransactionsCompanion.insert(
             type: TransactionType.expense,
             amount: 5000,
-            accountId: id,
+            accountId: Value(id),
             date: DateTime(2026, 6, 1),
           ),
         );
