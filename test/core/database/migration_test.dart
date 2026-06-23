@@ -530,4 +530,90 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test(
+      'migración v11 → v12 (2b): una cuenta-tarjeta se vuelve Credit y reasigna sus movimientos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig12b_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    AppDatabase openDb() => AppDatabase(NativeDatabase(file));
+
+    try {
+      var db = openDb();
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      // Una cuenta normal (banco) y una cuenta-tarjeta heredada con deuda.
+      final bankId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Banco',
+                type: AccountType.cuentaBancaria,
+                balance: const Value(500000)),
+          );
+      final cardAccId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Visa',
+                type: AccountType.tarjetaCredito,
+                balance: const Value(300000)), // deuda $300.000
+          );
+      // Un gasto cargado a la cuenta-tarjeta y un pago a ella desde el banco.
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 120000,
+              accountId: Value(cardAccId),
+              date: DateTime(2026, 6, 1),
+            ),
+          );
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 80000,
+              accountId: Value(bankId),
+              toAccountId: Value(cardAccId),
+              date: DateTime(2026, 6, 2),
+            ),
+          );
+
+      // "Rebajar" a v11 (drop de las columnas de la v12 + versión).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
+      await db
+          .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
+      await db.customStatement('PRAGMA user_version = 11');
+      await db.close();
+
+      // Reabrir: onUpgrade(11, 12) corre 2a (recrea) + 2b (migra la tarjeta).
+      db = openDb();
+
+      // La cuenta-tarjeta ya no existe; el banco sigue; ninguna cuenta es tarjeta.
+      final accounts = await db.select(db.accounts).get();
+      expect(accounts.any((a) => a.id == cardAccId), isFalse);
+      expect(accounts.any((a) => a.id == bankId), isTrue);
+      expect(accounts.any((a) => a.type == AccountType.tarjetaCredito), isFalse);
+
+      // Se creó un Credit (tarjeta) con la deuda de la cuenta-tarjeta.
+      final credits = await db.select(db.credits).get();
+      final card = credits.singleWhere((c) => c.name == 'Visa');
+      expect(card.type, CreditType.creditCard);
+      expect(card.currentBalance, 300000);
+      expect(card.isPaid, isFalse);
+
+      final txs = await db.select(db.transactions).get();
+      // El gasto se reasignó a la tarjeta (creditId), sin cuenta.
+      final gasto =
+          txs.singleWhere((t) => t.type == TransactionType.expense);
+      expect(gasto.accountId, isNull);
+      expect(gasto.creditId, card.id);
+      // El pago conserva su origen (banco) y su destino pasa a la tarjeta.
+      final pago =
+          txs.singleWhere((t) => t.type == TransactionType.transfer);
+      expect(pago.accountId, bankId);
+      expect(pago.toAccountId, isNull);
+      expect(pago.toCreditId, card.id);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

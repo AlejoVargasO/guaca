@@ -4,6 +4,7 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
+import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_history_screen.dart';
@@ -13,6 +14,7 @@ import 'package:guaca/features/debts/presentation/widgets/credit_form_sheet.dart
 import 'package:guaca/features/debts/presentation/widgets/credit_tile.dart';
 import 'package:guaca/features/debts/presentation/widgets/informal_debt_form_sheet.dart';
 import 'package:guaca/features/debts/presentation/widgets/informal_debt_tile.dart';
+import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
 /// Pantalla de Deudas (el diferenciador): créditos formales (con la trampa del
 /// pago mínimo) y deudas informales (gota a gota / fiado / familiares).
@@ -149,15 +151,36 @@ class DebtsScreen extends ConsumerWidget {
     if (action == 'editar') {
       await CreditFormSheet.show(context, credit: credit);
     } else if (action == 'abono') {
-      final amount = await _promptAmount(context, 'Abono a ${credit.name}',
-          max: credit.currentBalance);
-      if (amount != null && amount > 0) {
-        // Capa el abono al saldo: pagar de más no debe dejar saldo negativo ni
-        // perderse en silencio (la deuda se salda exactamente).
-        final pay = amount > credit.currentBalance
-            ? credit.currentBalance
-            : amount;
-        await repo.registerPayment(credit.id, pay);
+      final accounts = ref.read(accountsProvider).value ?? const <Account>[];
+      if (accounts.isEmpty) {
+        // Sin cuentas: registramos el abono directo (sin movimiento de origen),
+        // como antes. El usuario aún no tiene de dónde pagar en la app.
+        final amount = await _promptAmount(context, 'Abono a ${credit.name}',
+            max: credit.currentBalance);
+        if (amount != null && amount > 0) {
+          final pay =
+              amount > credit.currentBalance ? credit.currentBalance : amount;
+          await repo.registerPayment(credit.id, pay);
+        }
+      } else {
+        // Con cuentas: el abono SALE de una cuenta y deja movimiento (transfer →
+        // toCreditId), que baja el banco y la deuda a la vez (cierra S11). El
+        // repositorio capa la deuda a 0; aquí además la limitamos al saldo para
+        // no descontar de la cuenta más de lo que se debe.
+        final result = await _promptCardPayment(context, credit, accounts);
+        if (result != null) {
+          final (accountId, amount) = result;
+          final pay =
+              amount > credit.currentBalance ? credit.currentBalance : amount;
+          if (pay > 0) {
+            await ref.read(transactionRepositoryProvider).createTransfer(
+                  amount: pay,
+                  fromAccountId: accountId,
+                  toCreditId: credit.id,
+                  date: DateTime.now(),
+                );
+          }
+        }
       }
     } else if (action == 'saldo') {
       final amount = await _promptAmount(
@@ -309,6 +332,16 @@ class DebtsScreen extends ConsumerWidget {
           _AmountPromptDialog(title: title, initial: initial, max: max),
     );
   }
+
+  /// Pide la cuenta de origen y el monto para abonar a un crédito DESDE una
+  /// cuenta. Devuelve (cuentaId, monto) o null si se cancela.
+  Future<(int, int)?> _promptCardPayment(
+      BuildContext context, Credit credit, List<Account> accounts) {
+    return showDialog<(int, int)>(
+      context: context,
+      builder: (_) => _CardPaymentDialog(credit: credit, accounts: accounts),
+    );
+  }
 }
 
 /// Diálogo de monto que es **dueño** de su controller y lo libera en dispose (la
@@ -367,6 +400,86 @@ class _AmountPromptDialogState extends State<_AmountPromptDialog> {
           onPressed: () =>
               Navigator.of(context).pop(Money.tryParse(_controller.text)?.pesos),
           child: const Text('Aceptar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Diálogo para abonar a un crédito desde una cuenta: elige la cuenta de origen y
+/// el monto. Dueño de su controller (lo libera en dispose, la forma segura).
+class _CardPaymentDialog extends StatefulWidget {
+  final Credit credit;
+  final List<Account> accounts;
+  const _CardPaymentDialog({required this.credit, required this.accounts});
+
+  @override
+  State<_CardPaymentDialog> createState() => _CardPaymentDialogState();
+}
+
+class _CardPaymentDialogState extends State<_CardPaymentDialog> {
+  late final TextEditingController _controller;
+  late int _accountId;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+    _accountId = widget.accounts.first.id;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Abono a ${widget.credit.name}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DropdownButtonFormField<int>(
+            initialValue: _accountId,
+            decoration: const InputDecoration(labelText: 'Pagar desde'),
+            items: [
+              for (final a in widget.accounts)
+                DropdownMenuItem(value: a.id, child: Text(a.name)),
+            ],
+            onChanged: (v) => setState(() => _accountId = v ?? _accountId),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              prefixText: r'$ ',
+              labelText: 'Monto',
+              helperText:
+                  'Saldo: ${Money(widget.credit.currentBalance).format()}',
+            ),
+            keyboardType: TextInputType.number,
+            inputFormatters: [ThousandsSeparatorInputFormatter()],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final amount = Money.tryParse(_controller.text)?.pesos;
+            if (amount == null) {
+              Navigator.of(context).pop();
+            } else {
+              Navigator.of(context).pop((_accountId, amount));
+            }
+          },
+          child: const Text('Registrar'),
         ),
       ],
     );

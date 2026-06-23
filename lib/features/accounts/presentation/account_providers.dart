@@ -4,6 +4,7 @@ import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/data/account_repository.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
 /// Provee el repositorio de cuentas, conectado a la base de datos.
 final accountRepositoryProvider = Provider<AccountRepository>((ref) {
@@ -27,11 +28,16 @@ final allAccountsProvider = StreamProvider<List<Account>>((ref) {
   return ref.watch(accountRepositoryProvider).watchAllAccounts();
 });
 
-/// Saldo total ("Tu dinero"): suma los activos y **resta** los pasivos
-/// (tarjetas de crédito). Se recalcula solo cuando la lista de cuentas cambia.
+/// Saldo total ("Tu dinero"): un solo número honesto = activos − deudas. Suma el
+/// saldo de las cuentas y **resta** la deuda de las tarjetas y préstamos activos
+/// (`Credit.currentBalance`). Tras la unificación N36/N37 la deuda de tarjeta vive
+/// como `Credit`, no como cuenta-tarjeta, así que se cuenta aquí (no en
+/// `signedBalance`). Se recalcula cuando cambian las cuentas o los créditos.
 final totalBalanceProvider = Provider<Money>((ref) {
   final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
-  final total =
+  final assets =
       accounts.fold<int>(0, (sum, account) => sum + signedBalance(account));
-  return Money(total);
+  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
+  final debts = credits.fold<int>(0, (sum, c) => sum + c.currentBalance);
+  return Money(assets - debts);
 });

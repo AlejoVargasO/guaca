@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
-import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 
@@ -329,23 +328,20 @@ class TransactionRepository {
       type == TransactionType.income ? amount : -amount;
 
   /// Aplica un cambio al saldo de una cuenta (lectura-modificación-escritura,
-  /// segura porque SIEMPRE se llama dentro de `_db.transaction()`).
+  /// segura porque SIEMPRE se llama dentro de `_db.transaction()`). Todas las
+  /// cuentas son activos: el saldo cambia con el signo de [delta] tal cual.
   ///
-  /// **Cuenta-tarjeta heredada:** su `balance` es la DEUDA como magnitud positiva
-  /// (`signedBalance` la niega solo para mostrarla), así que el efecto va AL REVÉS
-  /// que en un activo: un **gasto** AUMENTA la deuda y un **ingreso** (abono) la
-  /// DISMINUYE (hallazgo N1). Tras la unificación N36/N37 la tarjeta vive como
-  /// `Credit` y ninguna cuenta nueva es tarjeta; esta inversión solo cubre las
-  /// cuentas-tarjeta viejas y se retira en el sub-paso 5 (al migrarlas a `Credit`).
+  /// Tras la unificación N36/N37 la tarjeta vive como `Credit` y ninguna cuenta es
+  /// tarjeta, así que ya NO se invierte el signo para tarjetaCredito (lo que antes
+  /// hacía que un gasto subiera la deuda; ahora esa deuda la mueve
+  /// [_applyCreditDelta] sobre el `Credit`).
   Future<void> _applyDelta(int accountId, int delta) async {
     final account = await (_db.select(_db.accounts)
           ..where((a) => a.id.equals(accountId)))
         .getSingle();
-    final effective =
-        account.type == AccountType.tarjetaCredito ? -delta : delta;
     await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId))).write(
       AccountsCompanion(
-        balance: Value(account.balance + effective),
+        balance: Value(account.balance + delta),
         updatedAt: Value(DateTime.now()),
       ),
     );

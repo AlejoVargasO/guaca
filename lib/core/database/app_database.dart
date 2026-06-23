@@ -142,6 +142,69 @@ class AppDatabase extends _$AppDatabase {
               transactions,
               newColumns: [transactions.creditId, transactions.toCreditId],
             ));
+            // 2b: migrar cada cuenta tipo tarjetaCredito a un `Credit` (tarjeta) y
+            // reasignar sus movimientos, para que la tarjeta viva SOLO como deuda
+            // con cupo (N36/N37). Best-effort: sin usuarios en producción, el
+            // usuario completa tasa/cupo/fechas después. Las FKs están apagadas
+            // aquí, así que los SetNull/RESTRICT no disparan y los aplicamos a
+            // mano (recurring_rules, goals).
+            final cardAccounts = await customSelect(
+              "SELECT id, name, institution_code, balance FROM accounts "
+              "WHERE type = 'tarjetaCredito'",
+            ).get();
+            for (final row in cardAccounts) {
+              final accId = row.read<int>('id');
+              final name = row.read<String>('name');
+              final institutionCode = row.read<String?>('institution_code');
+              final balance = row.read<int>('balance'); // deuda (magnitud +)
+              final debt = balance < 0 ? 0 : balance; // saldo a favor → sin deuda
+              // Crea la tarjeta-Credit. Tasa por defecto (usura de consumo
+              // vigente); cupo, fechas y mínimo quedan NULL para completar.
+              final creditId = await into(credits).insert(
+                CreditsCompanion.insert(
+                  type: CreditType.creditCard,
+                  name: name,
+                  institutionCode: Value(institutionCode),
+                  currentBalance: debt,
+                  tasaEa: 0.2879, // usura consumo jun 2026; ajustable en "Editar"
+                  isPaid: Value(debt == 0),
+                  settledAt:
+                      debt == 0 ? Value(DateTime.now()) : const Value.absent(),
+                ),
+              );
+              // Reasigna sus movimientos sin perder historial: los que la cargaban
+              // (account_id) pasan a credit_id; los pagos a ella (to_account_id) a
+              // to_credit_id. (Un transfer raro con la tarjeta como ORIGEN queda
+              // con credit_id de origen —un avance de efectivo— que el modelo aún
+              // no recalcula, pero se conserva.)
+              await customStatement(
+                'UPDATE transactions SET credit_id = ?, account_id = NULL '
+                'WHERE account_id = ?',
+                [creditId, accId],
+              );
+              await customStatement(
+                'UPDATE transactions SET to_credit_id = ?, to_account_id = NULL '
+                'WHERE to_account_id = ?',
+                [creditId, accId],
+              );
+              // Las reglas recurrentes (FK NOT NULL a la cuenta) no soportan
+              // tarjeta: se borran (el usuario las recrea como gasto recurrente
+              // desde una cuenta).
+              await customStatement(
+                'DELETE FROM recurring_rules WHERE account_id = ?',
+                [accId],
+              );
+              // Las metas ligadas a la cuenta-tarjeta pierden el vínculo (como el
+              // SetNull del FK, que con las FKs apagadas no dispara solo).
+              await customStatement(
+                'UPDATE goals SET account_id = NULL WHERE account_id = ?',
+                [accId],
+              );
+              await customStatement(
+                'DELETE FROM accounts WHERE id = ?',
+                [accId],
+              );
+            }
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

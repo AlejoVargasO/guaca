@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -59,6 +61,30 @@ TransactionView _view(
       account: account,
     );
 
+/// Construye una tarjeta-crédito de prueba con deuda [balance].
+Credit _credit(int id, String name, int balance) => Credit(
+      id: id,
+      type: CreditType.creditCard,
+      name: name,
+      institutionCode: null,
+      currentBalance: balance,
+      principalOriginal: null,
+      tasaEa: 0.28,
+      creditLimit: null,
+      cutDay: null,
+      paymentDueDay: null,
+      minPaymentType: null,
+      minPaymentValue: null,
+      minPaymentFloor: null,
+      modality: null,
+      termMonths: null,
+      startDate: null,
+      isPaid: false,
+      settledAt: null,
+      createdAt: DateTime(2026, 1, 1),
+      updatedAt: DateTime(2026, 1, 1),
+    );
+
 void main() {
   testWidgets('El Dashboard con datos muestra héroe, flujo, cuentas y recientes',
       (tester) async {
@@ -77,6 +103,7 @@ void main() {
         overrides: [
           accountsProvider
               .overrideWith((ref) => Stream.value([efectivo, nequi])),
+          creditsProvider.overrideWith((ref) => Stream.value(const <Credit>[])),
           monthTransactionsProvider
               .overrideWith((ref, month) => Stream.value(views)),
           recentTransactionsProvider.overrideWith((ref) => Stream.value(views)),
@@ -118,6 +145,7 @@ void main() {
         overrides: [
           accountsProvider
               .overrideWith((ref) => Stream.value(const <Account>[])),
+          creditsProvider.overrideWith((ref) => Stream.value(const <Credit>[])),
           monthTransactionsProvider.overrideWith(
               (ref, month) => Stream.value(const <TransactionView>[])),
           recentTransactionsProvider
@@ -135,5 +163,35 @@ void main() {
     expect(find.text(r'$0'), findsWidgets);
     expect(find.text('Sin movimientos aún este mes'), findsOneWidget);
     expect(find.text('Agregar cuenta'), findsOneWidget);
+  });
+
+  testWidgets('Tu dinero resta las deudas de las tarjetas/créditos',
+      (tester) async {
+    final efectivo = _account(1, 'Efectivo', AccountType.efectivo, 500000);
+    final visa = _credit(1, 'Visa', 200000); // deuda $200.000
+
+    _useTallSurface(tester);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsProvider.overrideWith((ref) => Stream.value([efectivo])),
+          creditsProvider.overrideWith((ref) => Stream.value([visa])),
+          monthTransactionsProvider.overrideWith(
+              (ref, month) => Stream.value(const <TransactionView>[])),
+          recentTransactionsProvider
+              .overrideWith((ref) => Stream.value(const <TransactionView>[])),
+          budgetStatusesProvider.overrideWith(
+              (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
+          activeRecurringRulesProvider
+              .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tu dinero = activos − deudas = 500.000 − 200.000 = 300.000.
+    expect(find.text('Tu dinero'), findsOneWidget);
+    expect(find.text(r'$300.000'), findsOneWidget);
   });
 }

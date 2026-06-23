@@ -152,40 +152,6 @@ void main() {
     expect(await balanceOf(accountId), 140000);
   });
 
-  test('tarjeta de crédito: un gasto AUMENTA la deuda y un abono la baja (N1)',
-      () async {
-    // Tarjeta con deuda $100.000 (balance positivo = magnitud de la deuda).
-    final cardId = await db.into(db.accounts).insert(
-          AccountsCompanion.insert(
-            name: 'Visa',
-            type: AccountType.tarjetaCredito,
-            balance: const Value(100000),
-          ),
-        );
-
-    // Gastar $50.000 con la tarjeta AUMENTA la deuda: 100.000 → 150.000.
-    final gastoId = await repo.createTransaction(
-      type: TransactionType.expense,
-      amount: 50000,
-      accountId: cardId,
-      date: DateTime(2026, 6, 1),
-    );
-    expect(await balanceOf(cardId), 150000);
-
-    // Abonar $30.000 (ingreso) DISMINUYE la deuda: 150.000 → 120.000.
-    await repo.createTransaction(
-      type: TransactionType.income,
-      amount: 30000,
-      accountId: cardId,
-      date: DateTime(2026, 6, 2),
-    );
-    expect(await balanceOf(cardId), 120000);
-
-    // Borrar el gasto revierte su efecto: 120.000 → 70.000.
-    await repo.deleteTransaction(gastoId);
-    expect(await balanceOf(cardId), 70000);
-  });
-
   test('watchRecent devuelve los más recientes primero y respeta el límite',
       () async {
     // Siete movimientos en meses distintos (enero..julio de 2026).
@@ -346,28 +312,6 @@ void main() {
     expect(await balanceOf(accountId), 75000); // 100.000 − 25.000
     expect(await balanceOf(destinoA), 0); // revertido
     expect(await balanceOf(destinoB), 25000);
-  });
-
-  test('pagar la tarjeta por transferencia reduce su deuda (Banco → Tarjeta)',
-      () async {
-    final cardId = await db.into(db.accounts).insert(
-          AccountsCompanion.insert(
-            name: 'Visa',
-            type: AccountType.tarjetaCredito,
-            balance: const Value(200000), // deuda $200.000
-          ),
-        );
-
-    // Transferir $80.000 del banco (accountId) a la tarjeta: el banco baja y la
-    // DEUDA de la tarjeta baja (no sube), gracias a la inversión de signo.
-    await repo.createTransfer(
-      amount: 80000,
-      fromAccountId: accountId,
-      toAccountId: cardId,
-      date: DateTime(2026, 6, 1),
-    );
-    expect(await balanceOf(accountId), 20000); // 100.000 − 80.000
-    expect(await balanceOf(cardId), 120000); // 200.000 − 80.000
   });
 
   test('rechaza transferir a la misma cuenta', () async {
