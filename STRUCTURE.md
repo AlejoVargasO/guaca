@@ -36,11 +36,16 @@ lib/
 - `budgets` — presupuesto mensual por categoría, semáforo 60/85, alerta por notificación.
 - `debts` — créditos formales (`Credit`) e informales (`InformalDebt`); DTI, plan de salida,
   trampa del pago mínimo, usura/UVT (`financial_parameters`).
-- `reports` — torta de gastos, barras de flujo, burndown de deuda, tasas de referencia.
-- `categories` — gestión de categorías (kind ingreso/gasto, archivado).
-- `settings` — ingreso manual, tasas editables, export CSV/JSON, repetir tutorial.
+- `reports` — torta de gastos, barras de flujo, burndown de deuda, tasas de referencia y
+  **cubos 50/30/20** (3 barras real vs. recomendado). Dominio `bucket_breakdown` (`computeBucketReport`).
+- `categories` — gestión de categorías (kind ingreso/gasto, archivado, **cubo 50/30/20** vía la
+  columna `bucket`).
+- `settings` — ingreso manual, tasas editables, export CSV/JSON, repetir tutorial, **preset 50/30/20
+  ↔ 70/20/10** y config del fondo de emergencia (en `UserSettings`).
 - `recurring` — **motor de recurrencias** (`RecurringRule`), recordatorios programados y
   el resumen "Pagos fijos" del Inicio. (Oleada 1.)
+- `emergency` — **fondo de emergencia autocalculado** (gastos de cubo "necesidad" × N meses;
+  progreso contra una cuenta de ahorro): tarjeta de Inicio + pantalla de detalle/config. (Oleada 1.)
 
 ## Dónde está cada cosa
 - **Una tabla nueva** → `lib/core/database/tables/<x>_table.dart` + registrarla en `app_database.dart`

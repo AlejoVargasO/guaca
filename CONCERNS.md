@@ -11,6 +11,15 @@ doble**, y pagarla por transferencia reduce `Account.balance` pero **no** `Credi
 resolver esto** (decisión nº1 del roadmap v2; recomendación: unificar — la tarjeta vive solo como
 `Credit`). Afecta también fondo de emergencia y cubos 50/30/20.
 
+**Cómo lo sortean los cubos 50/30/20 y el fondo (Oleada 1):** a propósito **no** usan
+patrimonio neto agregado. Los **cubos** reparten el **flujo** del gasto del mes por `bucket` de
+categoría (+ transfers a cuenta de ahorro como "ahorro", con guard anti ahorro→ahorro) sobre el
+**ingreso** del mismo periodo (estable en el mes en curso, real en meses pasados); no suman
+cuentas±créditos. El **fondo de emergencia** mide el progreso contra el saldo de **una** cuenta de
+ahorro (la ligada, o la suma de las de ahorro), no contra el neto. Así ninguna métrica de v2 toca
+el doble conteo N36/N37 hasta que se cierre la decisión nº1. Pagos de `Credit` **no** son
+`Transaction`, así que el cubo "ahorro" no los cuenta (no hay abono-a-deuda en el 20% todavía).
+
 ## Dinero y saldos
 - El `balance` de una **tarjeta de crédito** es la deuda como magnitud **positiva**; el efecto de un
   movimiento va **invertido** (gasto sube deuda, abono la baja). Toda mutación de saldo DEBE pasar por
