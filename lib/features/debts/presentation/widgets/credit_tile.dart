@@ -3,6 +3,7 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/domain/institution.dart';
+import 'package:guaca/features/debts/domain/credit_utilization.dart';
 import 'package:guaca/features/debts/domain/payoff_time.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
@@ -94,8 +95,9 @@ class CreditTile extends StatelessWidget {
   }
 }
 
-/// Cupo/disponible y fechas de una tarjeta, cuando se capturaron. El disponible
-/// se deriva (cupo − saldo).
+/// Cupo/disponible, **barra de utilización** (semáforo pro-puntaje) y fechas de
+/// corte/pago de una tarjeta, cuando se capturaron. El disponible y la
+/// utilización se derivan del cupo (no se guardan).
 class _CardExtras extends StatelessWidget {
   final Credit credit;
   const _CardExtras({required this.credit});
@@ -103,27 +105,85 @@ class _CardExtras extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.bodySmall
+    final muted = theme.textTheme.bodySmall
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final lines = <String>[];
+    final children = <Widget>[];
+
     if (credit.creditLimit != null) {
-      final available = credit.creditLimit! - credit.currentBalance;
-      lines.add(
-          'Cupo ${Money(credit.creditLimit!).format()} · Disponible ${Money(available).format()}');
+      final available = availableCupo(credit)!;
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'Cupo ${Money(credit.creditLimit!).format()} · Disponible '
+          '${Money(available).format()}',
+          style: muted,
+        ),
+      ));
     }
+
+    final util = cupoUtilization(credit);
+    if (util != null) {
+      final level = cupoLevelFor(util);
+      final color = level.colorFor(theme.brightness);
+      final pct = (util * 100).round();
+      children.add(const SizedBox(height: 8));
+      children.add(Semantics(
+        excludeSemantics: true,
+        label:
+            'Utilización del cupo: $pct por ciento, ${level.label}. ${level.hint}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('Utilización del cupo',
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                const Spacer(),
+                Text('$pct% · ${level.label}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700, color: color)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: LinearProgressIndicator(
+                value: util.clamp(0.0, 1.0),
+                minHeight: 6,
+                color: color,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              ),
+            ),
+            if (level.hint.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(level.hint, style: muted),
+            ],
+          ],
+        ),
+      ));
+    }
+
     final cut = credit.cutDay;
     final due = credit.paymentDueDay;
+    String? dateLine;
     if (cut != null && due != null) {
-      lines.add('Corte día $cut · Pago día $due');
+      dateLine = 'Corta el día $cut · paga antes del día $due '
+          '(paga el total para no pagar intereses).';
     } else if (due != null) {
-      lines.add('Pago día $due');
+      dateLine = 'Pago el día $due de cada mes.';
     } else if (cut != null) {
-      lines.add('Corte día $cut');
+      dateLine = 'Corta el día $cut.';
     }
-    if (lines.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Text(lines.join('\n'), style: style),
+    if (dateLine != null) {
+      children.add(const SizedBox(height: 6));
+      children.add(Text(dateLine, style: muted));
+    }
+
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }

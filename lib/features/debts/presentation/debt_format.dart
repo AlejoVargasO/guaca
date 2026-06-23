@@ -8,6 +8,7 @@ import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/theme/app_colors.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/domain/credit_utilization.dart';
 import 'package:guaca/features/debts/domain/dti.dart';
 import 'package:guaca/features/debts/domain/min_payment_trap.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
@@ -36,6 +37,34 @@ extension UsuraLevelX on UsuraLevel {
     UsuraLevel.ok => 'Tasa normal',
     UsuraLevel.near => 'Cerca de la usura',
     UsuraLevel.over => 'Supera la usura',
+  };
+}
+
+/// Color, etiqueta y aviso del nivel de utilización del cupo. Mismo criterio de
+/// accesibilidad que la usura/DTI: color en lo no textual + etiqueta de texto.
+/// El aviso es calmado y pro-puntaje (Datacrédito), nunca culpabilizador.
+extension CupoLevelX on CupoLevel {
+  Color colorFor(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return switch (this) {
+      CupoLevel.low => dark ? const Color(0xFF81C784) : AppColors.income,
+      CupoLevel.medium => dark ? AppColors.warning : const Color(0xFFC77800),
+      CupoLevel.high => dark ? const Color(0xFFEF9A9A) : AppColors.expense,
+    };
+  }
+
+  String get label => switch (this) {
+    CupoLevel.low => 'Uso bajo',
+    CupoLevel.medium => 'Uso medio',
+    CupoLevel.high => 'Uso alto',
+  };
+
+  /// Aviso para mejorar el puntaje. Vacío cuando el uso ya es saludable.
+  String get hint => switch (this) {
+    CupoLevel.low => '',
+    CupoLevel.medium => 'Mantenerlo bajo el 30% ayuda a tu puntaje.',
+    CupoLevel.high =>
+      'Usar más del 50% del cupo pesa en tu puntaje; baja el saldo antes del corte.',
   };
 }
 
