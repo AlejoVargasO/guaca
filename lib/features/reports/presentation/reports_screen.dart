@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/features/reports/presentation/widgets/buckets_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/category_pie_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/debt_burndown_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/monthly_bars_card.dart';
@@ -17,6 +18,8 @@ class ReportsScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: const [
           CategoryPieCard(),
+          SizedBox(height: 12),
+          BucketsCard(),
           SizedBox(height: 12),
           MonthlyBarsCard(),
           SizedBox(height: 12),

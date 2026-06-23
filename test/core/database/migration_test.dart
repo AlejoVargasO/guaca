@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/database/tables/categories_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/recurring_rules_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
@@ -300,6 +301,62 @@ void main() {
             ..where((t) => t.recipientName.isNotNull()))
           .get();
       expect(withRecipient.single.recipientName, 'Juan');
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test(
+      'migración v9 → v10 agrega la columna bucket a categories y conserva datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig10_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length; // onCreate/seed
+      expect(seeded, greaterThan(0));
+
+      // "Rebajar" a v9: soltar la columna que introdujo la v10 y fijar versión
+      // (FKs apagadas, igual que en una migración real).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('ALTER TABLE categories DROP COLUMN bucket');
+      await db.customStatement('PRAGMA user_version = 9');
+      await db.close();
+
+      // Reabrir: onUpgrade(9, 10) añade categories.bucket.
+      db = AppDatabase(NativeDatabase(file));
+
+      // Las categorías previas siguen ahí. El backfill de la v10 les puso su
+      // cubo por defecto a las sembradas que venían en NULL (igual que una
+      // instalación nueva), para que la feature no nazca vacía al actualizar.
+      final cats = await db.select(db.categories).get();
+      expect(cats.length, seeded);
+      final mercado = cats.firstWhere(
+          (c) => c.kind == CategoryKind.expense && c.name == 'Mercado');
+      expect(mercado.bucket, CategoryBucket.need); // backfill aplicado
+      final otros = cats.firstWhere(
+          (c) => c.kind == CategoryKind.expense && c.name == 'Otros');
+      expect(otros.bucket, isNull); // "Otros" se deja sin clasificar
+      final salario = cats.firstWhere((c) => c.kind == CategoryKind.income);
+      expect(salario.bucket, isNull); // los ingresos no usan cubo
+
+      // Y una categoría nueva puede guardar y leer su bucket.
+      await db.into(db.categories).insert(
+            CategoriesCompanion.insert(
+              name: 'Arriendo fijo',
+              kind: CategoryKind.expense,
+              icon: 'arriendo',
+              color: 0xFF6D4C41,
+              bucket: const Value(CategoryBucket.need),
+            ),
+          );
+      final saved = await (db.select(db.categories)
+            ..where((c) => c.name.equals('Arriendo fijo')))
+          .getSingle();
+      expect(saved.bucket, CategoryBucket.need);
 
       await db.close();
     } finally {

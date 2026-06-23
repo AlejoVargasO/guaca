@@ -12,6 +12,9 @@ class TutorialKeys {
   /// Tarjeta de flujo del mes en el Inicio.
   final monthFlow = GlobalKey();
 
+  /// Tarjeta del 50/30/20 (cubos necesidades/gustos/ahorro) en el Inicio.
+  final buckets = GlobalKey();
+
   /// FAB "+ Movimiento".
   final addMovimiento = GlobalKey();
 

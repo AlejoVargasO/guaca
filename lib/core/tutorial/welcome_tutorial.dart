@@ -225,6 +225,15 @@ abstract final class WelcomeTutorial {
             'ahorrando o gastando de más.',
       ),
       _Step(
+        key: k.buckets,
+        align: ContentAlign.bottom,
+        title: 'Tu 50/30/20',
+        body: 'De un vistazo, cómo repartes tu plata: necesidades, gustos y '
+            'ahorro, frente a lo recomendado. Clasifícalo dándole un “cubo” a '
+            'cada categoría; cámbialo a 70/20/10 en Ajustes si el dinero está '
+            'ajustado.',
+      ),
+      _Step(
         key: k.recurrences,
         align: ContentAlign.top,
         title: 'Pagos que se repiten',

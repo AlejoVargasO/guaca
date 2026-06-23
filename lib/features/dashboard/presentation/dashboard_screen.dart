@@ -11,6 +11,7 @@ import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/accounts_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/balance_hero.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/budget_summary_card.dart';
+import 'package:guaca/features/dashboard/presentation/widgets/buckets_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/debt_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
@@ -185,6 +186,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
               const SizedBox(height: 12),
               MonthFlowCard(key: tutKeys.monthFlow, month: month, summary: summary),
+              const SizedBox(height: 12),
+              BucketsSummaryCard(
+                key: tutKeys.buckets,
+                month: month,
+                onSeeAll: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const ReportsScreen()),
+                ),
+              ),
               if (budgetHighlight != null) ...[
                 const SizedBox(height: 12),
                 BudgetSummaryCard(

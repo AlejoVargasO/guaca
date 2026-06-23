@@ -582,6 +582,15 @@ class $CategoriesTable extends Categories
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<CategoryBucket?, String> bucket =
+      GeneratedColumn<String>(
+        'bucket',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<CategoryBucket?>($CategoriesTable.$converterbucketn);
   static const VerificationMeta _isDefaultMeta = const VerificationMeta(
     'isDefault',
   );
@@ -631,6 +640,7 @@ class $CategoriesTable extends Categories
     kind,
     icon,
     color,
+    bucket,
     isDefault,
     archived,
     sortOrder,
@@ -723,6 +733,12 @@ class $CategoriesTable extends Categories
         DriftSqlType.int,
         data['${effectivePrefix}color'],
       )!,
+      bucket: $CategoriesTable.$converterbucketn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}bucket'],
+        ),
+      ),
       isDefault: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_default'],
@@ -745,6 +761,10 @@ class $CategoriesTable extends Categories
 
   static JsonTypeConverter2<CategoryKind, String, String> $converterkind =
       const EnumNameConverter<CategoryKind>(CategoryKind.values);
+  static JsonTypeConverter2<CategoryBucket, String, String> $converterbucket =
+      const EnumNameConverter<CategoryBucket>(CategoryBucket.values);
+  static JsonTypeConverter2<CategoryBucket?, String?, String?>
+  $converterbucketn = JsonTypeConverter2.asNullable($converterbucket);
 }
 
 class Category extends DataClass implements Insertable<Category> {
@@ -761,6 +781,10 @@ class Category extends DataClass implements Insertable<Category> {
   /// Color de la categoría como valor ARGB entero.
   final int color;
 
+  /// Cubo 50/30/20 (necesidad/deseo/ahorro). Nullable: categorías heredadas o
+  /// "Otros" quedan sin clasificar; las de ingreso no lo usan.
+  final CategoryBucket? bucket;
+
   /// Marca las categorías sembradas por defecto.
   final bool isDefault;
 
@@ -775,6 +799,7 @@ class Category extends DataClass implements Insertable<Category> {
     required this.kind,
     required this.icon,
     required this.color,
+    this.bucket,
     required this.isDefault,
     required this.archived,
     required this.sortOrder,
@@ -791,6 +816,11 @@ class Category extends DataClass implements Insertable<Category> {
     }
     map['icon'] = Variable<String>(icon);
     map['color'] = Variable<int>(color);
+    if (!nullToAbsent || bucket != null) {
+      map['bucket'] = Variable<String>(
+        $CategoriesTable.$converterbucketn.toSql(bucket),
+      );
+    }
     map['is_default'] = Variable<bool>(isDefault);
     map['archived'] = Variable<bool>(archived);
     map['sort_order'] = Variable<int>(sortOrder);
@@ -804,6 +834,9 @@ class Category extends DataClass implements Insertable<Category> {
       kind: Value(kind),
       icon: Value(icon),
       color: Value(color),
+      bucket: bucket == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bucket),
       isDefault: Value(isDefault),
       archived: Value(archived),
       sortOrder: Value(sortOrder),
@@ -823,6 +856,9 @@ class Category extends DataClass implements Insertable<Category> {
       ),
       icon: serializer.fromJson<String>(json['icon']),
       color: serializer.fromJson<int>(json['color']),
+      bucket: $CategoriesTable.$converterbucketn.fromJson(
+        serializer.fromJson<String?>(json['bucket']),
+      ),
       isDefault: serializer.fromJson<bool>(json['isDefault']),
       archived: serializer.fromJson<bool>(json['archived']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
@@ -839,6 +875,9 @@ class Category extends DataClass implements Insertable<Category> {
       ),
       'icon': serializer.toJson<String>(icon),
       'color': serializer.toJson<int>(color),
+      'bucket': serializer.toJson<String?>(
+        $CategoriesTable.$converterbucketn.toJson(bucket),
+      ),
       'isDefault': serializer.toJson<bool>(isDefault),
       'archived': serializer.toJson<bool>(archived),
       'sortOrder': serializer.toJson<int>(sortOrder),
@@ -851,6 +890,7 @@ class Category extends DataClass implements Insertable<Category> {
     CategoryKind? kind,
     String? icon,
     int? color,
+    Value<CategoryBucket?> bucket = const Value.absent(),
     bool? isDefault,
     bool? archived,
     int? sortOrder,
@@ -860,6 +900,7 @@ class Category extends DataClass implements Insertable<Category> {
     kind: kind ?? this.kind,
     icon: icon ?? this.icon,
     color: color ?? this.color,
+    bucket: bucket.present ? bucket.value : this.bucket,
     isDefault: isDefault ?? this.isDefault,
     archived: archived ?? this.archived,
     sortOrder: sortOrder ?? this.sortOrder,
@@ -871,6 +912,7 @@ class Category extends DataClass implements Insertable<Category> {
       kind: data.kind.present ? data.kind.value : this.kind,
       icon: data.icon.present ? data.icon.value : this.icon,
       color: data.color.present ? data.color.value : this.color,
+      bucket: data.bucket.present ? data.bucket.value : this.bucket,
       isDefault: data.isDefault.present ? data.isDefault.value : this.isDefault,
       archived: data.archived.present ? data.archived.value : this.archived,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
@@ -885,6 +927,7 @@ class Category extends DataClass implements Insertable<Category> {
           ..write('kind: $kind, ')
           ..write('icon: $icon, ')
           ..write('color: $color, ')
+          ..write('bucket: $bucket, ')
           ..write('isDefault: $isDefault, ')
           ..write('archived: $archived, ')
           ..write('sortOrder: $sortOrder')
@@ -893,8 +936,17 @@ class Category extends DataClass implements Insertable<Category> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, kind, icon, color, isDefault, archived, sortOrder);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    kind,
+    icon,
+    color,
+    bucket,
+    isDefault,
+    archived,
+    sortOrder,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -904,6 +956,7 @@ class Category extends DataClass implements Insertable<Category> {
           other.kind == this.kind &&
           other.icon == this.icon &&
           other.color == this.color &&
+          other.bucket == this.bucket &&
           other.isDefault == this.isDefault &&
           other.archived == this.archived &&
           other.sortOrder == this.sortOrder);
@@ -915,6 +968,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
   final Value<CategoryKind> kind;
   final Value<String> icon;
   final Value<int> color;
+  final Value<CategoryBucket?> bucket;
   final Value<bool> isDefault;
   final Value<bool> archived;
   final Value<int> sortOrder;
@@ -924,6 +978,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.kind = const Value.absent(),
     this.icon = const Value.absent(),
     this.color = const Value.absent(),
+    this.bucket = const Value.absent(),
     this.isDefault = const Value.absent(),
     this.archived = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -934,6 +989,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     required CategoryKind kind,
     required String icon,
     required int color,
+    this.bucket = const Value.absent(),
     this.isDefault = const Value.absent(),
     this.archived = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -947,6 +1003,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Expression<String>? kind,
     Expression<String>? icon,
     Expression<int>? color,
+    Expression<String>? bucket,
     Expression<bool>? isDefault,
     Expression<bool>? archived,
     Expression<int>? sortOrder,
@@ -957,6 +1014,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       if (kind != null) 'kind': kind,
       if (icon != null) 'icon': icon,
       if (color != null) 'color': color,
+      if (bucket != null) 'bucket': bucket,
       if (isDefault != null) 'is_default': isDefault,
       if (archived != null) 'archived': archived,
       if (sortOrder != null) 'sort_order': sortOrder,
@@ -969,6 +1027,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Value<CategoryKind>? kind,
     Value<String>? icon,
     Value<int>? color,
+    Value<CategoryBucket?>? bucket,
     Value<bool>? isDefault,
     Value<bool>? archived,
     Value<int>? sortOrder,
@@ -979,6 +1038,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       kind: kind ?? this.kind,
       icon: icon ?? this.icon,
       color: color ?? this.color,
+      bucket: bucket ?? this.bucket,
       isDefault: isDefault ?? this.isDefault,
       archived: archived ?? this.archived,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -1005,6 +1065,11 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     if (color.present) {
       map['color'] = Variable<int>(color.value);
     }
+    if (bucket.present) {
+      map['bucket'] = Variable<String>(
+        $CategoriesTable.$converterbucketn.toSql(bucket.value),
+      );
+    }
     if (isDefault.present) {
       map['is_default'] = Variable<bool>(isDefault.value);
     }
@@ -1025,6 +1090,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
           ..write('kind: $kind, ')
           ..write('icon: $icon, ')
           ..write('color: $color, ')
+          ..write('bucket: $bucket, ')
           ..write('isDefault: $isDefault, ')
           ..write('archived: $archived, ')
           ..write('sortOrder: $sortOrder')
@@ -6493,6 +6559,7 @@ typedef $$CategoriesTableCreateCompanionBuilder =
       required CategoryKind kind,
       required String icon,
       required int color,
+      Value<CategoryBucket?> bucket,
       Value<bool> isDefault,
       Value<bool> archived,
       Value<int> sortOrder,
@@ -6504,6 +6571,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder =
       Value<CategoryKind> kind,
       Value<String> icon,
       Value<int> color,
+      Value<CategoryBucket?> bucket,
       Value<bool> isDefault,
       Value<bool> archived,
       Value<int> sortOrder,
@@ -6602,6 +6670,12 @@ class $$CategoriesTableFilterComposer
   ColumnFilters<int> get color => $composableBuilder(
     column: $table.color,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<CategoryBucket?, CategoryBucket, String>
+  get bucket => $composableBuilder(
+    column: $table.bucket,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   ColumnFilters<bool> get isDefault => $composableBuilder(
@@ -6729,6 +6803,11 @@ class $$CategoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get bucket => $composableBuilder(
+    column: $table.bucket,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isDefault => $composableBuilder(
     column: $table.isDefault,
     builder: (column) => ColumnOrderings(column),
@@ -6768,6 +6847,9 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<int> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<CategoryBucket?, String> get bucket =>
+      $composableBuilder(column: $table.bucket, builder: (column) => column);
 
   GeneratedColumn<bool> get isDefault =>
       $composableBuilder(column: $table.isDefault, builder: (column) => column);
@@ -6891,6 +6973,7 @@ class $$CategoriesTableTableManager
                 Value<CategoryKind> kind = const Value.absent(),
                 Value<String> icon = const Value.absent(),
                 Value<int> color = const Value.absent(),
+                Value<CategoryBucket?> bucket = const Value.absent(),
                 Value<bool> isDefault = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
@@ -6900,6 +6983,7 @@ class $$CategoriesTableTableManager
                 kind: kind,
                 icon: icon,
                 color: color,
+                bucket: bucket,
                 isDefault: isDefault,
                 archived: archived,
                 sortOrder: sortOrder,
@@ -6911,6 +6995,7 @@ class $$CategoriesTableTableManager
                 required CategoryKind kind,
                 required String icon,
                 required int color,
+                Value<CategoryBucket?> bucket = const Value.absent(),
                 Value<bool> isDefault = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
@@ -6920,6 +7005,7 @@ class $$CategoriesTableTableManager
                 kind: kind,
                 icon: icon,
                 color: color,
+                bucket: bucket,
                 isDefault: isDefault,
                 archived: archived,
                 sortOrder: sortOrder,

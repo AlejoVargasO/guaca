@@ -11,6 +11,7 @@ import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/categories/presentation/category_management_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/settings/presentation/settings_providers.dart';
 
@@ -34,6 +35,8 @@ class SettingsScreen extends ConsumerWidget {
     final usuraConsumo = ref.watch(usuraConsumoProvider).value;
     final usuraBajo = ref.watch(usuraBajoMontoProvider).value;
     final uvt = ref.watch(uvtProvider).value;
+    final bucketPreset =
+        ref.watch(bucketPresetProvider).value ?? BucketPreset.fiftyThirtyTwenty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ajustes')),
@@ -52,6 +55,17 @@ class SettingsScreen extends ConsumerWidget {
             ),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () => _editIncome(context, ref, manualIncome),
+          ),
+          ListTile(
+            leading: const Icon(Icons.donut_small_outlined),
+            title: const Text('Modelo 50/30/20'),
+            subtitle: Text(
+              bucketPreset == BucketPreset.fiftyThirtyTwenty
+                  ? '50/30/20 — equilibrado'
+                  : '70/20/10 — para ingresos ajustados',
+            ),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => _editBucketPreset(context, ref, bucketPreset),
           ),
 
           const Divider(),
@@ -142,6 +156,33 @@ class SettingsScreen extends ConsumerWidget {
     } else {
       await repo.setManualMonthlyIncome(value);
     }
+  }
+
+  Future<void> _editBucketPreset(
+      BuildContext context, WidgetRef ref, BucketPreset current) async {
+    final chosen = await showDialog<BucketPreset>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: const Text('Modelo de reparto'),
+        children: [
+          _PresetOption(
+            preset: BucketPreset.fiftyThirtyTwenty,
+            title: '50/30/20',
+            subtitle: '50% necesidades · 30% gustos · 20% ahorro. El clásico.',
+            selected: current == BucketPreset.fiftyThirtyTwenty,
+          ),
+          _PresetOption(
+            preset: BucketPreset.seventyTwentyTen,
+            title: '70/20/10',
+            subtitle:
+                '70% necesidades · 20% gustos · 10% ahorro. Mejor si el dinero está ajustado.',
+            selected: current == BucketPreset.seventyTwentyTen,
+          ),
+        ],
+      ),
+    );
+    if (chosen == null || chosen == current) return;
+    await ref.read(settingsRepositoryProvider).setBucketPreset(chosen);
   }
 
   Future<void> _editRate(
@@ -282,6 +323,59 @@ class _SectionTitle extends StatelessWidget {
         title,
         style: theme.textTheme.titleSmall
             ?.copyWith(color: theme.colorScheme.primary),
+      ),
+    );
+  }
+}
+
+/// Opción del diálogo de preset 50/30/20: título, descripción y check si es la
+/// elegida. Al tocar, cierra el diálogo devolviendo el preset.
+class _PresetOption extends StatelessWidget {
+  final BucketPreset preset;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  const _PresetOption({
+    required this.preset,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SimpleDialogOption(
+      onPressed: () => Navigator.of(context).pop(preset),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

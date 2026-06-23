@@ -5,6 +5,7 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 
 /// Paleta de colores para categorías del usuario (ARGB). Tonos legibles en
 /// claro y oscuro.
@@ -45,6 +46,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
   late final TextEditingController _name;
   late String _icon;
   late int _color;
+  late CategoryBucket? _bucket;
   bool _saving = false;
 
   @override
@@ -54,6 +56,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     _name = TextEditingController(text: c?.name ?? '');
     _icon = c?.icon ?? kCategoryIcons.keys.first;
     _color = c?.color ?? kCategoryColors.first;
+    _bucket = c?.bucket;
   }
 
   @override
@@ -67,12 +70,15 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     setState(() => _saving = true);
     final repo = ref.read(categoryRepositoryProvider);
     try {
+      // El cubo 50/30/20 solo aplica a gastos; en ingresos se guarda null.
+      final bucket = widget.kind == CategoryKind.expense ? _bucket : null;
       if (widget.isEditing) {
         await repo.updateCategory(
           id: widget.category!.id,
           name: _name.text.trim(),
           icon: _icon,
           color: _color,
+          bucket: bucket,
         );
       } else {
         await repo.createCategory(
@@ -80,6 +86,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
           kind: widget.kind,
           icon: _icon,
           color: _color,
+          bucket: bucket,
         );
       }
     } catch (e) {
@@ -186,6 +193,38 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                     ),
                 ],
               ),
+              if (widget.kind == CategoryKind.expense) ...[
+                const SizedBox(height: 16),
+                Text('Cubo 50/30/20', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'Para ver cómo repartes tu plata (opcional).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final b in CategoryBucket.values)
+                      ChoiceChip(
+                        label: Text(b.label),
+                        selected: _bucket == b,
+                        onSelected: (sel) =>
+                            setState(() => _bucket = sel ? b : null),
+                      ),
+                    ChoiceChip(
+                      label: const Text('Sin clasificar'),
+                      selected: _bucket == null,
+                      onSelected: (sel) {
+                        if (sel) setState(() => _bucket = null);
+                      },
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _saving ? null : _save,

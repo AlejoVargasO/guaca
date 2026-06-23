@@ -42,7 +42,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -100,6 +100,26 @@ class AppDatabase extends _$AppDatabase {
             await _addColumnIfMissing(
                 m, transactions, 'recipient_name', transactions.recipientName);
           }
+          // v9 → v10: cubos 50/30/20 (Oleada 1). `bucket` es una columna nullable
+          // sin default en `categories` → ADD COLUMN idempotente como en v7/v8/v9.
+          if (from < 10) {
+            await _addColumnIfMissing(
+                m, categories, 'bucket', categories.bucket);
+            // Backfill: a quien actualiza, dale a sus categorías por defecto el
+            // mismo cubo sugerido que recibe una instalación nueva (el seed solo
+            // corre con la tabla vacía). Sin esto, tras actualizar TODO el gasto
+            // caería en "sin clasificar" y la feature nacería vacía. El guard
+            // `bucket IS NULL` evita pisar lo que el usuario ya hubiera tocado.
+            for (final c in kDefaultCategories) {
+              final bucket = c.bucket;
+              if (bucket == null) continue;
+              await customStatement(
+                'UPDATE categories SET bucket = ? '
+                'WHERE is_default = 1 AND name = ? AND kind = ? AND bucket IS NULL',
+                [bucket.name, c.name, c.kind.name],
+              );
+            }
+          }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.
         beforeOpen: (details) async {
@@ -124,6 +144,7 @@ class AppDatabase extends _$AppDatabase {
                     kind: c.kind,
                     icon: c.icon,
                     color: c.color,
+                    bucket: Value(c.bucket),
                     isDefault: const Value(true),
                     sortOrder: Value(order++),
                   ),

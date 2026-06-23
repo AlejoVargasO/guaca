@@ -1,10 +1,11 @@
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 
 /// Acceso a los ajustes locales del usuario ([UserSettings]).
 ///
-/// Por ahora guarda una sola cosa: el **ingreso mensual fijado a mano** que
-/// sobrescribe al derivado de los movimientos (DTI híbrido). El valor se guarda
-/// como texto; aquí se interpreta como entero de pesos.
+/// Guarda valores sueltos como texto (un par clave→valor por ajuste): el
+/// **ingreso mensual fijado a mano** (DTI híbrido), el estado del tutorial y el
+/// **preset de cubos 50/30/20**. Cada lectura interpreta el texto a su tipo.
 class SettingsRepository {
   final AppDatabase _db;
 
@@ -16,6 +17,9 @@ class SettingsRepository {
   /// Clave del tour de bienvenida: 'true' cuando el usuario ya lo vio o lo
   /// saltó. Ausente/'false' = mostrarlo en el próximo arranque.
   static const _tutorialKey = 'tutorial.completed';
+
+  /// Clave del preset 50/30/20 vs 70/20/10 (guarda el `name` del enum).
+  static const _bucketPresetKey = 'bucket.preset';
 
   /// ¿El usuario ya vio (o saltó) el tutorial? Para decidir si se muestra al
   /// arrancar. Lectura puntual (no stream): solo se consulta una vez al inicio.
@@ -59,5 +63,23 @@ class SettingsRepository {
     return (_db.delete(_db.userSettings)
           ..where((s) => s.key.equals(_incomeKey)))
         .go();
+  }
+
+  /// Stream del preset de cubos. Default 50/30/20 si nunca se ha elegido.
+  Stream<BucketPreset> watchBucketPreset() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_bucketPresetKey)))
+        .watchSingleOrNull()
+        .map((row) => BucketPreset.fromName(row?.value));
+  }
+
+  /// Fija el preset de cubos (upsert; guarda el `name` del enum).
+  Future<void> setBucketPreset(BucketPreset preset) {
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _bucketPresetKey,
+            value: preset.name,
+          ),
+        );
   }
 }

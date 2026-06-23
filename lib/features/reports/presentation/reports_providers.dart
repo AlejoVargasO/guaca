@@ -4,6 +4,7 @@ import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 import 'package:guaca/features/reports/domain/category_breakdown.dart';
 import 'package:guaca/features/reports/domain/monthly_flow.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
@@ -58,6 +59,38 @@ final categoryBreakdownProvider =
           .watch(monthTransactionsProvider(month))
           .whenData(expenseBreakdown);
     });
+
+/// Preset 50/30/20 vs 70/20/10 elegido por el usuario (default 50/30/20).
+final bucketPresetProvider = StreamProvider<BucketPreset>((ref) {
+  return ref.watch(settingsRepositoryProvider).watchBucketPreset();
+});
+
+/// Reparto 50/30/20 de un mes. Reusa el stream del mes (cero queries nuevas).
+/// El denominador del % es el ingreso del MISMO periodo: para el mes en curso, el
+/// ingreso mensual estable (puede no haber llegado aún, igual que el DTI); para un
+/// mes pasado, el ingreso REAL de ese mes (con respaldo al estimado si ese mes no
+/// registró ingreso), para que numerador y denominador correspondan al mismo mes
+/// al navegar el historial. Family por mes: Inicio (mes en curso) y Reportes (mes
+/// navegado) comparten suscripción cuando miran el mismo mes.
+final bucketReportProvider =
+    Provider.autoDispose.family<AsyncValue<BucketReport>, DateTime>(
+        (ref, month) {
+  final preset =
+      ref.watch(bucketPresetProvider).value ?? BucketPreset.fiftyThirtyTwenty;
+  final stableIncome = ref.watch(monthlyIncomeProvider).amount;
+  final now = DateTime.now();
+  final isCurrentMonth = month.year == now.year && month.month == now.month;
+  return ref.watch(monthTransactionsProvider(month)).whenData((views) {
+    final int? income;
+    if (isCurrentMonth) {
+      income = stableIncome;
+    } else {
+      final realized = MonthSummary.fromViews(views).income.pesos;
+      income = realized > 0 ? realized : stableIncome;
+    }
+    return computeBucketReport(views: views, income: income, preset: preset);
+  });
+});
 
 /// Ventana (en meses) del gráfico de barras de flujo: 6 o 12. Propia de Reportes.
 class BarsWindowMonths extends Notifier<int> {

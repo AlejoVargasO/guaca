@@ -53,6 +53,7 @@ class CategoryRepository {
     required CategoryKind kind,
     required String icon,
     required int color,
+    CategoryBucket? bucket,
   }) async {
     final clean = name.trim();
     if (clean.isEmpty) {
@@ -70,18 +71,21 @@ class CategoryRepository {
             kind: kind,
             icon: icon,
             color: color,
+            bucket: Value(bucket),
             sortOrder: Value((maxOrder ?? -1) + 1),
           ),
         );
   }
 
-  /// Edita nombre, ícono y color de una categoría. El nombre se recorta y no
-  /// puede quedar vacío (N28).
+  /// Edita nombre, ícono, color y cubo 50/30/20 de una categoría. El nombre se
+  /// recorta y no puede quedar vacío (N28). `bucket` se escribe siempre (incluso
+  /// a null) para que el usuario pueda **quitar** la clasificación.
   Future<void> updateCategory({
     required int id,
     required String name,
     required String icon,
     required int color,
+    CategoryBucket? bucket,
   }) {
     final clean = name.trim();
     if (clean.isEmpty) {
@@ -92,6 +96,7 @@ class CategoryRepository {
         name: Value(clean),
         icon: Value(icon),
         color: Value(color),
+        bucket: Value(bucket),
       ),
     );
   }

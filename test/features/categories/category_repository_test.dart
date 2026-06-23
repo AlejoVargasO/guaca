@@ -40,6 +40,40 @@ void main() {
         .any((c) => c.id == id), isTrue);
   });
 
+  test('guarda el cubo al crear y permite quitarlo (bucket → null) al editar',
+      () async {
+    final id = await repo.createCategory(
+      name: 'Ahorro programado',
+      kind: CategoryKind.expense,
+      icon: 'otros',
+      color: 0xFF388E3C,
+      bucket: CategoryBucket.save,
+    );
+
+    Future<CategoryBucket?> readBucket() async =>
+        (await repo.watchAllByKind(CategoryKind.expense).first)
+            .firstWhere((c) => c.id == id)
+            .bucket;
+
+    expect(await readBucket(), CategoryBucket.save);
+
+    // Editar SIN pasar bucket lo deja en null (es opcional): el invariante clave
+    // es que se pueda QUITAR la clasificación, no que se preserve sola.
+    await repo.updateCategory(
+        id: id, name: 'Ahorro programado', icon: 'otros', color: 0xFF388E3C);
+    expect(await readBucket(), isNull);
+
+    // Y se puede reasignar.
+    await repo.updateCategory(
+      id: id,
+      name: 'Ahorro programado',
+      icon: 'otros',
+      color: 0xFF388E3C,
+      bucket: CategoryBucket.need,
+    );
+    expect(await readBucket(), CategoryBucket.need);
+  });
+
   test('reorder asigna sortOrder según el orden dado', () async {
     // Hay categorías sembradas por defecto; reordenamos la lista COMPLETA del
     // tipo (igual que la pantalla de gestión) poniendo c, a, b al frente.
