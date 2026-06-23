@@ -20,15 +20,22 @@ class TransactionRepository {
   /// misma consulta: una para el origen y otra para el destino.
   late final _toAccounts = _db.accounts.createAlias('to_account');
 
+  /// Alias de `credits` para el join de la tarjeta **destino** de un pago de
+  /// tarjeta (`toCreditId`), distinto del join de la tarjeta que **carga** un
+  /// gasto (`creditId`, sobre la tabla base).
+  late final _toCredits = _db.credits.createAlias('to_credit');
+
   /// Los joins compartidos por todas las lecturas que devuelven
-  /// [TransactionView]: categoría (puede faltar → left join), cuenta origen y
-  /// cuenta destino (solo en transferencias → left join sobre el alias).
+  /// [TransactionView]: categoría, cuenta origen, cuenta destino y las dos
+  /// tarjetas-lado (la que carga un gasto y la destino de un pago). TODOS son
+  /// left join: tras la unificación N36/N37 un gasto con tarjeta no tiene cuenta
+  /// (accountId NULL), así que la cuenta origen también puede faltar.
   List<Join> get _joins => [
         leftOuterJoin(
           _db.categories,
           _db.categories.id.equalsExp(_db.transactions.categoryId),
         ),
-        innerJoin(
+        leftOuterJoin(
           _db.accounts,
           _db.accounts.id.equalsExp(_db.transactions.accountId),
         ),
@@ -36,7 +43,22 @@ class TransactionRepository {
           _toAccounts,
           _toAccounts.id.equalsExp(_db.transactions.toAccountId),
         ),
+        leftOuterJoin(
+          _db.credits,
+          _db.credits.id.equalsExp(_db.transactions.creditId),
+        ),
+        leftOuterJoin(
+          _toCredits,
+          _toCredits.id.equalsExp(_db.transactions.toCreditId),
+        ),
       ];
+
+  /// Filtro de archivado tolerante al lado-tarjeta: un movimiento con tarjeta
+  /// (accountId NULL) no se filtra por cuenta archivada (no tiene cuenta); el
+  /// resto sí. Con left join, `accounts.archived` es NULL cuando no hay cuenta,
+  /// y `= 0` sobre NULL daría NULL (excluiría el movimiento) sin el `isNull()`.
+  Expression<bool> get _notArchived =>
+      _db.transactions.accountId.isNull() | _db.accounts.archived.equals(false);
 
   /// El orden estándar: del movimiento más reciente al más antiguo. Se desempata
   /// por `id` para que dos movimientos del mismo día tengan un orden estable.
@@ -53,7 +75,7 @@ class TransactionRepository {
     final query = _db.select(_db.transactions).join(_joins)
       ..where(_db.transactions.date.isBiggerOrEqualValue(start) &
           _db.transactions.date.isSmallerThanValue(end) &
-          _db.accounts.archived.equals(false))
+          _notArchived)
       ..orderBy(_recentFirst);
     return query.watch().map(_mapRows);
   }
@@ -62,7 +84,7 @@ class TransactionRepository {
   /// más antiguo. Alimenta el feed corto del Dashboard. Reactivo.
   Stream<List<TransactionView>> watchRecent({int limit = 5}) {
     final query = _db.select(_db.transactions).join(_joins)
-      ..where(_db.accounts.archived.equals(false))
+      ..where(_notArchived)
       ..orderBy(_recentFirst)
       ..limit(limit);
     return query.watch().map(_mapRows);
@@ -73,8 +95,10 @@ class TransactionRepository {
         (row) => TransactionView(
           transaction: row.readTable(_db.transactions),
           category: row.readTableOrNull(_db.categories),
-          account: row.readTable(_db.accounts),
+          account: row.readTableOrNull(_db.accounts),
+          credit: row.readTableOrNull(_db.credits),
           toAccount: row.readTableOrNull(_toAccounts),
+          toCredit: row.readTableOrNull(_toCredits),
         ),
       )
       .toList();

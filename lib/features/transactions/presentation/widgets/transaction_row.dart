@@ -21,8 +21,10 @@ class TransactionRow extends StatelessWidget {
     // Transferencia: ni ingreso ni gasto → fila NEUTRA, sin signo ni color de
     // flujo. Muestra "Banco → Efectivo" para leer de un vistazo de dónde a dónde.
     if (tx.type == TransactionType.transfer) {
-      final destino = view.toAccount?.name ?? 'otra cuenta';
-      final parts = <String>['${view.account.name} → $destino'];
+      // El origen es siempre una cuenta; el destino, otra cuenta o —en un pago de
+      // tarjeta— la tarjeta. `sourceName`/`destinationName` resuelven cuál mostrar.
+      final destino = view.destinationName ?? 'otra cuenta';
+      final parts = <String>['${view.sourceName} → $destino'];
       if (tx.note != null && tx.note!.trim().isNotEmpty) {
         parts.add(tx.note!.trim());
       }
@@ -52,7 +54,9 @@ class TransactionRow extends StatelessWidget {
     final icon =
         category != null ? categoryIcon(category.icon) : Icons.help_outline;
 
-    final parts = <String>[view.account.name];
+    // El "lado" del gasto/ingreso: la cuenta o, en un gasto con tarjeta, el
+    // nombre de la tarjeta (`sourceName` resuelve cuál).
+    final parts = <String>[view.sourceName];
     // Pago a un tercero (S4): a quién se le pagó, antes de la nota.
     if (tx.recipientName != null && tx.recipientName!.trim().isNotEmpty) {
       parts.add('→ ${tx.recipientName!.trim()}');

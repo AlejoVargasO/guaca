@@ -1,8 +1,11 @@
-import 'package:drift/drift.dart';
+// `hide isNull`: drift y flutter_test exportan ambos `isNull`; aquí usamos el
+// matcher de los tests (el repo no construye expresiones SQL en este archivo).
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/transactions/data/transaction_repository.dart';
 
@@ -192,8 +195,8 @@ void main() {
     for (var i = 0; i + 1 < dates.length; i++) {
       expect(dates[i].isBefore(dates[i + 1]), isFalse);
     }
-    // Trae la cuenta vía join (no es null).
-    expect(recent.first.account.name, 'Efectivo');
+    // Trae la cuenta vía join (no es null en un gasto desde cuenta).
+    expect(recent.first.account!.name, 'Efectivo');
   });
 
   test('el repositorio rechaza montos <= 0 (defensa en profundidad)', () async {
@@ -245,7 +248,7 @@ void main() {
     expect(month.first.transaction.amount, 7000);
 
     final recent = await repo.watchRecent(limit: 10).first;
-    expect(recent.every((v) => v.account.id == accountId), isTrue);
+    expect(recent.every((v) => v.account!.id == accountId), isTrue);
   });
 
   test('una transferencia resta del origen y suma al destino', () async {
@@ -384,9 +387,9 @@ void main() {
     final month = await repo.watchMonth(2026, 6).first;
     final transfer = month.firstWhere(
         (v) => v.transaction.type == TransactionType.transfer);
-    expect(transfer.account.name, 'Efectivo'); // origen (la cuenta del setUp)
+    expect(transfer.account!.name, 'Efectivo'); // origen (la cuenta del setUp)
     expect(transfer.toAccount?.name, 'Efectivo'); // destino
-    expect(transfer.account.id, accountId);
+    expect(transfer.account!.id, accountId);
     expect(transfer.toAccount?.id, destinoId);
   });
 
@@ -414,5 +417,66 @@ void main() {
     final ids = recent.map((v) => v.transaction.id).toList();
 
     expect(ids, [thirdId, secondId, firstId]);
+  });
+
+  test('un gasto con tarjeta se lee con su credit y sin cuenta (lado-tarjeta)',
+      () async {
+    final cardId = await db.into(db.credits).insert(
+          CreditsCompanion.insert(
+            type: CreditType.creditCard,
+            name: 'Visa',
+            currentBalance: 0,
+            tasaEa: 0.28,
+          ),
+        );
+    // Insertado directo: el repositorio todavía no crea gastos con tarjeta (eso
+    // llega en el sub-paso 3); aquí se valida solo la LECTURA (join + getters).
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.expense,
+            amount: 80000,
+            creditId: Value(cardId), // sin accountId (un gasto con tarjeta)
+            date: DateTime(2026, 6, 15),
+          ),
+        );
+
+    final month = await repo.watchMonth(2026, 6).first;
+    final gasto = month.firstWhere((v) => v.transaction.creditId != null);
+    expect(gasto.account, isNull); // no tiene cuenta
+    expect(gasto.credit?.name, 'Visa'); // la tarjeta viene por el join
+    expect(gasto.sourceName, 'Visa'); // el "lado" para mostrar
+    expect(gasto.isCardSource, isTrue);
+
+    // No se filtra por cuenta archivada (no tiene cuenta): sale en recientes.
+    final recent = await repo.watchRecent(limit: 10).first;
+    expect(recent.any((v) => v.credit?.name == 'Visa'), isTrue);
+  });
+
+  test('un pago de tarjeta se lee con la tarjeta destino (toCredit)', () async {
+    final cardId = await db.into(db.credits).insert(
+          CreditsCompanion.insert(
+            type: CreditType.creditCard,
+            name: 'Mastercard',
+            currentBalance: 200000,
+            tasaEa: 0.28,
+          ),
+        );
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.transfer,
+            amount: 50000,
+            accountId: Value(accountId), // origen: la cuenta del setUp
+            toCreditId: Value(cardId), // destino: la tarjeta (pago)
+            date: DateTime(2026, 6, 16),
+          ),
+        );
+
+    final pago = (await repo.watchMonth(2026, 6).first)
+        .firstWhere((v) => v.transaction.toCreditId != null);
+    expect(pago.account?.name, 'Efectivo'); // el origen sí es una cuenta
+    expect(pago.toAccount, isNull); // el destino no es una cuenta
+    expect(pago.toCredit?.name, 'Mastercard'); // sino la tarjeta, vía join
+    expect(pago.destinationName, 'Mastercard');
+    expect(pago.isCardDestination, isTrue);
   });
 }

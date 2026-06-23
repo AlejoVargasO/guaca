@@ -39,7 +39,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       if (q.isEmpty) return true;
       final hay = [
         v.category?.name ?? '',
-        v.account.name,
+        v.sourceName, // cuenta o tarjeta del movimiento
+        v.destinationName ?? '', // destino de una transferencia/pago
         v.transaction.note ?? '',
       ].join(' ').toLowerCase();
       return hay.contains(q);

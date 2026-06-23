@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/settings/data/backup_service.dart';
 
@@ -113,6 +114,32 @@ void main() {
     final cols = row.split(',');
     expect(cols[1], 'transferencia');
     expect(cols[4], ''); // categoría vacía cuando no hay destino
+  });
+
+  test('CSV: un gasto con tarjeta muestra la tarjeta en la columna cuenta',
+      () async {
+    final cardId = await db.into(db.credits).insert(
+          CreditsCompanion.insert(
+            type: CreditType.creditCard,
+            name: 'Visa',
+            currentBalance: 0,
+            tasaEa: 0.28,
+          ),
+        );
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.expense,
+            amount: 80000,
+            creditId: Value(cardId), // gasto con tarjeta: sin cuenta
+            date: DateTime(2026, 6, 12),
+          ),
+        );
+
+    final row = (await service.buildTransactionsCsv()).split('\n')[1];
+    final cols = row.split(',');
+    expect(cols[1], 'gasto');
+    expect(cols[2], '-80000'); // gasto negativo
+    expect(cols[3], 'Visa'); // la tarjeta va en la columna "cuenta"
   });
 
   test('el respaldo JSON incluye todas las tablas y es JSON válido', () async {

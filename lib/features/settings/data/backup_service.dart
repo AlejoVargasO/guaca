@@ -32,6 +32,11 @@ class BackupService {
     final categories = {
       for (final c in await _db.select(_db.categories).get()) c.id: c.name
     };
+    // Tras la unificación N36/N37 el "lado" de un movimiento puede ser una
+    // tarjeta (gasto con tarjeta o pago de tarjeta), no una cuenta.
+    final credits = {
+      for (final c in await _db.select(_db.credits).get()) c.id: c.name
+    };
 
     String esc(String v) {
       // Mitiga la inyección de fórmulas (CWE-1236): Excel/Sheets EVALÚAN una
@@ -44,6 +49,11 @@ class BackupService {
       final body = s.replaceAll('"', '""');
       return needsQuote ? '"$body"' : body;
     }
+
+    // El nombre del "lado" de un movimiento: la cuenta o, si no hay (gasto/pago
+    // con tarjeta), la tarjeta. '' si ninguna (p. ej. destino borrado).
+    String sideName(int? accountId, int? creditId) =>
+        accounts[accountId] ?? credits[creditId] ?? '';
 
     final rows = <String>['fecha,tipo,monto,cuenta,categoria,nota'];
     for (final t in txs) {
@@ -58,8 +68,8 @@ class BackupService {
         // va en la columna "categoria", que en transferencias no aplica.
         tipo = 'transferencia';
         monto = t.amount.toString();
-        final destino =
-            t.toAccountId == null ? '' : (accounts[t.toAccountId] ?? '');
+        // El destino es una cuenta o —en un pago de tarjeta— la tarjeta destino.
+        final destino = sideName(t.toAccountId, t.toCreditId);
         categoria = destino.isEmpty ? '' : '→ $destino';
       } else {
         final isIncome = t.type.name == 'income';
@@ -75,7 +85,8 @@ class BackupService {
         fecha,
         tipo,
         monto,
-        esc(accounts[t.accountId] ?? ''),
+        // Columna "cuenta": la cuenta o, en un gasto con tarjeta, la tarjeta.
+        esc(sideName(t.accountId, t.creditId)),
         esc(categoria),
         esc(t.note ?? ''),
       ].join(','));

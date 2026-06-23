@@ -180,9 +180,12 @@ BucketReport computeBucketReport({
         }
       case TransactionType.transfer:
         // Mover plata a una cuenta de ahorro cuenta como ahorro, salvo que la
-        // fuente también sea ahorro (eso solo reacomoda, no es ahorro nuevo).
+        // fuente también sea ahorro (eso solo reacomoda, no es ahorro nuevo). Un
+        // pago de tarjeta es transfer con destino-tarjeta (toAccount NULL) → no
+        // entra como ahorro. `account?.type`: el origen siempre es cuenta, pero
+        // toleramos NULL por defensa (NULL != ahorro → no afecta).
         if (v.toAccount?.type == AccountType.ahorro &&
-            v.account.type != AccountType.ahorro) {
+            v.account?.type != AccountType.ahorro) {
           savings += t.amount;
         }
       case TransactionType.income:
