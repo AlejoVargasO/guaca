@@ -1,0 +1,373 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
+
+import 'package:guaca/core/navigation/home_tab.dart';
+import 'package:guaca/core/tutorial/tutorial_keys.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart'
+    show settingsRepositoryProvider;
+
+/// Un paso del tour: a qué elemento apunta y qué dice.
+class _Step {
+  final GlobalKey? key; // objetivo por GlobalKey (hero, FAB, íconos)
+  final int? navIndex; // o por posición: ítem de la barra inferior (0..4)
+  final ContentAlign align;
+  final String title;
+  final String body;
+  const _Step({
+    this.key,
+    this.navIndex,
+    required this.align,
+    required this.title,
+    required this.body,
+  });
+}
+
+/// Tour de bienvenida con coach-marks sobre la UI real del Inicio. Resalta los
+/// elementos clave y, para explicar cada sección, apunta a su pestaña en la
+/// barra inferior (sin sacar al usuario de la pantalla, que desorienta).
+abstract final class WelcomeTutorial {
+  /// Al arrancar: si el usuario nunca lo vio, ofrece el tour (Esencial /
+  /// Completo / Ahora no). Llamar tras el primer frame del Inicio.
+  static Future<void> maybeShowOnLaunch(
+      BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(settingsRepositoryProvider);
+    bool completed;
+    try {
+      completed = await repo.isTutorialCompleted();
+    } catch (_) {
+      return; // sin acceso a la BD (p. ej. en tests) no ofrecemos el tour
+    }
+    if (completed || !context.mounted) return;
+    final choice = await _askChoice(context);
+    if (choice == null) {
+      // "Ahora no": no insistir en cada arranque; queda en Ajustes.
+      await repo.setTutorialCompleted(true);
+      return;
+    }
+    if (!context.mounted) return;
+    await start(context, ref, full: choice == _Choice.completo);
+  }
+
+  /// Re-muestra el tour a pedido (desde Ajustes): siempre pregunta el ritmo,
+  /// sin importar si ya se vio antes.
+  static Future<void> replay(BuildContext context, WidgetRef ref) async {
+    final choice = await _askChoice(context);
+    if (choice == null || !context.mounted) return;
+    await start(context, ref, full: choice == _Choice.completo);
+  }
+
+  /// Inicia el tour (también desde Ajustes con [full] elegido por el usuario).
+  static Future<void> start(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool full,
+  }) async {
+    // El tour vive en el Inicio: garantiza que esa pestaña esté activa para que
+    // el hero, el FAB y la barra estén montados y medibles.
+    ref.read(homeTabProvider.notifier).select(HomeTab.inicio);
+    await SchedulerBinding.instance.endOfFrame;
+    if (!context.mounted) return;
+
+    final keys = ref.read(tutorialKeysProvider);
+    final steps = full ? _completo(keys) : _esencial(keys);
+    final targets = _buildTargets(context, keys, steps);
+    if (targets.isEmpty) return;
+
+    Future<void> markDone() =>
+        ref.read(settingsRepositoryProvider).setTutorialCompleted(true);
+
+    late final TutorialCoachMark tutorial;
+    tutorial = TutorialCoachMark(
+      targets: targets,
+      colorShadow: const Color(0xFF0B3D2E), // verde muy oscuro (marca)
+      opacityShadow: 0.9,
+      paddingFocus: 8,
+      textSkip: 'Saltar',
+      textStyleSkip: const TextStyle(
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
+      onClickOverlay: (_) => tutorial.next(), // tocar fuera también avanza
+      onFinish: markDone,
+      onSkip: () {
+        markDone();
+        return true;
+      },
+    );
+    tutorial.show(context: context);
+  }
+
+  // --- Construcción de objetivos ---
+
+  static List<TargetFocus> _buildTargets(
+    BuildContext context,
+    TutorialKeys keys,
+    List<_Step> steps,
+  ) {
+    // Rectángulo de la barra inferior, para derivar la posición de cada pestaña.
+    Rect? navRect;
+    final navCtx = keys.navBar.currentContext;
+    final navObj = navCtx?.findRenderObject();
+    if (navObj is RenderBox && navObj.hasSize) {
+      navRect = navObj.localToGlobal(Offset.zero) & navObj.size;
+    }
+
+    final targets = <TargetFocus>[];
+    for (var i = 0; i < steps.length; i++) {
+      final s = steps[i];
+      final isLast = i == steps.length - 1;
+      final content = TargetContent(
+        align: s.align,
+        builder: (ctx, controller) => _Bubble(
+          step: i + 1,
+          total: steps.length,
+          title: s.title,
+          body: s.body,
+          isLast: isLast,
+          // next() en el último objetivo dispara onFinish y cierra el tour.
+          onNext: controller.next,
+        ),
+      );
+
+      if (s.key != null) {
+        if (s.key!.currentContext == null) continue; // no montado: lo omitimos
+        targets.add(TargetFocus(
+          identify: 'step-$i',
+          keyTarget: s.key,
+          shape: ShapeLightFocus.RRect,
+          radius: 16,
+          contents: [content],
+        ));
+      } else if (s.navIndex != null && navRect != null) {
+        final itemW = navRect.width / 5;
+        final rect = Rect.fromLTWH(
+          navRect.left + s.navIndex! * itemW,
+          navRect.top,
+          itemW,
+          navRect.height,
+        );
+        targets.add(TargetFocus(
+          identify: 'step-$i',
+          targetPosition: TargetPosition(rect.size, rect.topLeft),
+          shape: ShapeLightFocus.RRect,
+          radius: 18,
+          contents: [content],
+        ));
+      }
+    }
+    return targets;
+  }
+
+  // --- Guiones ---
+
+  static List<_Step> _esencial(TutorialKeys k) {
+    return [
+      _Step(
+        key: k.balanceHero,
+        align: ContentAlign.bottom,
+        title: 'Tu dinero',
+        body: 'Tu saldo total, sumando todas tus cuentas. El número que importa '
+            'de un vistazo.',
+      ),
+      _Step(
+        key: k.addMovimiento,
+        align: ContentAlign.top,
+        title: 'Registrar es de un toque',
+        body: 'Con “+ Movimiento” anotas un ingreso o un gasto en segundos.',
+      ),
+      const _Step(
+        navIndex: 1,
+        align: ContentAlign.top,
+        title: 'Movimientos',
+        body: 'Tu historial, mes a mes. Aquí editas o borras cualquier registro.',
+      ),
+      const _Step(
+        navIndex: 2,
+        align: ContentAlign.top,
+        title: 'Deudas',
+        body: 'Tus créditos y el gota a gota: te muestran el costo real y un '
+            'plan para salir.',
+      ),
+      const _Step(
+        navIndex: 3,
+        align: ContentAlign.top,
+        title: 'Presupuesto',
+        body: 'Pon un tope por categoría; el semáforo te avisa antes de pasarte.',
+      ),
+      const _Step(
+        navIndex: 4,
+        align: ContentAlign.top,
+        title: 'Cuentas',
+        body: 'Tu efectivo, banco y tarjetas. El saldo de cada una alimenta “Tu '
+            'dinero”. Repite este tour cuando quieras desde Ajustes.',
+      ),
+    ];
+  }
+
+  static List<_Step> _completo(TutorialKeys k) {
+    return [
+      _Step(
+        key: k.balanceHero,
+        align: ContentAlign.bottom,
+        title: 'Tu dinero',
+        body: 'Tu saldo total, sumando todas tus cuentas. Una tarjeta de crédito '
+            'resta (es deuda); el resto suma.',
+      ),
+      _Step(
+        key: k.monthFlow,
+        align: ContentAlign.bottom,
+        title: 'El flujo del mes',
+        body: 'Cuánto entró y cuánto salió este mes, y el neto. Te dice si vas '
+            'ahorrando o gastando de más.',
+      ),
+      _Step(
+        key: k.addMovimiento,
+        align: ContentAlign.top,
+        title: 'Registrar es de un toque',
+        body: 'Con “+ Movimiento” anotas un ingreso o un gasto: monto, cuenta, '
+            'categoría y listo.',
+      ),
+      _Step(
+        key: k.reportsButton,
+        align: ContentAlign.bottom,
+        title: 'Reportes',
+        body: 'Gráficos: en qué se va tu plata, tu flujo de varios meses y el '
+            'avance de tus deudas.',
+      ),
+      const _Step(
+        navIndex: 0,
+        align: ContentAlign.top,
+        title: 'Inicio',
+        body: 'Siempre vuelves aquí: el resumen de todo.',
+      ),
+      const _Step(
+        navIndex: 1,
+        align: ContentAlign.top,
+        title: 'Movimientos',
+        body: 'Tu historial, mes a mes. Toca cualquiera para editarlo o borrarlo; '
+            'navega entre meses con las flechas.',
+      ),
+      const _Step(
+        navIndex: 2,
+        align: ContentAlign.top,
+        title: 'Deudas y la trampa del gota a gota',
+        body: 'Convierte cualquier tasa a Efectiva Anual (¡un 20% mensual son '
+            '791% al año!), te alerta si supera la usura, y arma un plan (bola de '
+            'nieve o avalancha) para salir.',
+      ),
+      const _Step(
+        navIndex: 3,
+        align: ContentAlign.top,
+        title: 'Presupuesto con semáforo',
+        body: 'Verde, amarillo o rojo según lo gastado. Te notifica al cruzar el '
+            '85% y el 100% del tope de cada categoría.',
+      ),
+      const _Step(
+        navIndex: 4,
+        align: ContentAlign.top,
+        title: 'Cuentas',
+        body: 'Tu efectivo, banco, billeteras y tarjetas. El saldo de cada una '
+            'alimenta “Tu dinero”.',
+      ),
+      _Step(
+        key: k.settingsButton,
+        align: ContentAlign.bottom,
+        title: 'Ajustes y este tour',
+        body: 'Aquí editas la usura/UVT, exportas tus datos y puedes repetir este '
+            'tutorial cuando quieras.',
+      ),
+    ];
+  }
+
+  static Future<_Choice?> _askChoice(BuildContext context) {
+    return showDialog<_Choice>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Te muestro cómo funciona GUACA?'),
+        content: const Text(
+          'Un recorrido corto por la app, señalando cada parte. Elige el ritmo:',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Ahora no'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(_Choice.completo),
+            child: const Text('Completo'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(_Choice.esencial),
+            child: const Text('Esencial'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _Choice { esencial, completo }
+
+/// El globo explicativo de cada paso: tarjeta clara sobre el velo oscuro, con
+/// título, texto, indicador de progreso y el botón para avanzar.
+class _Bubble extends StatelessWidget {
+  final int step;
+  final int total;
+  final String title;
+  final String body;
+  final bool isLast;
+  final VoidCallback onNext;
+
+  const _Bubble({
+    required this.step,
+    required this.total,
+    required this.title,
+    required this.body,
+    required this.isLast,
+    required this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Card(
+        color: theme.colorScheme.surface,
+        elevation: 6,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 6),
+              Text(body, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '$step de $total',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: onNext,
+                    child: Text(isLast ? '¡Listo!' : 'Siguiente'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

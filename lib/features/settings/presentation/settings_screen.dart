@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/tutorial/tutorial_keys.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/categories/presentation/category_management_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
@@ -110,6 +111,20 @@ class SettingsScreen extends ConsumerWidget {
             // hoy solo exporta/comparte una copia de todos los datos.
             subtitle: const Text('Guarda o comparte una copia de todos tus datos'),
             onTap: () => _exportJson(context, ref),
+          ),
+
+          const Divider(),
+          _SectionTitle('Ayuda'),
+          ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: const Text('Ver el tutorial'),
+            subtitle: const Text('Un recorrido guiado por la app'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              // Cierra Ajustes para volver al Inicio y pide el tour allí.
+              Navigator.of(context).pop();
+              ref.read(tutorialReplayRequestProvider.notifier).request();
+            },
           ),
           const SizedBox(height: 24),
         ],

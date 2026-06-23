@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
+import 'package:guaca/core/tutorial/tutorial_keys.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_form_sheet.dart';
@@ -94,12 +95,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final accountsAsync = ref.watch(accountsProvider);
+    final tutKeys = ref.watch(tutorialKeysProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inicio'),
         actions: [
           IconButton(
+            key: tutKeys.reportsButton,
             tooltip: 'Reportes',
             icon: const Icon(Icons.bar_chart_outlined),
             onPressed: () => Navigator.of(context).push(
@@ -107,6 +110,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           IconButton(
+            key: tutKeys.settingsButton,
             tooltip: 'Ajustes',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => SettingsScreen.open(context),
@@ -114,6 +118,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: tutKeys.addMovimiento,
         onPressed: () => TransactionEntrySheet.show(context),
         icon: const Icon(Icons.add),
         label: const Text('Movimiento'),
@@ -139,9 +144,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              BalanceHero(total: total, month: summary, loading: summaryLoading),
+              BalanceHero(
+                key: tutKeys.balanceHero,
+                total: total,
+                month: summary,
+                loading: summaryLoading,
+              ),
               const SizedBox(height: 12),
-              MonthFlowCard(month: month, summary: summary),
+              MonthFlowCard(key: tutKeys.monthFlow, month: month, summary: summary),
               if (budgetHighlight != null) ...[
                 const SizedBox(height: 12),
                 BudgetSummaryCard(

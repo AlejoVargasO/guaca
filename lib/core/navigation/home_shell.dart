@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
+import 'package:guaca/core/tutorial/tutorial_keys.dart';
+import 'package:guaca/core/tutorial/welcome_tutorial.dart';
 import 'package:guaca/features/accounts/presentation/accounts_screen.dart';
 import 'package:guaca/features/budgets/presentation/budget_screen.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
@@ -16,12 +18,36 @@ import 'package:guaca/features/transactions/presentation/transactions_screen.dar
 /// Pantallas y destinos se derivan de [HomeTab] con un `switch` exhaustivo: si
 /// se agrega una pestaña al enum, el compilador obliga a cubrirla aquí, y al
 /// construir ambas listas iterando `HomeTab.values` no pueden desincronizarse.
-class HomeShell extends ConsumerWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  @override
+  void initState() {
+    super.initState();
+    // Tras el primer frame, ofrece el tour de bienvenida si nunca se vio.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WelcomeTutorial.maybeShowOnLaunch(context, ref);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tab = ref.watch(homeTabProvider);
+    final keys = ref.watch(tutorialKeysProvider);
+
+    // Pedido de repetir el tutorial (desde Ajustes): se lanza tras el frame, ya
+    // de vuelta en el Inicio (Ajustes se cerró).
+    ref.listen<int>(tutorialReplayRequestProvider, (prev, next) {
+      if (next == 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) WelcomeTutorial.replay(context, ref);
+      });
+    });
 
     // El botón Atrás de Android, estando en una sub-pestaña, vuelve a Inicio en
     // vez de cerrar la app (convención de barra inferior). Solo deja salir
@@ -39,6 +65,7 @@ class HomeShell extends ConsumerWidget {
           children: [for (final t in HomeTab.values) _screenFor(t)],
         ),
         bottomNavigationBar: NavigationBar(
+          key: keys.navBar,
           selectedIndex: tab.index,
           onDestinationSelected: (i) =>
               ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),

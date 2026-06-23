@@ -13,6 +13,29 @@ class SettingsRepository {
   /// Clave del ingreso mensual neto puesto a mano. Ausente = usar el derivado.
   static const _incomeKey = 'income.monthly';
 
+  /// Clave del tour de bienvenida: 'true' cuando el usuario ya lo vio o lo
+  /// saltó. Ausente/'false' = mostrarlo en el próximo arranque.
+  static const _tutorialKey = 'tutorial.completed';
+
+  /// ¿El usuario ya vio (o saltó) el tutorial? Para decidir si se muestra al
+  /// arrancar. Lectura puntual (no stream): solo se consulta una vez al inicio.
+  Future<bool> isTutorialCompleted() async {
+    final row = await (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_tutorialKey)))
+        .getSingleOrNull();
+    return row?.value == 'true';
+  }
+
+  /// Marca el tutorial como visto/saltado (o lo reabre con [done] = false).
+  Future<void> setTutorialCompleted(bool done) {
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _tutorialKey,
+            value: done.toString(),
+          ),
+        );
+  }
+
   /// Stream del ingreso manual (pesos). `null` si el usuario no lo ha fijado.
   Stream<int?> watchManualMonthlyIncome() {
     return (_db.select(_db.userSettings)
