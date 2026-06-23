@@ -242,6 +242,14 @@ abstract final class WelcomeTutorial {
             'y ve tu avance hacia la meta.',
       ),
       _Step(
+        key: k.goals,
+        align: ContentAlign.bottom,
+        title: 'Tus metas de ahorro',
+        body: 'Ahorra para tus sueños (un viaje, el carro, diciembre): pones el '
+            'monto y la fecha, ligas una cuenta de ahorro y te decimos cuánto '
+            'apartar cada mes.',
+      ),
+      _Step(
         key: k.recurrences,
         align: ContentAlign.top,
         title: 'Pagos que se repiten',

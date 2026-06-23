@@ -363,4 +363,60 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test('migración v10 → v11 crea la tabla goals y conserva los datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig11_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+
+      // "Rebajar" a v10: soltar la tabla que introdujo la v11 y fijar versión.
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('DROP TABLE goals');
+      await db.customStatement('PRAGMA user_version = 10');
+      await db.close();
+
+      // Reabrir: onUpgrade(10, 11) crea goals.
+      db = AppDatabase(NativeDatabase(file));
+
+      // Los datos previos siguen ahí.
+      expect((await db.select(db.categories).get()).length, seeded);
+
+      // La tabla goals existe y es usable, con sus defaults.
+      await db.into(db.goals).insert(
+            GoalsCompanion.insert(name: 'Viaje', targetAmount: 5000000),
+          );
+      final goals = await db.select(db.goals).get();
+      expect(goals.length, 1);
+      expect(goals.single.name, 'Viaje');
+      expect(goals.single.archived, isFalse);
+      expect(goals.single.deadline, isNull);
+
+      // El FK accountId con ON DELETE SET NULL quedó PERSISTIDO tras migrar:
+      // borrar la cuenta de ahorro ligada no lanza y deja la meta sin cuenta
+      // (deleteAccount confía en este constraint, no toca goals a mano).
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(name: 'Ahorros', type: AccountType.ahorro),
+          );
+      final goalId = await db.into(db.goals).insert(
+            GoalsCompanion.insert(
+                name: 'Carro',
+                targetAmount: 10000000,
+                accountId: Value(accId)),
+          );
+      await (db.delete(db.accounts)..where((a) => a.id.equals(accId))).go();
+      final survived =
+          await (db.select(db.goals)..where((g) => g.id.equals(goalId)))
+              .getSingle();
+      expect(survived.accountId, isNull); // SET NULL disparó
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

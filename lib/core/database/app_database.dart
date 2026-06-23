@@ -7,6 +7,7 @@ import 'tables/accounts_table.dart';
 import 'tables/budgets_table.dart';
 import 'tables/categories_table.dart';
 import 'tables/credits_table.dart';
+import 'tables/goals_table.dart';
 import 'tables/financial_parameters.dart';
 import 'tables/informal_debts_table.dart';
 import 'tables/recurring_rules_table.dart';
@@ -34,6 +35,7 @@ part 'app_database.g.dart';
     InformalDebtEntries,
     UserSettings,
     RecurringRules,
+    Goals,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -42,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -119,6 +121,11 @@ class AppDatabase extends _$AppDatabase {
                 [bucket.name, c.name, c.kind.name],
               );
             }
+          }
+          // v10 → v11: metas de ahorro genéricas (sinking funds). Tabla nueva:
+          // createTable es seguro (una instalación < v11 nunca la tiene).
+          if (from < 11) {
+            await m.createTable(goals);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

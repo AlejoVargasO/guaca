@@ -18,6 +18,9 @@ class TutorialKeys {
   /// Tarjeta del fondo de emergencia en el Inicio.
   final emergencyFund = GlobalKey();
 
+  /// Tarjeta de metas de ahorro en el Inicio.
+  final goals = GlobalKey();
+
   /// FAB "+ Movimiento".
   final addMovimiento = GlobalKey();
 
