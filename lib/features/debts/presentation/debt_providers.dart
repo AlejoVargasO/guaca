@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/database_provider.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/debts/data/credit_repository.dart';
@@ -30,6 +31,16 @@ final financialParametersRepositoryProvider =
 /// Créditos formales activos. Reactivo.
 final creditsProvider = StreamProvider<List<Credit>>((ref) {
   return ref.watch(creditRepositoryProvider).watchActiveCredits();
+});
+
+/// Solo las **tarjetas de crédito** activas (no préstamos): el selector de
+/// movimientos las ofrece como lado para comprar con tarjeta o pagar la tarjeta.
+final activeCreditCardsProvider = Provider<List<Credit>>((ref) {
+  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
+  return [
+    for (final c in credits)
+      if (c.type == CreditType.creditCard) c,
+  ];
 });
 
 /// Usura de consumo vigente hoy (fracción E.A.). Para las alertas de tasa.

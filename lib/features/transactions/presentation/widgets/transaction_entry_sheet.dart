@@ -8,10 +8,30 @@ import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
-/// Hoja inferior para **crear o editar** un movimiento (ingreso/gasto).
+/// El "lado" de un movimiento elegido en un selector: una **cuenta** propia o una
+/// **tarjeta** de crédito. Elegir una tarjeta en un gasto lo vuelve un gasto con
+/// tarjeta (sube la deuda); como destino de una transferencia, un pago de tarjeta.
+/// Implementa `==` para que el `DropdownButton` reconozca el valor seleccionado.
+@immutable
+class _Side {
+  final int id;
+  final bool isCard;
+  const _Side(this.id, {required this.isCard});
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Side && other.id == id && other.isCard == isCard;
+
+  @override
+  int get hashCode => Object.hash(id, isCard);
+}
+
+/// Hoja inferior para **crear o editar** un movimiento (ingreso, gasto o
+/// transferencia/pago de tarjeta).
 class TransactionEntrySheet extends ConsumerStatefulWidget {
   final TransactionView? existing;
 
@@ -39,8 +59,8 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   late final TextEditingController _noteController;
   late final TextEditingController _recipientController;
   late TransactionType _type;
-  int? _accountId;
-  int? _toAccountId; // cuenta destino, solo para transferencias
+  _Side? _source; // lado del gasto/ingreso, u origen de una transferencia
+  _Side? _destination; // destino de una transferencia (cuenta o tarjeta)
   int? _categoryId;
   late DateTime _date;
   bool _saving = false;
@@ -56,11 +76,16 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
       text: tx != null ? groupThousands(tx.amount) : '',
     );
     _noteController = TextEditingController(text: tx?.note ?? '');
-    _recipientController =
-        TextEditingController(text: tx?.recipientName ?? '');
+    _recipientController = TextEditingController(text: tx?.recipientName ?? '');
     _type = tx?.type ?? defaults.type;
-    _accountId = tx?.accountId ?? defaults.accountId;
-    _toAccountId = tx?.toAccountId;
+    // El lado del movimiento existente (cuenta o tarjeta); o la cuenta recordada
+    // para uno nuevo.
+    _source = tx != null
+        ? _sideFrom(tx.accountId, tx.creditId)
+        : (defaults.accountId != null
+            ? _Side(defaults.accountId!, isCard: false)
+            : null);
+    _destination = _sideFrom(tx?.toAccountId, tx?.toCreditId);
     _categoryId = tx?.categoryId ?? (tx == null ? defaults.categoryId : null);
     _date = tx?.date ?? DateTime.now();
   }
@@ -75,27 +100,44 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
 
   int _parseAmount() => Money.tryParse(_amountController.text)?.pesos ?? 0;
 
-  /// La cuenta a usar, **saneada** contra la lista vigente: si la recordada
-  /// (default) fue archivada/borrada y ya no está, cae a la primera activa (o
-  /// null si no hay ninguna). Sin esto, un id obsoleto rompía el Dropdown (assert
-  /// "exactly one item") y corrompía/colgaba el guardado (hallazgo N2).
-  int? _resolveAccountId(List<Account> accounts) =>
-      accounts.any((a) => a.id == _accountId)
-          ? _accountId
-          : (accounts.isNotEmpty ? accounts.first.id : null);
+  /// El lado a partir de un par (cuentaId, tarjetaId): el que no sea nulo (una
+  /// cuenta o una tarjeta). Nulo si ambos lo son.
+  _Side? _sideFrom(int? accountId, int? creditId) {
+    if (accountId != null) return _Side(accountId, isCard: false);
+    if (creditId != null) return _Side(creditId, isCard: true);
+    return null;
+  }
 
-  /// La cuenta destino saneada para una transferencia: la recordada si sigue
-  /// siendo válida y **distinta del origen** [fromId]; si no, la primera cuenta
-  /// que no sea el origen (o null si no hay otra). Así el destino nunca queda en
-  /// blanco ni igual al origen, y el valor del Dropdown siempre está en sus ítems.
-  int? _resolveToAccountId(List<Account> accounts, int? fromId) {
-    if (_toAccountId != null &&
-        _toAccountId != fromId &&
-        accounts.any((a) => a.id == _toAccountId)) {
-      return _toAccountId;
-    }
-    final others = accounts.where((a) => a.id != fromId);
-    return others.isEmpty ? null : others.first.id;
+  /// Las opciones del selector de **origen/lado principal**: las cuentas y —solo
+  /// si [withCards] (un gasto)— las tarjetas (cargar a la tarjeta).
+  List<_Side> _sourceSides(List<Account> accounts, List<Credit> cards,
+      {required bool withCards}) {
+    return [
+      for (final a in accounts) _Side(a.id, isCard: false),
+      if (withCards)
+        for (final c in cards) _Side(c.id, isCard: true),
+    ];
+  }
+
+  /// Las opciones del selector de **destino** de una transferencia: las otras
+  /// cuentas (distintas del origen) y las tarjetas (pagar la tarjeta).
+  List<_Side> _destinationSides(
+      List<Account> accounts, List<Credit> cards, _Side? source) {
+    return [
+      for (final a in accounts)
+        if (!(source != null && !source.isCard && source.id == a.id))
+          _Side(a.id, isCard: false),
+      for (final c in cards) _Side(c.id, isCard: true),
+    ];
+  }
+
+  /// El lado [current] saneado contra [options]: si el recordado ya no es válido
+  /// (cuenta archivada/borrada, tarjeta saldada), cae a la primera opción (o null
+  /// si no hay ninguna). Sin esto, un valor fuera de los ítems rompe el Dropdown
+  /// (assert "exactly one item") y corrompía el guardado (hallazgo N2).
+  _Side? _resolveSide(_Side? current, List<_Side> options) {
+    if (current != null && options.contains(current)) return current;
+    return options.isEmpty ? null : options.first;
   }
 
   Future<void> _pickDate() async {
@@ -112,22 +154,29 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     if (picked != null) setState(() => _date = picked);
   }
 
-  Future<void> _save(List<Account> accounts) async {
+  Future<void> _save(List<Account> accounts, List<Credit> cards) async {
     if (!_formKey.currentState!.validate()) return;
-    final accountId = _resolveAccountId(accounts);
-    if (accountId == null) return;
-
     final isTransfer = _type == TransactionType.transfer;
-    // Destino saneado (siempre distinto del origen); para ingreso/gasto es null.
-    final toAccountId =
-        isTransfer ? _resolveToAccountId(accounts, accountId) : null;
-    if (isTransfer && toAccountId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Necesitas otra cuenta de destino para la transferencia.')),
-      );
-      return;
+    final isExpense = _type == TransactionType.expense;
+
+    // Lado origen/principal saneado. En una transferencia el origen es siempre
+    // una cuenta (sin tarjetas); en un gasto puede ser una tarjeta.
+    final source = _resolveSide(
+        _source, _sourceSides(accounts, cards, withCards: isExpense));
+    if (source == null) return; // no hay cuentas (ni tarjetas)
+
+    _Side? dest;
+    if (isTransfer) {
+      dest = _resolveSide(
+          _destination, _destinationSides(accounts, cards, source));
+      if (dest == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Necesitas otra cuenta o una tarjeta de destino para transferir.')),
+        );
+        return;
+      }
     }
 
     setState(() => _saving = true);
@@ -136,10 +185,16 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     final note =
         _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
     // Destinatario: solo decora un GASTO a un tercero (no es transferencia).
-    final recipientName = (_type == TransactionType.expense &&
-            _recipientController.text.trim().isNotEmpty)
-        ? _recipientController.text.trim()
-        : null;
+    final recipientName =
+        (isExpense && _recipientController.text.trim().isNotEmpty)
+            ? _recipientController.text.trim()
+            : null;
+
+    // El lado principal y el destino como par (cuenta, tarjeta).
+    final srcAccountId = source.isCard ? null : source.id;
+    final srcCreditId = source.isCard ? source.id : null;
+    final toAccountId = (dest != null && !dest.isCard) ? dest.id : null;
+    final toCreditId = (dest != null && dest.isCard) ? dest.id : null;
 
     // Camino crítico: persistir el movimiento. Si falla, dejamos el formulario
     // reutilizable (no atascado en "Guardando…") y avisamos (hallazgo N8).
@@ -149,9 +204,11 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           id: widget.existing!.transaction.id,
           type: _type,
           amount: amount,
-          accountId: accountId,
+          accountId: srcAccountId,
+          creditId: srcCreditId,
           toAccountId: toAccountId,
-          // Una transferencia no lleva categoría.
+          toCreditId: toCreditId,
+          // Una transferencia/pago no lleva categoría.
           categoryId: isTransfer ? null : _categoryId,
           date: _date,
           note: note,
@@ -160,8 +217,9 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
       } else if (isTransfer) {
         await repo.createTransfer(
           amount: amount,
-          fromAccountId: accountId,
-          toAccountId: toAccountId!,
+          fromAccountId: source.id, // el origen siempre es una cuenta
+          toAccountId: toAccountId,
+          toCreditId: toCreditId,
           date: _date,
           note: note,
         );
@@ -169,18 +227,22 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
         await repo.createTransaction(
           type: _type,
           amount: amount,
-          accountId: accountId,
+          accountId: srcAccountId,
+          creditId: srcCreditId,
           categoryId: _categoryId,
           date: _date,
           note: note,
           recipientName: recipientName,
         );
-        // Recuerda estas elecciones para precargar el próximo movimiento.
-        ref.read(lastEntryDefaultsProvider.notifier).remember(
-              type: _type,
-              accountId: accountId,
-              categoryId: _categoryId,
-            );
+        // Recuerda estas elecciones para precargar el próximo movimiento. Solo
+        // si el lado fue una CUENTA (los defaults guardan una cuenta, no tarjeta).
+        if (!source.isCard) {
+          ref.read(lastEntryDefaultsProvider.notifier).remember(
+                type: _type,
+                accountId: source.id,
+                categoryId: _categoryId,
+              );
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -237,15 +299,49 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// El texto de una opción de lado (con "(archivada)" / "(saldada)" si aplica).
+  String _sideLabel(_Side side, List<Account> accounts, List<Credit> cards) {
+    if (side.isCard) {
+      for (final c in cards) {
+        if (c.id == side.id) return c.isPaid ? '${c.name} (saldada)' : c.name;
+      }
+      return 'Tarjeta';
+    }
+    for (final a in accounts) {
+      if (a.id == side.id) return a.archived ? '${a.name} (archivada)' : a.name;
+    }
+    return 'Cuenta';
+  }
+
+  /// El ítem del Dropdown para un lado: ícono de tarjeta cuando lo es, para que
+  /// "cargar a la tarjeta" se distinga de "pagar desde una cuenta".
+  DropdownMenuItem<_Side> _sideItem(
+      _Side side, List<Account> accounts, List<Credit> cards) {
+    return DropdownMenuItem(
+      value: side,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (side.isCard) ...[
+            const Icon(Icons.credit_card, size: 18),
+            const SizedBox(width: 8),
+          ],
+          Flexible(child: Text(_sideLabel(side, accounts, cards))),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final activeAccounts =
         ref.watch(accountsProvider).value ?? const <Account>[];
-    // Al editar el movimiento de una cuenta archivada, esa cuenta no está entre
-    // las activas: la añadimos para que el desplegable no quede en blanco y el
-    // guardado no reaplique el saldo sobre una cuenta invisible (hallazgo H4).
+    final activeCards = ref.watch(activeCreditCardsProvider);
+    // Al editar el movimiento de una cuenta archivada (o una tarjeta saldada),
+    // ese lado no está entre los activos: lo añadimos para que el desplegable no
+    // quede en blanco y el guardado no reaplique sobre un lado invisible (H4).
     final existingAccount = widget.existing?.account;
     final accounts = <Account>[
       ...activeAccounts,
@@ -253,18 +349,33 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           !activeAccounts.any((a) => a.id == existingAccount.id))
         existingAccount,
     ];
-    final categories = (_type == TransactionType.expense
+    final cards = <Credit>[...activeCards];
+    for (final c in [widget.existing?.credit, widget.existing?.toCredit]) {
+      if (c != null && !cards.any((x) => x.id == c.id)) cards.add(c);
+    }
+
+    final isTransfer = _type == TransactionType.transfer;
+    final isExpense = _type == TransactionType.expense;
+    final categories = (isExpense
             ? ref.watch(expenseCategoriesProvider)
             : ref.watch(incomeCategoriesProvider))
         .value ??
         const <Category>[];
-    final selectedAccountId = _resolveAccountId(accounts);
-    final isTransfer = _type == TransactionType.transfer;
-    final selectedToAccountId =
-        isTransfer ? _resolveToAccountId(accounts, selectedAccountId) : null;
-    // Para transferir hacen falta dos cuentas; con una sola no se puede.
-    final transferNeedsMore = isTransfer && accounts.length < 2;
-    final canSave = accounts.isNotEmpty && !transferNeedsMore;
+
+    // Opciones y selección saneada del lado principal y del destino.
+    final sourceOptions = _sourceSides(accounts, cards, withCards: isExpense);
+    final selectedSource = _resolveSide(_source, sourceOptions);
+    final destOptions = isTransfer
+        ? _destinationSides(accounts, cards, selectedSource)
+        : const <_Side>[];
+    final selectedDest =
+        isTransfer ? _resolveSide(_destination, destOptions) : null;
+
+    final noSides = sourceOptions.isEmpty;
+    // Para transferir/pagar hace falta un origen (cuenta) y un destino (otra
+    // cuenta o una tarjeta).
+    final transferNeedsMore = isTransfer && destOptions.isEmpty;
+    final canSave = !noSides && !transferNeedsMore;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -322,7 +433,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                 validator: (v) => validateMoney(v),
               ),
               const SizedBox(height: 12),
-              if (accounts.isEmpty)
+              if (noSides)
                 Card(
                   color: theme.colorScheme.errorContainer,
                   child: Padding(
@@ -337,13 +448,12 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                 )
               else if (isTransfer) ...[
                 // Toggle de pago-a-tercero (S4): mover plata a otra persona NO es
-                // una transferencia entre cuentas propias, es un GASTO con
-                // categoría (si se registra como transferencia queda invisible en
-                // reportes). Al apagarlo, cambiamos a "Gasto" y ahí se captura el
-                // destinatario.
+                // una transferencia entre cuentas/tarjetas propias, es un GASTO
+                // con categoría (si se registra como transferencia queda invisible
+                // en reportes). Al apagarlo, cambiamos a "Gasto".
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('El destino es una cuenta mía'),
+                  title: const Text('El destino es una cuenta o tarjeta mía'),
                   subtitle: const Text(
                       'Si le pagas a otra persona, es un gasto, no una transferencia.'),
                   value: true,
@@ -352,57 +462,46 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   },
                 ),
                 const SizedBox(height: 4),
-                // Origen y destino. Para evitar elegir la misma cuenta, el destino
-                // excluye el origen; la ValueKey recrea el campo al cambiar el
+                // Origen (siempre una cuenta) y destino (otra cuenta o una
+                // tarjeta = pago). La ValueKey recrea el destino al cambiar el
                 // origen para que su valor nunca quede fuera de los ítems (N2).
-                DropdownButtonFormField<int>(
-                  initialValue: selectedAccountId,
+                DropdownButtonFormField<_Side>(
+                  initialValue: selectedSource,
                   decoration: const InputDecoration(labelText: 'De (origen)'),
                   items: [
-                    for (final a in accounts)
-                      DropdownMenuItem(
-                        value: a.id,
-                        child:
-                            Text(a.archived ? '${a.name} (archivada)' : a.name),
-                      ),
+                    for (final s in sourceOptions) _sideItem(s, accounts, cards),
                   ],
-                  onChanged: (v) => setState(() => _accountId = v),
+                  onChanged: (v) => setState(() => _source = v),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  key: ValueKey('to-$selectedAccountId'),
-                  initialValue: selectedToAccountId,
+                DropdownButtonFormField<_Side>(
+                  key: ValueKey('to-${selectedSource?.id}-${selectedSource?.isCard}'),
+                  initialValue: selectedDest,
                   decoration: const InputDecoration(labelText: 'Para (destino)'),
                   items: [
-                    for (final a in accounts.where((a) => a.id != selectedAccountId))
-                      DropdownMenuItem(
-                        value: a.id,
-                        child:
-                            Text(a.archived ? '${a.name} (archivada)' : a.name),
-                      ),
+                    for (final s in destOptions) _sideItem(s, accounts, cards),
                   ],
-                  onChanged: (v) => setState(() => _toAccountId = v),
+                  onChanged: (v) => setState(() => _destination = v),
                 ),
                 if (transferNeedsMore) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Necesitas al menos dos cuentas para transferir.',
+                    'Necesitas otra cuenta o una tarjeta para transferir.',
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.error),
                   ),
                 ],
               ] else
-                DropdownButtonFormField<int>(
-                  initialValue: selectedAccountId,
-                  decoration: const InputDecoration(labelText: 'Cuenta'),
+                // Gasto/ingreso: el lado es una cuenta o —en un gasto— una
+                // tarjeta (cargar a la tarjeta = gasto con tarjeta).
+                DropdownButtonFormField<_Side>(
+                  initialValue: selectedSource,
+                  decoration: InputDecoration(
+                      labelText: isExpense ? 'Pagar con' : 'Cuenta'),
                   items: [
-                    for (final a in accounts)
-                      DropdownMenuItem(
-                        value: a.id,
-                        child: Text(a.archived ? '${a.name} (archivada)' : a.name),
-                      ),
+                    for (final s in sourceOptions) _sideItem(s, accounts, cards),
                   ],
-                  onChanged: (v) => setState(() => _accountId = v),
+                  onChanged: (v) => setState(() => _source = v),
                 ),
               // Una transferencia no lleva categoría (no es gasto ni ingreso).
               if (!isTransfer) ...[
@@ -428,7 +527,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   ],
                 ),
                 // Pago a un tercero (S4): a quién se le pagó. Solo en gastos.
-                if (_type == TransactionType.expense) ...[
+                if (isExpense) ...[
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _recipientController,
@@ -457,7 +556,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
               const SizedBox(height: 24),
               FilledButton(
                 onPressed:
-                    _saving || !canSave ? null : () => _save(accounts),
+                    _saving || !canSave ? null : () => _save(accounts, cards),
                 child: Text(_saving
                     ? 'Guardando…'
                     : (isTransfer
