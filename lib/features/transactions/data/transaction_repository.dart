@@ -103,13 +103,16 @@ class TransactionRepository {
       )
       .toList();
 
-  /// Crea un movimiento (ingreso o gasto) y ajusta el saldo de la cuenta,
-  /// atómicamente. Para transferencias entre cuentas, usa [createTransfer].
+  /// Crea un movimiento de ingreso o gasto y ajusta el saldo del lado afectado,
+  /// atómicamente. El lado es una **cuenta** ([accountId]) o una **tarjeta**
+  /// ([creditId]) — exactamente uno —: un gasto con tarjeta SUBE su deuda. Para
+  /// transferencias entre cuentas o pagos de tarjeta, usa [createTransfer].
   /// Devuelve el id del nuevo movimiento.
   Future<int> createTransaction({
     required TransactionType type,
     required int amount,
-    required int accountId,
+    int? accountId,
+    int? creditId,
     int? categoryId,
     required DateTime date,
     String? note,
@@ -117,36 +120,40 @@ class TransactionRepository {
   }) {
     assert(type != TransactionType.transfer, 'Usa createTransfer para transferencias');
     _requirePositive(amount);
+    _requireExactlyOneSide(accountId, creditId);
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
             TransactionsCompanion.insert(
               type: type,
               amount: amount,
               accountId: Value(accountId),
+              creditId: Value(creditId),
               categoryId: Value(categoryId),
               date: date,
               note: Value(note),
               recipientName: Value(recipientName),
             ),
           );
-      await _applyMovement(1, type, amount, accountId, null);
+      await _applyMovement(1, type, amount, accountId, null, creditId, null);
       return id;
     });
   }
 
-  /// Crea una **transferencia**: mueve [amount] de [fromAccountId] (origen) a
-  /// [toAccountId] (destino), atómicamente y sin contar como ingreso/gasto. Para
-  /// pagar una tarjeta de crédito, el destino es la tarjeta: `_applyDelta` ya
-  /// invierte el signo en tarjetas, así que la deuda BAJA. Devuelve el id.
+  /// Crea una **transferencia**: mueve [amount] desde [fromAccountId] (origen,
+  /// siempre una cuenta) hacia otra **cuenta** ([toAccountId]) o hacia una
+  /// **tarjeta** ([toCreditId], un pago que BAJA su deuda) — exactamente uno de
+  /// los dos destinos —, atómicamente y sin contar como ingreso/gasto. Devuelve
+  /// el id.
   Future<int> createTransfer({
     required int amount,
     required int fromAccountId,
-    required int toAccountId,
+    int? toAccountId,
+    int? toCreditId,
     required DateTime date,
     String? note,
   }) {
     _requirePositive(amount);
-    _requireDistinct(fromAccountId, toAccountId);
+    _requireTransferDestination(fromAccountId, toAccountId, toCreditId);
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
             TransactionsCompanion.insert(
@@ -154,26 +161,30 @@ class TransactionRepository {
               amount: amount,
               accountId: Value(fromAccountId),
               toAccountId: Value(toAccountId),
+              toCreditId: Value(toCreditId),
               date: date,
               note: Value(note),
             ),
           );
-      await _applyMovement(
-          1, TransactionType.transfer, amount, fromAccountId, toAccountId);
+      await _applyMovement(1, TransactionType.transfer, amount, fromAccountId,
+          toAccountId, null, toCreditId);
       return id;
     });
   }
 
-  /// Edita un movimiento: revierte el efecto anterior (con su tipo y cuentas
-  /// viejas, incluso si era transferencia o cambió de cuenta) y aplica el nuevo,
-  /// todo atómico. Pasa [toAccountId] (no nulo) para convertirlo en/mantenerlo
-  /// como transferencia; déjalo nulo para ingreso/gasto.
+  /// Edita un movimiento: revierte el efecto anterior (con su tipo y lados viejos,
+  /// sea gasto/ingreso desde cuenta o tarjeta, transferencia o pago de tarjeta) y
+  /// aplica el nuevo, todo atómico. El lado nuevo es una cuenta o una tarjeta;
+  /// para una transferencia/pago, pasa el destino correspondiente ([toAccountId]
+  /// o [toCreditId]); para un ingreso/gasto, déjalos nulos.
   Future<void> updateTransaction({
     required int id,
     required TransactionType type,
     required int amount,
-    required int accountId,
+    int? accountId,
+    int? creditId,
     int? toAccountId,
+    int? toCreditId,
     int? categoryId,
     required DateTime date,
     String? note,
@@ -181,7 +192,9 @@ class TransactionRepository {
   }) {
     _requirePositive(amount);
     if (type == TransactionType.transfer) {
-      _requireDistinct(accountId, toAccountId);
+      _requireTransferDestination(accountId, toAccountId, toCreditId);
+    } else {
+      _requireExactlyOneSide(accountId, creditId);
     }
     return _db.transaction(() async {
       final old = await (_db.select(_db.transactions)
@@ -189,21 +202,21 @@ class TransactionRepository {
           .getSingleOrNull();
       if (old == null) return;
 
-      // Revierte el efecto anterior (su tipo viejo decide si afectó una o dos
-      // cuentas; podía ser una transferencia entre cuentas distintas).
-      // `accountId!`: en esta etapa (esquema + migración de N36/N37) todo
-      // movimiento aún tiene cuenta; la rama del lado-tarjeta (creditId) en
-      // _applyMovement llega en el sub-paso 3, que quitará el unwrap.
-      await _applyMovement(
-          -1, old.type, old.amount, old.accountId!, old.toAccountId);
+      // Revierte el efecto anterior con TODOS sus lados viejos (cuenta o tarjeta,
+      // origen y destino): el tipo viejo decide a qué saldo(s)/deuda(s) afectó.
+      await _applyMovement(-1, old.type, old.amount, old.accountId,
+          old.toAccountId, old.creditId, old.toCreditId);
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
           type: Value(type),
           amount: Value(amount),
+          // Value(null) limpia el lado/destino que ya no aplica al cambiar de
+          // forma (p. ej. de gasto con tarjeta a gasto desde cuenta).
           accountId: Value(accountId),
-          // Value(null) limpia el destino al pasar de transferencia a ingreso/gasto.
+          creditId: Value(creditId),
           toAccountId: Value(toAccountId),
+          toCreditId: Value(toCreditId),
           categoryId: Value(categoryId),
           date: Value(date),
           note: Value(note),
@@ -213,12 +226,14 @@ class TransactionRepository {
       );
 
       // Aplica el efecto nuevo.
-      await _applyMovement(1, type, amount, accountId, toAccountId);
+      await _applyMovement(
+          1, type, amount, accountId, toAccountId, creditId, toCreditId);
     });
   }
 
-  /// Borra un movimiento y revierte su efecto sobre el/los saldo(s), atómicamente
-  /// (una transferencia devuelve el dinero a ambas cuentas).
+  /// Borra un movimiento y revierte su efecto sobre el/los saldo(s) de cuenta y/o
+  /// la(s) deuda(s) de tarjeta, atómicamente (una transferencia devuelve el dinero
+  /// a ambos lados; un gasto con tarjeta baja de nuevo la deuda).
   Future<void> deleteTransaction(int id) {
     return _db.transaction(() async {
       final tx = await (_db.select(_db.transactions)
@@ -226,9 +241,8 @@ class TransactionRepository {
           .getSingleOrNull();
       if (tx == null) return;
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
-      // `accountId!`: ver nota en updateTransaction (lado-tarjeta llega en el
-      // sub-paso 3 de N36/N37).
-      await _applyMovement(-1, tx.type, tx.amount, tx.accountId!, tx.toAccountId);
+      await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId,
+          tx.creditId, tx.toCreditId);
     });
   }
 
@@ -241,37 +255,71 @@ class TransactionRepository {
     }
   }
 
-  /// Una transferencia tiene que ir entre cuentas DISTINTAS (y con destino).
-  /// Si no, "movería" dinero a sí misma: el saldo no cambiaría pero ensuciaría
-  /// el historial. Defensa en datos, además de la validación del formulario.
-  void _requireDistinct(int fromAccountId, int? toAccountId) {
-    if (toAccountId == null || fromAccountId == toAccountId) {
+  /// Un ingreso o gasto tiene EXACTAMENTE un lado: una cuenta o una tarjeta (un
+  /// gasto con tarjeta). Ni ninguno ni ambos. Defensa en la capa de datos.
+  void _requireExactlyOneSide(int? accountId, int? creditId) {
+    if ((accountId == null) == (creditId == null)) {
+      throw ArgumentError(
+          'Un ingreso/gasto debe tener exactamente un lado: cuenta o tarjeta');
+    }
+  }
+
+  /// Una transferencia sale de una cuenta ([fromAccountId], obligatoria) hacia
+  /// EXACTAMENTE un destino: otra cuenta ([toAccountId], distinta del origen) o
+  /// una tarjeta ([toCreditId], un pago). Si no, "movería" dinero a sí misma o
+  /// quedaría sin destino. Defensa en datos, además de la validación del formulario.
+  void _requireTransferDestination(
+      int? fromAccountId, int? toAccountId, int? toCreditId) {
+    if (fromAccountId == null) {
+      throw ArgumentError.notNull('fromAccountId');
+    }
+    if ((toAccountId == null) == (toCreditId == null)) {
+      throw ArgumentError(
+          'Una transferencia necesita exactamente un destino: cuenta o tarjeta');
+    }
+    if (toAccountId != null && toAccountId == fromAccountId) {
       throw ArgumentError.value(toAccountId, 'toAccountId',
           'El origen y el destino deben ser cuentas distintas');
     }
   }
 
   /// Aplica (sign = 1) o revierte (sign = −1) el efecto de un movimiento sobre
-  /// el/los saldo(s), dentro de la transacción de BD que ya abrió quien llama.
+  /// el/los saldo(s) de cuenta y/o la(s) deuda(s) de tarjeta, dentro de la
+  /// transacción de BD que ya abrió quien llama. Cada extremo es una cuenta
+  /// ([accountId]/[toAccountId]) o una tarjeta ([creditId]/[toCreditId]).
   ///
-  /// - Ingreso/gasto: una sola cuenta, con el signo de [_delta].
-  /// - Transferencia: el **origen** pierde [amount] y el **destino** recibe
-  ///   [amount]. `_applyDelta` invierte el signo en tarjetas, así que pagar una
-  ///   tarjeta (destino = tarjeta) reduce su deuda sin lógica extra aquí.
+  /// - Ingreso/gasto desde cuenta: ajusta su saldo con el signo de [_delta].
+  /// - Ingreso/gasto con tarjeta: ajusta su DEUDA al revés del saldo de un activo
+  ///   (un gasto SUBE la deuda; un reembolso la baja).
+  /// - Transferencia: el origen (cuenta) pierde [amount]; el destino lo recibe si
+  ///   es cuenta, o —si es tarjeta— se abona y su deuda BAJA (pago de tarjeta).
   Future<void> _applyMovement(
     int sign,
     TransactionType type,
     int amount,
-    int accountId,
+    int? accountId,
     int? toAccountId,
+    int? creditId,
+    int? toCreditId,
   ) async {
     if (type == TransactionType.transfer) {
-      await _applyDelta(accountId, -amount * sign);
+      // Origen: siempre una cuenta, pierde el monto.
+      if (accountId != null) await _applyDelta(accountId, -amount * sign);
+      // Destino: otra cuenta (recibe) o una tarjeta (se abona → baja la deuda).
       if (toAccountId != null) {
         await _applyDelta(toAccountId, amount * sign);
+      } else if (toCreditId != null) {
+        await _applyCreditDelta(toCreditId, -amount * sign);
       }
     } else {
-      await _applyDelta(accountId, _delta(type, amount) * sign);
+      final delta = _delta(type, amount) * sign;
+      if (accountId != null) {
+        await _applyDelta(accountId, delta);
+      } else if (creditId != null) {
+        // En una tarjeta la deuda se mueve al revés del saldo de un activo: un
+        // gasto (delta negativo) SUBE la deuda; un reembolso (positivo) la baja.
+        await _applyCreditDelta(creditId, -delta);
+      }
     }
   }
 
@@ -283,12 +331,12 @@ class TransactionRepository {
   /// Aplica un cambio al saldo de una cuenta (lectura-modificación-escritura,
   /// segura porque SIEMPRE se llama dentro de `_db.transaction()`).
   ///
-  /// **Tarjeta de crédito:** su `balance` es la DEUDA como magnitud positiva
-  /// (`signedBalance` la niega solo para mostrarla). Por eso el efecto de un
-  /// movimiento va AL REVÉS que en un activo: un **gasto** (cargar la tarjeta)
-  /// AUMENTA la deuda y un **ingreso** (abonar) la DISMINUYE. Sin esta inversión,
-  /// comprar con la tarjeta "pagaba" la deuda y un sobregiro la convertía en
-  /// activo que sumaba al patrimonio (hallazgo N1).
+  /// **Cuenta-tarjeta heredada:** su `balance` es la DEUDA como magnitud positiva
+  /// (`signedBalance` la niega solo para mostrarla), así que el efecto va AL REVÉS
+  /// que en un activo: un **gasto** AUMENTA la deuda y un **ingreso** (abono) la
+  /// DISMINUYE (hallazgo N1). Tras la unificación N36/N37 la tarjeta vive como
+  /// `Credit` y ninguna cuenta nueva es tarjeta; esta inversión solo cubre las
+  /// cuentas-tarjeta viejas y se retira en el sub-paso 5 (al migrarlas a `Credit`).
   Future<void> _applyDelta(int accountId, int delta) async {
     final account = await (_db.select(_db.accounts)
           ..where((a) => a.id.equals(accountId)))
@@ -298,6 +346,29 @@ class TransactionRepository {
     await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId))).write(
       AccountsCompanion(
         balance: Value(account.balance + effective),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Aplica un cambio a la DEUDA de una tarjeta-`Credit` (`currentBalance`),
+  /// dentro de la transacción de BD que ya abrió quien llama. [debtDelta] > 0 sube
+  /// la deuda (un gasto con tarjeta); < 0 la baja (un pago o reembolso). La deuda
+  /// no baja de 0 (un pago de más no genera saldo a favor aquí; la UI de abono lo
+  /// limita al saldo). Al quedar en 0 marca la tarjeta saldada (isPaid/settledAt),
+  /// como `registerPayment`; si vuelve a deber, la reactiva (como `reopen`).
+  Future<void> _applyCreditDelta(int creditId, int debtDelta) async {
+    final credit = await (_db.select(_db.credits)
+          ..where((c) => c.id.equals(creditId)))
+        .getSingle();
+    final raw = credit.currentBalance + debtDelta;
+    final newBalance = raw < 0 ? 0 : raw;
+    final paid = newBalance == 0;
+    await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
+      CreditsCompanion(
+        currentBalance: Value(newBalance),
+        isPaid: Value(paid),
+        settledAt: Value(paid ? DateTime.now() : null),
         updatedAt: Value(DateTime.now()),
       ),
     );

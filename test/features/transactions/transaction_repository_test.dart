@@ -1,6 +1,6 @@
-// `hide isNull`: drift y flutter_test exportan ambos `isNull`; aquí usamos el
-// matcher de los tests (el repo no construye expresiones SQL en este archivo).
-import 'package:drift/drift.dart' hide isNull;
+// `hide isNull, isNotNull`: drift y flutter_test exportan ambos; aquí usamos los
+// matchers de los tests (el repo no construye expresiones SQL en este archivo).
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -34,6 +34,20 @@ void main() {
             .getSingle();
     return account.balance;
   }
+
+  Future<Credit> creditOf(int id) =>
+      (db.select(db.credits)..where((c) => c.id.equals(id))).getSingle();
+  Future<int> debtOf(int id) async => (await creditOf(id)).currentBalance;
+
+  /// Crea una tarjeta de crédito con [debt] de deuda inicial.
+  Future<int> makeCard({required int debt}) => db.into(db.credits).insert(
+        CreditsCompanion.insert(
+          type: CreditType.creditCard,
+          name: 'Visa',
+          currentBalance: debt,
+          tasaEa: 0.28,
+        ),
+      );
 
   test('un gasto resta del saldo', () async {
     await repo.createTransaction(
@@ -478,5 +492,171 @@ void main() {
     expect(pago.toCredit?.name, 'Mastercard'); // sino la tarjeta, vía join
     expect(pago.destinationName, 'Mastercard');
     expect(pago.isCardDestination, isTrue);
+  });
+
+  test('comprar con tarjeta SUBE la deuda y borrar el gasto la baja', () async {
+    final cardId = await makeCard(debt: 100000);
+    final gastoId = await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 50000,
+      creditId: cardId, // sin accountId: gasto con tarjeta
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await debtOf(cardId), 150000); // 100.000 + 50.000
+    expect(await balanceOf(accountId), 100000); // ninguna cuenta se tocó
+
+    await repo.deleteTransaction(gastoId);
+    expect(await debtOf(cardId), 100000); // revertido
+  });
+
+  test('pagar la tarjeta desde una cuenta baja el banco Y la deuda', () async {
+    final cardId = await makeCard(debt: 200000);
+    final pagoId = await repo.createTransfer(
+      amount: 80000,
+      fromAccountId: accountId,
+      toCreditId: cardId, // destino tarjeta: un pago
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 20000); // 100.000 − 80.000
+    expect(await debtOf(cardId), 120000); // 200.000 − 80.000
+
+    await repo.deleteTransaction(pagoId); // revierte ambos lados
+    expect(await balanceOf(accountId), 100000);
+    expect(await debtOf(cardId), 200000);
+  });
+
+  test('editar el monto de un gasto con tarjeta reajusta la deuda', () async {
+    final cardId = await makeCard(debt: 100000);
+    final id = await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 30000,
+      creditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await debtOf(cardId), 130000);
+
+    await repo.updateTransaction(
+      id: id,
+      type: TransactionType.expense,
+      amount: 50000,
+      creditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    // Revierte 30.000 (vuelve a 100.000) y aplica 50.000.
+    expect(await debtOf(cardId), 150000);
+  });
+
+  test('cambiar un gasto de cuenta a tarjeta mueve el efecto', () async {
+    final cardId = await makeCard(debt: 0);
+    final id = await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 40000,
+      accountId: accountId, // empieza como gasto desde cuenta
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 60000); // 100.000 − 40.000
+    expect(await debtOf(cardId), 0);
+
+    // Mover el mismo gasto a la tarjeta (ahora es un gasto con tarjeta).
+    await repo.updateTransaction(
+      id: id,
+      type: TransactionType.expense,
+      amount: 40000,
+      creditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 100000); // la cuenta se restaura
+    expect(await debtOf(cardId), 40000); // la deuda sube
+  });
+
+  test('pagar toda la deuda salda la tarjeta; volver a comprar la reactiva',
+      () async {
+    final cardId = await makeCard(debt: 50000);
+    await repo.createTransfer(
+      amount: 50000,
+      fromAccountId: accountId,
+      toCreditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    var c = await creditOf(cardId);
+    expect(c.currentBalance, 0);
+    expect(c.isPaid, isTrue); // saldada
+    expect(c.settledAt, isNotNull);
+
+    // Volver a comprar reactiva la tarjeta.
+    await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 20000,
+      creditId: cardId,
+      date: DateTime(2026, 6, 2),
+    );
+    c = await creditOf(cardId);
+    expect(c.currentBalance, 20000);
+    expect(c.isPaid, isFalse); // reactivada
+    expect(c.settledAt, isNull);
+  });
+
+  test('un ingreso/gasto debe tener exactamente un lado (cuenta o tarjeta)',
+      () async {
+    final cardId = await makeCard(debt: 0);
+    // Ningún lado.
+    expect(
+      () => repo.createTransaction(
+          type: TransactionType.expense,
+          amount: 1000,
+          date: DateTime(2026, 6, 1)),
+      throwsArgumentError,
+    );
+    // Ambos lados.
+    expect(
+      () => repo.createTransaction(
+          type: TransactionType.expense,
+          amount: 1000,
+          accountId: accountId,
+          creditId: cardId,
+          date: DateTime(2026, 6, 1)),
+      throwsArgumentError,
+    );
+  });
+
+  test('una transferencia necesita exactamente un destino (cuenta o tarjeta)',
+      () async {
+    final cardId = await makeCard(debt: 0);
+    final otra = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Nequi', type: AccountType.billetera),
+        );
+    // Sin destino.
+    expect(
+      () => repo.createTransfer(
+          amount: 1000, fromAccountId: accountId, date: DateTime(2026, 6, 1)),
+      throwsArgumentError,
+    );
+    // Dos destinos a la vez.
+    expect(
+      () => repo.createTransfer(
+          amount: 1000,
+          fromAccountId: accountId,
+          toAccountId: otra,
+          toCreditId: cardId,
+          date: DateTime(2026, 6, 1)),
+      throwsArgumentError,
+    );
+  });
+
+  test('no se puede borrar una tarjeta con gastos (RESTRICT en credit_id)',
+      () async {
+    final cardId = await makeCard(debt: 0);
+    await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 10000,
+      creditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    // El FK RESTRICT impide borrar la tarjeta referenciada por un gasto: se
+    // archiva (isPaid), no se borra. (Con foreign_keys ON vía beforeOpen.)
+    expect(
+      () => (db.delete(db.credits)..where((c) => c.id.equals(cardId))).go(),
+      throwsA(isA<Exception>()),
+    );
   });
 }
