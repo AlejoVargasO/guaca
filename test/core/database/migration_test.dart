@@ -4,7 +4,9 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
 
 void main() {
   test('migración v3 → v4 crea la tabla budgets y conserva los datos',
@@ -149,6 +151,76 @@ void main() {
       final c = (await db.select(db.credits).get()).single;
       expect(c.minPaymentFloor, 50000);
       expect(c.modality, CreditModality.bajoMonto);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('migración v7 → v8 agrega to_account_id (transferencias) y conserva datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig8_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      // Datos de usuario previos a la migración (un gasto que debe conservarse).
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Efectivo', type: AccountType.efectivo),
+          );
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 5000,
+              accountId: accId,
+              date: DateTime(2026, 6, 1),
+            ),
+          );
+
+      // "Rebajar" a v7: quitar la columna de la v8 y fijar version. Las FKs se
+      // apagan para poder soltar una columna referenciada (igual que durante una
+      // migración real, donde van apagadas).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db
+          .customStatement('ALTER TABLE transactions DROP COLUMN to_account_id');
+      await db.customStatement('PRAGMA user_version = 7');
+      await db.close();
+
+      // Reabrir: onUpgrade(7, 8) añade de nuevo to_account_id (nullable).
+      db = AppDatabase(NativeDatabase(file));
+
+      // El movimiento previo sigue ahí, con to_account_id NULL.
+      final txs = await db.select(db.transactions).get();
+      expect(txs.length, 1);
+      expect(txs.single.toAccountId, isNull);
+
+      // Y se puede registrar una transferencia con destino no nulo.
+      final destId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Nequi', type: AccountType.billetera),
+          );
+      final transferId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 20000,
+              accountId: accId,
+              toAccountId: Value(destId),
+              date: DateTime(2026, 6, 2),
+            ),
+          );
+
+      // El constraint SET NULL quedó PERSISTIDO en la base migrada (no solo en
+      // instalaciones nuevas): con las FKs activas en runtime, borrar la cuenta
+      // destino pone to_account_id en NULL en vez de fallar o dejar huérfano.
+      await db.customStatement('DELETE FROM accounts WHERE id = $destId');
+      final transfer = (await (db.select(db.transactions)
+                ..where((t) => t.id.equals(transferId)))
+              .get())
+          .single;
+      expect(transfer.toAccountId, isNull);
 
       await db.close();
     } finally {

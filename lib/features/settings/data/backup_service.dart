@@ -49,17 +49,34 @@ class BackupService {
     for (final t in txs) {
       final fecha =
           '${t.date.year.toString().padLeft(4, '0')}-${t.date.month.toString().padLeft(2, '0')}-${t.date.day.toString().padLeft(2, '0')}';
-      final isIncome = t.type.name == 'income';
-      final tipo = isIncome ? 'ingreso' : 'gasto';
-      // Entero plano con signo (ingreso +, gasto −), no el formato de pantalla
-      // '$1.200.000' que Excel/Sheets leen como texto y no se puede sumar (N50).
-      final monto = (isIncome ? t.amount : -t.amount).toString();
+      final String tipo;
+      final String monto;
+      final String categoria;
+      if (t.type.name == 'transfer') {
+        // Transferencia entre cuentas: ni ingreso ni gasto (no infla el flujo).
+        // Monto positivo (es un traslado, no tiene signo de flujo) y el destino
+        // va en la columna "categoria", que en transferencias no aplica.
+        tipo = 'transferencia';
+        monto = t.amount.toString();
+        final destino =
+            t.toAccountId == null ? '' : (accounts[t.toAccountId] ?? '');
+        categoria = destino.isEmpty ? '' : '→ $destino';
+      } else {
+        final isIncome = t.type.name == 'income';
+        tipo = isIncome ? 'ingreso' : 'gasto';
+        // Entero plano con signo (ingreso +, gasto −), no el formato de pantalla
+        // '$1.200.000' que Excel/Sheets leen como texto y no se puede sumar (N50).
+        monto = (isIncome ? t.amount : -t.amount).toString();
+        categoria = t.categoryId == null
+            ? 'Sin categoría'
+            : (categories[t.categoryId] ?? '');
+      }
       rows.add([
         fecha,
         tipo,
         monto,
         esc(accounts[t.accountId] ?? ''),
-        esc(t.categoryId == null ? 'Sin categoría' : (categories[t.categoryId] ?? '')),
+        esc(categoria),
         esc(t.note ?? ''),
       ].join(','));
     }

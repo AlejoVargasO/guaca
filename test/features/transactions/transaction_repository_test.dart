@@ -248,6 +248,148 @@ void main() {
     expect(recent.every((v) => v.account.id == accountId), isTrue);
   });
 
+  test('una transferencia resta del origen y suma al destino', () async {
+    final destinoId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Efectivo',
+            type: AccountType.efectivo,
+            balance: const Value(0),
+          ),
+        );
+
+    await repo.createTransfer(
+      amount: 40000,
+      fromAccountId: accountId, // saldo 100.000
+      toAccountId: destinoId, // saldo 0
+      date: DateTime(2026, 6, 1),
+    );
+
+    // El total NO cambia (no es ingreso ni gasto): solo se mueve.
+    expect(await balanceOf(accountId), 60000);
+    expect(await balanceOf(destinoId), 40000);
+  });
+
+  test('borrar una transferencia revierte AMBOS saldos', () async {
+    final destinoId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Efectivo',
+            type: AccountType.efectivo,
+            balance: const Value(0),
+          ),
+        );
+    final id = await repo.createTransfer(
+      amount: 40000,
+      fromAccountId: accountId,
+      toAccountId: destinoId,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 60000);
+    expect(await balanceOf(destinoId), 40000);
+
+    await repo.deleteTransaction(id);
+    expect(await balanceOf(accountId), 100000);
+    expect(await balanceOf(destinoId), 0);
+  });
+
+  test('editar una transferencia (monto y destino) reajusta los tres saldos',
+      () async {
+    final destinoA = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Efectivo',
+            type: AccountType.efectivo,
+            balance: const Value(0),
+          ),
+        );
+    final destinoB = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Nequi',
+            type: AccountType.billetera,
+            balance: const Value(0),
+          ),
+        );
+    final id = await repo.createTransfer(
+      amount: 40000,
+      fromAccountId: accountId,
+      toAccountId: destinoA,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 60000);
+    expect(await balanceOf(destinoA), 40000);
+
+    // Cambia el monto a 25.000 y el destino a otra cuenta: el destino viejo
+    // recupera su saldo y el nuevo recibe el monto nuevo.
+    await repo.updateTransaction(
+      id: id,
+      type: TransactionType.transfer,
+      amount: 25000,
+      accountId: accountId,
+      toAccountId: destinoB,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 75000); // 100.000 − 25.000
+    expect(await balanceOf(destinoA), 0); // revertido
+    expect(await balanceOf(destinoB), 25000);
+  });
+
+  test('pagar la tarjeta por transferencia reduce su deuda (Banco → Tarjeta)',
+      () async {
+    final cardId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Visa',
+            type: AccountType.tarjetaCredito,
+            balance: const Value(200000), // deuda $200.000
+          ),
+        );
+
+    // Transferir $80.000 del banco (accountId) a la tarjeta: el banco baja y la
+    // DEUDA de la tarjeta baja (no sube), gracias a la inversión de signo.
+    await repo.createTransfer(
+      amount: 80000,
+      fromAccountId: accountId,
+      toAccountId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(accountId), 20000); // 100.000 − 80.000
+    expect(await balanceOf(cardId), 120000); // 200.000 − 80.000
+  });
+
+  test('rechaza transferir a la misma cuenta', () async {
+    expect(
+      () => repo.createTransfer(
+        amount: 10000,
+        fromAccountId: accountId,
+        toAccountId: accountId,
+        date: DateTime(2026, 6, 1),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('una transferencia trae su cuenta destino vía join (toAccount)',
+      () async {
+    final destinoId = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            name: 'Efectivo',
+            type: AccountType.efectivo,
+            balance: const Value(0),
+          ),
+        );
+    await repo.createTransfer(
+      amount: 15000,
+      fromAccountId: accountId,
+      toAccountId: destinoId,
+      date: DateTime(2026, 6, 7),
+    );
+
+    final month = await repo.watchMonth(2026, 6).first;
+    final transfer = month.firstWhere(
+        (v) => v.transaction.type == TransactionType.transfer);
+    expect(transfer.account.name, 'Efectivo'); // origen (la cuenta del setUp)
+    expect(transfer.toAccount?.name, 'Efectivo'); // destino
+    expect(transfer.account.id, accountId);
+    expect(transfer.toAccount?.id, destinoId);
+  });
+
   test('watchRecent desempata por id descendente en la misma fecha', () async {
     // Tres movimientos en la MISMA fecha exacta: el orden debe ser estable y
     // determinista por id (el más nuevo primero), no quedar al azar.

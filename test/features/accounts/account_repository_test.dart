@@ -6,14 +6,17 @@ import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/accounts/data/account_repository.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
+import 'package:guaca/features/transactions/data/transaction_repository.dart';
 
 void main() {
   late AppDatabase db;
   late AccountRepository repo;
+  late TransactionRepository txRepo;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     repo = AccountRepository(db);
+    txRepo = TransactionRepository(db);
   });
 
   tearDown(() => db.close());
@@ -68,6 +71,74 @@ void main() {
     final remaining = await db.select(db.transactions).get();
     expect(remaining, isEmpty);
     expect((await repo.watchAllAccounts().first).length, 0);
+  });
+
+  Future<int> balanceOf(int id) async =>
+      (await (db.select(db.accounts)..where((a) => a.id.equals(id)))
+              .getSingle())
+          .balance;
+
+  test('transactionCount incluye las transferencias donde la cuenta es DESTINO',
+      () async {
+    final origen = await create('Banco');
+    final destino = await create('Efectivo');
+    await txRepo.createTransfer(
+      amount: 1000,
+      fromAccountId: origen,
+      toAccountId: destino,
+      date: DateTime(2026, 6, 1),
+    );
+    // El destino "no tiene movimientos propios" pero recibió una transferencia:
+    // el conteo debe reflejarla (antes daba 0 y el aviso de borrado mentía).
+    expect(await repo.transactionCount(destino), 1);
+    expect(await repo.transactionCount(origen), 1);
+  });
+
+  test(
+      'borrar la cuenta ORIGEN de una transferencia conserva el saldo del '
+      'destino y no deja filas', () async {
+    final origen = await create('Banco'); // saldo 1000
+    final destino = await create('Efectivo'); // saldo 1000
+    await txRepo.createTransfer(
+      amount: 1000,
+      fromAccountId: origen,
+      toAccountId: destino,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(origen), 0);
+    expect(await balanceOf(destino), 2000);
+
+    await repo.deleteAccount(origen);
+
+    // El destino conserva su saldo real (el dinero de verdad se movió ahí); la
+    // transferencia se borró sin dejar huérfanas.
+    expect(await balanceOf(destino), 2000);
+    expect(await db.select(db.transactions).get(), isEmpty);
+    final accounts = await repo.watchAllAccounts().first;
+    expect(accounts.map((a) => a.id), [destino]);
+  });
+
+  test(
+      'borrar la cuenta DESTINO de una transferencia conserva el saldo del '
+      'origen y no deja transferencias huérfanas', () async {
+    final origen = await create('Banco'); // saldo 1000
+    final destino = await create('Efectivo'); // saldo 1000
+    await txRepo.createTransfer(
+      amount: 1000,
+      fromAccountId: origen,
+      toAccountId: destino,
+      date: DateTime(2026, 6, 1),
+    );
+    expect(await balanceOf(origen), 0);
+
+    await repo.deleteAccount(destino);
+
+    // El origen conserva su saldo (de verdad envió el dinero); la transferencia
+    // entrante se borró en vez de quedar huérfana con toAccountId NULL.
+    expect(await balanceOf(origen), 0);
+    expect(await db.select(db.transactions).get(), isEmpty);
+    final accounts = await repo.watchAllAccounts().first;
+    expect(accounts.map((a) => a.id), [origen]);
   });
 
   group('signedBalance', () {

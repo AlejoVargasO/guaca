@@ -140,13 +140,17 @@ class _TypeFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          ChoiceChip(
-            label: const Text('Todos'),
-            selected: selected == null,
-            onSelected: (_) => onChanged(null),
-          ),
+      // Desplazable: cuatro chips (con "Transferencias") no caben en pantallas
+      // angostas y un Row fijo desbordaría.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            ChoiceChip(
+              label: const Text('Todos'),
+              selected: selected == null,
+              onSelected: (_) => onChanged(null),
+            ),
           const SizedBox(width: 8),
           ChoiceChip(
             label: const Text('Ingresos'),
@@ -159,7 +163,14 @@ class _TypeFilterBar extends StatelessWidget {
             selected: selected == TransactionType.expense,
             onSelected: (_) => onChanged(TransactionType.expense),
           ),
-        ],
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Transferencias'),
+            selected: selected == TransactionType.transfer,
+            onSelected: (_) => onChanged(TransactionType.transfer),
+          ),
+          ],
+        ),
       ),
     );
   }

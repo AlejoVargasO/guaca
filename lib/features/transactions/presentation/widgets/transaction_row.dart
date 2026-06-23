@@ -17,6 +17,34 @@ class TransactionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tx = view.transaction;
+
+    // Transferencia: ni ingreso ni gasto → fila NEUTRA, sin signo ni color de
+    // flujo. Muestra "Banco → Efectivo" para leer de un vistazo de dónde a dónde.
+    if (tx.type == TransactionType.transfer) {
+      final destino = view.toAccount?.name ?? 'otra cuenta';
+      final parts = <String>['${view.account.name} → $destino'];
+      if (tx.note != null && tx.note!.trim().isNotEmpty) {
+        parts.add(tx.note!.trim());
+      }
+      final neutral = theme.colorScheme.onSurfaceVariant;
+      return ListTile(
+        leading: CircleAvatar(
+          backgroundColor: neutral.withValues(alpha: 0.15),
+          child: Icon(Icons.swap_horiz, color: neutral),
+        ),
+        title: const Text('Transferencia'),
+        subtitle: Text(parts.join(' · ')),
+        trailing: Text(
+          Money(tx.amount).format(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        onTap: onTap,
+      );
+    }
+
     final isIncome = tx.type == TransactionType.income;
     final category = view.category;
     final color =

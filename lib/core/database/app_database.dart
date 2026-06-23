@@ -40,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -81,6 +81,13 @@ class AppDatabase extends _$AppDatabase {
             await _addColumnIfMissing(m, credits, 'min_payment_floor',
                 credits.minPaymentFloor);
             await _addColumnIfMissing(m, credits, 'modality', credits.modality);
+          }
+          // v7 → v8: transferencias entre cuentas (cuenta destino del movimiento).
+          // Columna nullable sin default → SQLite permite ADD COLUMN con la
+          // REFERENCES (las FKs están apagadas durante la migración). Idempotente.
+          if (from < 8) {
+            await _addColumnIfMissing(
+                m, transactions, 'to_account_id', transactions.toAccountId);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

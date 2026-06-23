@@ -68,6 +68,53 @@ void main() {
     expect(row, contains("'=HYPERLINK"));
   });
 
+  test('CSV: una transferencia sale como tipo transferencia, monto sin signo y '
+      'destino en la columna categoría', () async {
+    final origen = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Banco', type: AccountType.cuentaBancaria),
+        );
+    final destino = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Efectivo', type: AccountType.efectivo),
+        );
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.transfer,
+            amount: 50000,
+            accountId: origen,
+            toAccountId: Value(destino),
+            date: DateTime(2026, 6, 5),
+          ),
+        );
+
+    final row = (await service.buildTransactionsCsv()).split('\n')[1];
+    final cols = row.split(',');
+    expect(cols[1], 'transferencia');
+    // Monto positivo plano: una transferencia no tiene signo de flujo.
+    expect(cols[2], '50000');
+    expect(cols[3], 'Banco'); // cuenta origen
+    expect(cols[4], '→ Efectivo'); // destino en la columna categoría
+  });
+
+  test('CSV: una transferencia con destino borrado (toAccountId null) no rompe',
+      () async {
+    final origen = await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Banco', type: AccountType.cuentaBancaria),
+        );
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.transfer,
+            amount: 50000,
+            accountId: origen,
+            date: DateTime(2026, 6, 5), // toAccountId queda en NULL
+          ),
+        );
+
+    final row = (await service.buildTransactionsCsv()).split('\n')[1];
+    final cols = row.split(',');
+    expect(cols[1], 'transferencia');
+    expect(cols[4], ''); // categoría vacía cuando no hay destino
+  });
+
   test('el respaldo JSON incluye todas las tablas y es JSON válido', () async {
     await db.into(db.accounts).insert(
           AccountsCompanion.insert(name: 'Nequi', type: AccountType.billetera),

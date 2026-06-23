@@ -39,6 +39,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   late final TextEditingController _noteController;
   late TransactionType _type;
   int? _accountId;
+  int? _toAccountId; // cuenta destino, solo para transferencias
   int? _categoryId;
   late DateTime _date;
   bool _saving = false;
@@ -56,6 +57,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     _noteController = TextEditingController(text: tx?.note ?? '');
     _type = tx?.type ?? defaults.type;
     _accountId = tx?.accountId ?? defaults.accountId;
+    _toAccountId = tx?.toAccountId;
     _categoryId = tx?.categoryId ?? (tx == null ? defaults.categoryId : null);
     _date = tx?.date ?? DateTime.now();
   }
@@ -78,6 +80,20 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           ? _accountId
           : (accounts.isNotEmpty ? accounts.first.id : null);
 
+  /// La cuenta destino saneada para una transferencia: la recordada si sigue
+  /// siendo válida y **distinta del origen** [fromId]; si no, la primera cuenta
+  /// que no sea el origen (o null si no hay otra). Así el destino nunca queda en
+  /// blanco ni igual al origen, y el valor del Dropdown siempre está en sus ítems.
+  int? _resolveToAccountId(List<Account> accounts, int? fromId) {
+    if (_toAccountId != null &&
+        _toAccountId != fromId &&
+        accounts.any((a) => a.id == _toAccountId)) {
+      return _toAccountId;
+    }
+    final others = accounts.where((a) => a.id != fromId);
+    return others.isEmpty ? null : others.first.id;
+  }
+
   Future<void> _pickDate() async {
     final now = DateTime.now();
     // No se permiten movimientos en el futuro: moverían el saldo héroe pero
@@ -97,6 +113,19 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     final accountId = _resolveAccountId(accounts);
     if (accountId == null) return;
 
+    final isTransfer = _type == TransactionType.transfer;
+    // Destino saneado (siempre distinto del origen); para ingreso/gasto es null.
+    final toAccountId =
+        isTransfer ? _resolveToAccountId(accounts, accountId) : null;
+    if (isTransfer && toAccountId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('Necesitas otra cuenta de destino para la transferencia.')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     final repo = ref.read(transactionRepositoryProvider);
     final amount = _parseAmount();
@@ -112,7 +141,17 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           type: _type,
           amount: amount,
           accountId: accountId,
-          categoryId: _categoryId,
+          toAccountId: toAccountId,
+          // Una transferencia no lleva categoría.
+          categoryId: isTransfer ? null : _categoryId,
+          date: _date,
+          note: note,
+        );
+      } else if (isTransfer) {
+        await repo.createTransfer(
+          amount: amount,
+          fromAccountId: accountId,
+          toAccountId: toAccountId!,
           date: _date,
           note: note,
         );
@@ -145,15 +184,24 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     // El movimiento YA quedó guardado. El aviso de presupuesto es ACCESORIO: si
     // falla (p. ej. el plugin de notificaciones), no debe tumbar el flujo ni
     // hacer que el usuario reintente y DUPLIQUE el gasto (hallazgo N8).
-    if (_type == TransactionType.expense) {
-      try {
-        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
-              categoryId: _categoryId,
-              date: _date,
-            );
-      } catch (_) {
-        // El movimiento ya está commiteado; el aviso es secundario.
+    //
+    // Recalcula la categoría NUEVA si el movimiento es un gasto, y —al editar—
+    // también la categoría ORIGINAL si ANTES era gasto, aunque ahora sea
+    // transferencia/ingreso o haya cambiado de categoría: así baja el gastado y
+    // se limpian las claves de dedup para que un futuro cruce del umbral vuelva
+    // a avisar (hallazgo N15, igual que al borrar).
+    final oldTx = widget.existing?.transaction;
+    final alerts = ref.read(budgetAlertServiceProvider);
+    try {
+      if (_type == TransactionType.expense) {
+        await alerts.onExpenseRecorded(categoryId: _categoryId, date: _date);
       }
+      if (oldTx != null && oldTx.type == TransactionType.expense) {
+        await alerts.onExpenseRecorded(
+            categoryId: oldTx.categoryId, date: oldTx.date);
+      }
+    } catch (_) {
+      // El movimiento ya está commiteado; el aviso es secundario.
     }
 
     if (mounted) Navigator.of(context).pop();
@@ -200,6 +248,12 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
         .value ??
         const <Category>[];
     final selectedAccountId = _resolveAccountId(accounts);
+    final isTransfer = _type == TransactionType.transfer;
+    final selectedToAccountId =
+        isTransfer ? _resolveToAccountId(accounts, selectedAccountId) : null;
+    // Para transferir hacen falta dos cuentas; con una sola no se puede.
+    final transferNeedsMore = isTransfer && accounts.length < 2;
+    final canSave = accounts.isNotEmpty && !transferNeedsMore;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -211,11 +265,16 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.isEditing ? 'Editar movimiento' : 'Nuevo movimiento',
+                isTransfer
+                    ? (widget.isEditing
+                        ? 'Editar transferencia'
+                        : 'Nueva transferencia')
+                    : (widget.isEditing ? 'Editar movimiento' : 'Nuevo movimiento'),
                 style: theme.textTheme.titleLarge,
               ),
               const SizedBox(height: 16),
               SegmentedButton<TransactionType>(
+                showSelectedIcon: false, // gana ancho para 3 segmentos en pantallas angostas
                 segments: const [
                   ButtonSegment(
                     value: TransactionType.expense,
@@ -226,6 +285,11 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                     value: TransactionType.income,
                     label: Text('Ingreso'),
                     icon: Icon(Icons.north_east),
+                  ),
+                  ButtonSegment(
+                    value: TransactionType.transfer,
+                    label: Text('Transfer.'),
+                    icon: Icon(Icons.swap_horiz),
                   ),
                 ],
                 selected: {_type},
@@ -260,7 +324,47 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                     ),
                   ),
                 )
-              else
+              else if (isTransfer) ...[
+                // Origen y destino. Para evitar elegir la misma cuenta, el destino
+                // excluye el origen; la ValueKey recrea el campo al cambiar el
+                // origen para que su valor nunca quede fuera de los ítems (N2).
+                DropdownButtonFormField<int>(
+                  initialValue: selectedAccountId,
+                  decoration: const InputDecoration(labelText: 'De (origen)'),
+                  items: [
+                    for (final a in accounts)
+                      DropdownMenuItem(
+                        value: a.id,
+                        child:
+                            Text(a.archived ? '${a.name} (archivada)' : a.name),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _accountId = v),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  key: ValueKey('to-$selectedAccountId'),
+                  initialValue: selectedToAccountId,
+                  decoration: const InputDecoration(labelText: 'Para (destino)'),
+                  items: [
+                    for (final a in accounts.where((a) => a.id != selectedAccountId))
+                      DropdownMenuItem(
+                        value: a.id,
+                        child:
+                            Text(a.archived ? '${a.name} (archivada)' : a.name),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _toAccountId = v),
+                ),
+                if (transferNeedsMore) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Necesitas al menos dos cuentas para transferir.',
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.error),
+                  ),
+                ],
+              ] else
                 DropdownButtonFormField<int>(
                   initialValue: selectedAccountId,
                   decoration: const InputDecoration(labelText: 'Cuenta'),
@@ -273,27 +377,30 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   ],
                   onChanged: (v) => setState(() => _accountId = v),
                 ),
-              const SizedBox(height: 16),
-              Text('Categoría', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final c in categories)
-                    ChoiceChip(
-                      avatar: Icon(
-                        categoryIcon(c.icon),
-                        size: 18,
-                        color: Color(c.color),
+              // Una transferencia no lleva categoría (no es gasto ni ingreso).
+              if (!isTransfer) ...[
+                const SizedBox(height: 16),
+                Text('Categoría', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in categories)
+                      ChoiceChip(
+                        avatar: Icon(
+                          categoryIcon(c.icon),
+                          size: 18,
+                          color: Color(c.color),
+                        ),
+                        label: Text(c.name),
+                        selected: _categoryId == c.id,
+                        onSelected: (sel) =>
+                            setState(() => _categoryId = sel ? c.id : null),
                       ),
-                      label: Text(c.name),
-                      selected: _categoryId == c.id,
-                      onSelected: (sel) =>
-                          setState(() => _categoryId = sel ? c.id : null),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: _pickDate,
@@ -310,10 +417,13 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
               ),
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _saving || accounts.isEmpty
-                    ? null
-                    : () => _save(accounts),
-                child: Text(_saving ? 'Guardando…' : 'Guardar movimiento'),
+                onPressed:
+                    _saving || !canSave ? null : () => _save(accounts),
+                child: Text(_saving
+                    ? 'Guardando…'
+                    : (isTransfer
+                        ? 'Guardar transferencia'
+                        : 'Guardar movimiento')),
               ),
               if (widget.isEditing) ...[
                 const SizedBox(height: 4),

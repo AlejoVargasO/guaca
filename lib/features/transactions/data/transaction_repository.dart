@@ -15,8 +15,14 @@ class TransactionRepository {
 
   TransactionRepository(this._db);
 
+  /// Alias de la tabla de cuentas para el segundo join (la cuenta **destino** de
+  /// una transferencia). Hay que aliasar porque unimos `accounts` dos veces en la
+  /// misma consulta: una para el origen y otra para el destino.
+  late final _toAccounts = _db.accounts.createAlias('to_account');
+
   /// Los joins compartidos por todas las lecturas que devuelven
-  /// [TransactionView]: categoría (puede faltar → left join) y cuenta.
+  /// [TransactionView]: categoría (puede faltar → left join), cuenta origen y
+  /// cuenta destino (solo en transferencias → left join sobre el alias).
   List<Join> get _joins => [
         leftOuterJoin(
           _db.categories,
@@ -25,6 +31,10 @@ class TransactionRepository {
         innerJoin(
           _db.accounts,
           _db.accounts.id.equalsExp(_db.transactions.accountId),
+        ),
+        leftOuterJoin(
+          _toAccounts,
+          _toAccounts.id.equalsExp(_db.transactions.toAccountId),
         ),
       ];
 
@@ -64,11 +74,13 @@ class TransactionRepository {
           transaction: row.readTable(_db.transactions),
           category: row.readTableOrNull(_db.categories),
           account: row.readTable(_db.accounts),
+          toAccount: row.readTableOrNull(_toAccounts),
         ),
       )
       .toList();
 
-  /// Crea un movimiento y ajusta el saldo de la cuenta, atómicamente.
+  /// Crea un movimiento (ingreso o gasto) y ajusta el saldo de la cuenta,
+  /// atómicamente. Para transferencias entre cuentas, usa [createTransfer].
   /// Devuelve el id del nuevo movimiento.
   Future<int> createTransaction({
     required TransactionType type,
@@ -78,6 +90,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
   }) {
+    assert(type != TransactionType.transfer, 'Usa createTransfer para transferencias');
     _requirePositive(amount);
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
@@ -90,37 +103,77 @@ class TransactionRepository {
               note: Value(note),
             ),
           );
-      await _applyDelta(accountId, _delta(type, amount));
+      await _applyMovement(1, type, amount, accountId, null);
       return id;
     });
   }
 
-  /// Edita un movimiento: revierte el efecto anterior (incluso si cambió de
-  /// cuenta) y aplica el nuevo, todo atómico.
+  /// Crea una **transferencia**: mueve [amount] de [fromAccountId] (origen) a
+  /// [toAccountId] (destino), atómicamente y sin contar como ingreso/gasto. Para
+  /// pagar una tarjeta de crédito, el destino es la tarjeta: `_applyDelta` ya
+  /// invierte el signo en tarjetas, así que la deuda BAJA. Devuelve el id.
+  Future<int> createTransfer({
+    required int amount,
+    required int fromAccountId,
+    required int toAccountId,
+    required DateTime date,
+    String? note,
+  }) {
+    _requirePositive(amount);
+    _requireDistinct(fromAccountId, toAccountId);
+    return _db.transaction(() async {
+      final id = await _db.into(_db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: amount,
+              accountId: fromAccountId,
+              toAccountId: Value(toAccountId),
+              date: date,
+              note: Value(note),
+            ),
+          );
+      await _applyMovement(
+          1, TransactionType.transfer, amount, fromAccountId, toAccountId);
+      return id;
+    });
+  }
+
+  /// Edita un movimiento: revierte el efecto anterior (con su tipo y cuentas
+  /// viejas, incluso si era transferencia o cambió de cuenta) y aplica el nuevo,
+  /// todo atómico. Pasa [toAccountId] (no nulo) para convertirlo en/mantenerlo
+  /// como transferencia; déjalo nulo para ingreso/gasto.
   Future<void> updateTransaction({
     required int id,
     required TransactionType type,
     required int amount,
     required int accountId,
+    int? toAccountId,
     int? categoryId,
     required DateTime date,
     String? note,
   }) {
     _requirePositive(amount);
+    if (type == TransactionType.transfer) {
+      _requireDistinct(accountId, toAccountId);
+    }
     return _db.transaction(() async {
       final old = await (_db.select(_db.transactions)
             ..where((t) => t.id.equals(id)))
           .getSingleOrNull();
       if (old == null) return;
 
-      // Revierte el efecto anterior (puede haber sido en otra cuenta).
-      await _applyDelta(old.accountId, -_delta(old.type, old.amount));
+      // Revierte el efecto anterior (su tipo viejo decide si afectó una o dos
+      // cuentas; podía ser una transferencia entre cuentas distintas).
+      await _applyMovement(
+          -1, old.type, old.amount, old.accountId, old.toAccountId);
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
           type: Value(type),
           amount: Value(amount),
           accountId: Value(accountId),
+          // Value(null) limpia el destino al pasar de transferencia a ingreso/gasto.
+          toAccountId: Value(toAccountId),
           categoryId: Value(categoryId),
           date: Value(date),
           note: Value(note),
@@ -129,11 +182,12 @@ class TransactionRepository {
       );
 
       // Aplica el efecto nuevo.
-      await _applyDelta(accountId, _delta(type, amount));
+      await _applyMovement(1, type, amount, accountId, toAccountId);
     });
   }
 
-  /// Borra un movimiento y revierte su efecto sobre el saldo, atómicamente.
+  /// Borra un movimiento y revierte su efecto sobre el/los saldo(s), atómicamente
+  /// (una transferencia devuelve el dinero a ambas cuentas).
   Future<void> deleteTransaction(int id) {
     return _db.transaction(() async {
       final tx = await (_db.select(_db.transactions)
@@ -141,7 +195,7 @@ class TransactionRepository {
           .getSingleOrNull();
       if (tx == null) return;
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
-      await _applyDelta(tx.accountId, -_delta(tx.type, tx.amount));
+      await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId);
     });
   }
 
@@ -154,7 +208,42 @@ class TransactionRepository {
     }
   }
 
-  /// Cuánto cambia el saldo: +monto si es ingreso, −monto si es gasto.
+  /// Una transferencia tiene que ir entre cuentas DISTINTAS (y con destino).
+  /// Si no, "movería" dinero a sí misma: el saldo no cambiaría pero ensuciaría
+  /// el historial. Defensa en datos, además de la validación del formulario.
+  void _requireDistinct(int fromAccountId, int? toAccountId) {
+    if (toAccountId == null || fromAccountId == toAccountId) {
+      throw ArgumentError.value(toAccountId, 'toAccountId',
+          'El origen y el destino deben ser cuentas distintas');
+    }
+  }
+
+  /// Aplica (sign = 1) o revierte (sign = −1) el efecto de un movimiento sobre
+  /// el/los saldo(s), dentro de la transacción de BD que ya abrió quien llama.
+  ///
+  /// - Ingreso/gasto: una sola cuenta, con el signo de [_delta].
+  /// - Transferencia: el **origen** pierde [amount] y el **destino** recibe
+  ///   [amount]. `_applyDelta` invierte el signo en tarjetas, así que pagar una
+  ///   tarjeta (destino = tarjeta) reduce su deuda sin lógica extra aquí.
+  Future<void> _applyMovement(
+    int sign,
+    TransactionType type,
+    int amount,
+    int accountId,
+    int? toAccountId,
+  ) async {
+    if (type == TransactionType.transfer) {
+      await _applyDelta(accountId, -amount * sign);
+      if (toAccountId != null) {
+        await _applyDelta(toAccountId, amount * sign);
+      }
+    } else {
+      await _applyDelta(accountId, _delta(type, amount) * sign);
+    }
+  }
+
+  /// Cuánto cambia el saldo de la cuenta afectada: +monto si es ingreso, −monto
+  /// si es gasto (las transferencias no pasan por aquí; ver [_applyMovement]).
   int _delta(TransactionType type, int amount) =>
       type == TransactionType.income ? amount : -amount;
 

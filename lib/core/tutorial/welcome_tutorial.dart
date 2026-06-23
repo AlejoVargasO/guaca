@@ -175,7 +175,9 @@ abstract final class WelcomeTutorial {
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso o un gasto en segundos.',
+        body: 'Con “+ Movimiento” anotas un ingreso, un gasto o una '
+            'transferencia entre tus cuentas (un retiro, pagar la tarjeta) en '
+            'segundos.',
       ),
       const _Step(
         navIndex: 1,
@@ -226,8 +228,9 @@ abstract final class WelcomeTutorial {
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso o un gasto: monto, cuenta, '
-            'categoría y listo.',
+        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta, '
+            'categoría), o una transferencia entre cuentas: un retiro de '
+            'efectivo o el pago de la tarjeta, sin inflar tus gastos.',
       ),
       _Step(
         key: k.reportsButton,

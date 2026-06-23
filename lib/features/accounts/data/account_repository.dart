@@ -104,22 +104,39 @@ class AccountRepository {
   }
 
   /// Cuántos movimientos tiene una cuenta (para advertir antes de eliminarla).
+  /// Cuenta tanto donde es ORIGEN (`accountId`) como las transferencias donde es
+  /// DESTINO (`toAccountId`), porque al borrarla se borran ambas. Sin esto, una
+  /// cuenta que solo ha RECIBIDO transferencias (p. ej. una tarjeta que solo se
+  /// ha pagado) reportaría "0 movimientos" y el aviso ocultaría su impacto.
   Future<int> transactionCount(int id) async {
     final count = _db.transactions.id.count();
     final query = _db.selectOnly(_db.transactions)
       ..addColumns([count])
-      ..where(_db.transactions.accountId.equals(id));
+      ..where(_db.transactions.accountId.equals(id) |
+          _db.transactions.toAccountId.equals(id));
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
 
-  /// Borra una cuenta de forma permanente **junto con sus movimientos**, todo
-  /// dentro de una transacción de BD. Sin esto, los movimientos quedarían
-  /// huérfanos (SQLite tiene las foreign keys apagadas) apuntando a una cuenta
-  /// inexistente y desaparecerían del feed sin rastro.
+  /// Borra una cuenta de forma permanente **junto con todos sus movimientos**
+  /// —donde es origen o DESTINO de una transferencia—, dentro de una transacción
+  /// de BD.
+  ///
+  /// Incluir las transferencias ENTRANTES (`toAccountId == id`) evita dejarlas
+  /// huérfanas: con las foreign keys activas, borrar la cuenta pondría su
+  /// `toAccountId` en NULL (regla SetNull) y quedaría una transferencia "a
+  /// ninguna parte" colgando en el feed de la otra cuenta.
+  ///
+  /// **No se revierte el saldo de las OTRAS cuentas.** Ese saldo refleja dinero
+  /// que de verdad se movió (un retiro de efectivo, el pago de una tarjeta), y se
+  /// conserva igual que al archivar. Como solo se borran cuentas ya archivadas
+  /// —cuyo saldo ya salió de "Tu dinero"—, alterar el saldo de una cuenta activa
+  /// al borrar otra sería incorrecto y sorprendente (p. ej. borrar el banco no
+  /// debe esfumar el efectivo que ya retiraste a él).
   Future<void> deleteAccount(int id) async {
     await _db.transaction(() async {
-      await (_db.delete(_db.transactions)..where((t) => t.accountId.equals(id)))
+      await (_db.delete(_db.transactions)
+            ..where((t) => t.accountId.equals(id) | t.toAccountId.equals(id)))
           .go();
       await (_db.delete(_db.accounts)..where((a) => a.id.equals(id))).go();
     });
