@@ -236,7 +236,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
                 // (p. ej. tras un import/sync futuro), cae a null en vez de
                 // romper el Dropdown con "exactly one item" (hallazgo N21).
                 initialValue: institutionByCode(_institutionCode)?.code,
-                decoration: const InputDecoration(labelText: 'Institución'),
+                decoration: const InputDecoration(labelText: 'Entidad bancaria'),
                 items: [
                   for (final i in kColombianInstitutions)
                     DropdownMenuItem(value: i.code, child: Text(i.name)),
