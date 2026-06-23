@@ -14,7 +14,7 @@ lib/
       database_provider.dart Provider<AppDatabase> único (singleton de la app)
       tables/                Una clase Table por archivo (accounts, categories, transactions,
                              budgets, credits, informal_debts, user_settings, financial_parameters,
-                             recurring_rules)
+                             recurring_rules, goals)
     money/                   Money (value object entero) + money_input (formatter, validador)
     finance/                 Motor financiero PURO: rate_conversion, amortization
     notifications/           NotificationService (local notifs) + su provider
@@ -46,6 +46,8 @@ lib/
   el resumen "Pagos fijos" del Inicio. (Oleada 1.)
 - `emergency` — **fondo de emergencia autocalculado** (gastos de cubo "necesidad" × N meses;
   progreso contra una cuenta de ahorro): tarjeta de Inicio + pantalla de detalle/config. (Oleada 1.)
+- `goals` — **metas de ahorro genéricas** (sinking funds): `Goal` (monto, fecha opc., cuenta de
+  ahorro ligada) → aporte mensual sugerido; pantalla de metas + tarjeta de Inicio. (Oleada 1, Tema E.)
 
 ## Dónde está cada cosa
 - **Una tabla nueva** → `lib/core/database/tables/<x>_table.dart` + registrarla en `app_database.dart`
