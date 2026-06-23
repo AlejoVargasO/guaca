@@ -89,6 +89,7 @@ class TransactionRepository {
     int? categoryId,
     required DateTime date,
     String? note,
+    String? recipientName,
   }) {
     assert(type != TransactionType.transfer, 'Usa createTransfer para transferencias');
     _requirePositive(amount);
@@ -101,6 +102,7 @@ class TransactionRepository {
               categoryId: Value(categoryId),
               date: date,
               note: Value(note),
+              recipientName: Value(recipientName),
             ),
           );
       await _applyMovement(1, type, amount, accountId, null);
@@ -151,6 +153,7 @@ class TransactionRepository {
     int? categoryId,
     required DateTime date,
     String? note,
+    String? recipientName,
   }) {
     _requirePositive(amount);
     if (type == TransactionType.transfer) {
@@ -177,6 +180,7 @@ class TransactionRepository {
           categoryId: Value(categoryId),
           date: Value(date),
           note: Value(note),
+          recipientName: Value(recipientName),
           updatedAt: Value(DateTime.now()),
         ),
       );

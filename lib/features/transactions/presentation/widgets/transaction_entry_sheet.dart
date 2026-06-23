@@ -37,6 +37,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
+  late final TextEditingController _recipientController;
   late TransactionType _type;
   int? _accountId;
   int? _toAccountId; // cuenta destino, solo para transferencias
@@ -55,6 +56,8 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
       text: tx != null ? groupThousands(tx.amount) : '',
     );
     _noteController = TextEditingController(text: tx?.note ?? '');
+    _recipientController =
+        TextEditingController(text: tx?.recipientName ?? '');
     _type = tx?.type ?? defaults.type;
     _accountId = tx?.accountId ?? defaults.accountId;
     _toAccountId = tx?.toAccountId;
@@ -66,6 +69,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
+    _recipientController.dispose();
     super.dispose();
   }
 
@@ -131,6 +135,11 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     final amount = _parseAmount();
     final note =
         _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
+    // Destinatario: solo decora un GASTO a un tercero (no es transferencia).
+    final recipientName = (_type == TransactionType.expense &&
+            _recipientController.text.trim().isNotEmpty)
+        ? _recipientController.text.trim()
+        : null;
 
     // Camino crítico: persistir el movimiento. Si falla, dejamos el formulario
     // reutilizable (no atascado en "Guardando…") y avisamos (hallazgo N8).
@@ -146,6 +155,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           categoryId: isTransfer ? null : _categoryId,
           date: _date,
           note: note,
+          recipientName: recipientName,
         );
       } else if (isTransfer) {
         await repo.createTransfer(
@@ -163,6 +173,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           categoryId: _categoryId,
           date: _date,
           note: note,
+          recipientName: recipientName,
         );
         // Recuerda estas elecciones para precargar el próximo movimiento.
         ref.read(lastEntryDefaultsProvider.notifier).remember(
@@ -325,6 +336,22 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   ),
                 )
               else if (isTransfer) ...[
+                // Toggle de pago-a-tercero (S4): mover plata a otra persona NO es
+                // una transferencia entre cuentas propias, es un GASTO con
+                // categoría (si se registra como transferencia queda invisible en
+                // reportes). Al apagarlo, cambiamos a "Gasto" y ahí se captura el
+                // destinatario.
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('El destino es una cuenta mía'),
+                  subtitle: const Text(
+                      'Si le pagas a otra persona, es un gasto, no una transferencia.'),
+                  value: true,
+                  onChanged: (v) {
+                    if (!v) setState(() => _type = TransactionType.expense);
+                  },
+                ),
+                const SizedBox(height: 4),
                 // Origen y destino. Para evitar elegir la misma cuenta, el destino
                 // excluye el origen; la ValueKey recrea el campo al cambiar el
                 // origen para que su valor nunca quede fuera de los ítems (N2).
@@ -400,6 +427,18 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                       ),
                   ],
                 ),
+                // Pago a un tercero (S4): a quién se le pagó. Solo en gastos.
+                if (_type == TransactionType.expense) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _recipientController,
+                    decoration: const InputDecoration(
+                      labelText: '¿A quién le pagaste? (opcional)',
+                      hintText: 'Nombre de la persona o negocio',
+                    ),
+                    textCapitalization: TextCapitalization.words,
+                  ),
+                ],
               ],
               const SizedBox(height: 16),
               OutlinedButton.icon(

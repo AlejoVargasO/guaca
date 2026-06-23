@@ -29,6 +29,7 @@ class AccountsScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'accountsFab', // único entre las pestañas del IndexedStack
         onPressed: () => AccountFormSheet.show(context),
         icon: const Icon(Icons.add),
         label: const Text('Cuenta'),

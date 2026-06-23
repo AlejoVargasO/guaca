@@ -9,8 +9,19 @@ import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+
+/// Da un viewport alto para que el `ListView` perezoso construya todas las
+/// tarjetas del Inicio (si no, las de más abajo, como "Movimientos recientes",
+/// quedan sin construir en el alto por defecto de 600px del test).
+void _useTallSurface(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2600);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 /// Construye una cuenta de prueba con los campos mínimos.
 Account _account(int id, String name, AccountType type, int balance) => Account(
@@ -60,6 +71,7 @@ void main() {
       _view(3, TransactionType.expense, 15000, nequi, note: 'Bus'),
     ];
 
+    _useTallSurface(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -70,6 +82,8 @@ void main() {
           recentTransactionsProvider.overrideWith((ref) => Stream.value(views)),
           budgetStatusesProvider.overrideWith(
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
+          activeRecurringRulesProvider
+              .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),
@@ -98,6 +112,7 @@ void main() {
   });
 
   testWidgets('El Dashboard vacío invita a empezar', (tester) async {
+    _useTallSurface(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -109,6 +124,8 @@ void main() {
               .overrideWith((ref) => Stream.value(const <TransactionView>[])),
           budgetStatusesProvider.overrideWith(
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
+          activeRecurringRulesProvider
+              .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),

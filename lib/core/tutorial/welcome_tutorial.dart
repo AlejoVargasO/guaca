@@ -225,6 +225,14 @@ abstract final class WelcomeTutorial {
             'ahorrando o gastando de más.',
       ),
       _Step(
+        key: k.recurrences,
+        align: ContentAlign.top,
+        title: 'Pagos que se repiten',
+        body: 'Programa tus pagos e ingresos fijos (arriendo, nómina, '
+            'suscripciones): te recordamos la fecha —o los anotamos solos— y te '
+            'avisamos antes del límite de tus tarjetas para no pagar intereses.',
+      ),
+      _Step(
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',

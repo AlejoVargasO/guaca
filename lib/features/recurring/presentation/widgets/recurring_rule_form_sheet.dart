@@ -1,0 +1,422 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/recurring_rules_table.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/money/money_input.dart';
+import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/categories/presentation/category_icons.dart';
+import 'package:guaca/features/categories/presentation/category_providers.dart';
+import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
+
+/// Etiqueta legible de cada frecuencia para el desplegable.
+String frequencyLabel(RecurringFrequency f) => switch (f) {
+      RecurringFrequency.semanal => 'Cada semana',
+      RecurringFrequency.quincenal => 'Cada quincena (14 días)',
+      RecurringFrequency.mensual => 'Cada mes',
+      RecurringFrequency.anual => 'Cada año',
+    };
+
+/// Hoja inferior para **crear o editar** un pago/ingreso recurrente.
+class RecurringRuleFormSheet extends ConsumerStatefulWidget {
+  final RecurringRule? rule;
+
+  const RecurringRuleFormSheet({super.key, this.rule});
+
+  bool get isEditing => rule != null;
+
+  static Future<void> show(BuildContext context, {RecurringRule? rule}) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => RecurringRuleFormSheet(rule: rule),
+    );
+  }
+
+  @override
+  ConsumerState<RecurringRuleFormSheet> createState() =>
+      _RecurringRuleFormSheetState();
+}
+
+class _RecurringRuleFormSheetState
+    extends ConsumerState<RecurringRuleFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _amountController;
+  late final TextEditingController _dayController;
+  late TransactionType _type;
+  int? _accountId;
+  int? _categoryId;
+  late RecurringFrequency _frequency;
+  late DateTime _startDate;
+  DateTime? _endDate;
+  late bool _autoRegister;
+  late bool _isActive;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.rule;
+    _nameController = TextEditingController(text: r?.name ?? '');
+    _amountController = TextEditingController(
+      text: r != null ? groupThousands(r.amount) : '',
+    );
+    _dayController = TextEditingController(
+      text: r?.dayOfMonth?.toString() ?? '',
+    );
+    // Las recurrencias solo son gasto o ingreso (no transferencia).
+    _type = (r?.type == TransactionType.income)
+        ? TransactionType.income
+        : TransactionType.expense;
+    _accountId = r?.accountId;
+    _categoryId = r?.categoryId;
+    _frequency = r?.frequency ?? RecurringFrequency.mensual;
+    _startDate = r?.startDate ?? DateTime.now();
+    _endDate = r?.endDate;
+    _autoRegister = r?.autoRegister ?? false;
+    _isActive = r?.isActive ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _amountController.dispose();
+    _dayController.dispose();
+    super.dispose();
+  }
+
+  /// Cuenta saneada: la elegida si sigue en la lista; si no, la primera (o null).
+  int? _resolveAccountId(List<Account> accounts) =>
+      accounts.any((a) => a.id == _accountId)
+          ? _accountId
+          : (accounts.isNotEmpty ? accounts.first.id : null);
+
+  Future<void> _pickDate({required bool isStart}) async {
+    final now = DateTime.now();
+    final base = isStart ? _startDate : (_endDate ?? _startDate);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: base,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(now.year + 6),
+    );
+    if (picked != null) {
+      setState(() {
+        if (isStart) {
+          _startDate = picked;
+          if (_endDate != null && _endDate!.isBefore(picked)) _endDate = null;
+        } else {
+          _endDate = picked;
+        }
+      });
+    }
+  }
+
+  Future<void> _save(List<Account> accounts) async {
+    if (!_formKey.currentState!.validate()) return;
+    final accountId = _resolveAccountId(accounts);
+    if (accountId == null) return;
+
+    setState(() => _saving = true);
+    final repo = ref.read(recurringRuleRepositoryProvider);
+    final amount = Money.tryParse(_amountController.text)?.pesos ?? 0;
+    final name = _nameController.text.trim();
+    final dayOfMonth = _frequency == RecurringFrequency.mensual
+        ? int.tryParse(_dayController.text.trim())
+        : null;
+    final categoryId = _type == TransactionType.expense ? _categoryId : null;
+
+    try {
+      if (widget.isEditing) {
+        await repo.updateRule(
+          id: widget.rule!.id,
+          name: name,
+          type: _type,
+          amount: amount,
+          categoryId: categoryId,
+          accountId: accountId,
+          frequency: _frequency,
+          dayOfMonth: dayOfMonth,
+          startDate: _startDate,
+          endDate: _endDate,
+          isActive: _isActive,
+          autoRegister: _autoRegister,
+        );
+      } else {
+        await repo.createRule(
+          name: name,
+          type: _type,
+          amount: amount,
+          categoryId: categoryId,
+          accountId: accountId,
+          frequency: _frequency,
+          dayOfMonth: dayOfMonth,
+          startDate: _startDate,
+          endDate: _endDate,
+          autoRegister: _autoRegister,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo guardar la regla. Inténtalo de nuevo.')),
+      );
+      return;
+    }
+
+    // Reagenda los recordatorios para reflejar el cambio. Accesorio: un fallo
+    // del plugin no debe tumbar el guardado ya hecho.
+    await _refreshReminders();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    await ref.read(recurringRuleRepositoryProvider).deleteRule(widget.rule!.id);
+    await _refreshReminders();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _refreshReminders() async {
+    try {
+      await ref
+          .read(paymentReminderServiceProvider)
+          .refreshSchedule(now: DateTime.now());
+    } catch (_) {
+      // La regla ya quedó guardada; el recordatorio es secundario.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    final active = ref.watch(accountsProvider).value ?? const <Account>[];
+    final all = ref.watch(allAccountsProvider).value ?? const <Account>[];
+    // En edición, si la cuenta de la regla fue archivada, la añadimos para que el
+    // desplegable no quede en blanco (mismo patrón que el entry sheet, N2/H4).
+    final Account? ruleAccount = () {
+      final r = widget.rule;
+      if (r == null) return null;
+      final matches = all.where((a) => a.id == r.accountId);
+      return matches.isEmpty ? null : matches.first;
+    }();
+    final accounts = <Account>[
+      ...active,
+      if (ruleAccount != null && !active.any((a) => a.id == ruleAccount.id))
+        ruleAccount,
+    ];
+    final selectedAccountId = _resolveAccountId(accounts);
+
+    final categories = (_type == TransactionType.expense
+                ? ref.watch(expenseCategoriesProvider)
+                : ref.watch(incomeCategoriesProvider))
+            .value ??
+        const <Category>[];
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.isEditing ? 'Editar pago fijo' : 'Nuevo pago fijo',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<TransactionType>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: TransactionType.expense,
+                    label: Text('Gasto'),
+                    icon: Icon(Icons.south_west),
+                  ),
+                  ButtonSegment(
+                    value: TransactionType.income,
+                    label: Text('Ingreso'),
+                    icon: Icon(Icons.north_east),
+                  ),
+                ],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() {
+                  _type = s.first;
+                  _categoryId = null;
+                }),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  hintText: 'Arriendo, Netflix, Nómina…',
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 60,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Ponle un nombre' : null,
+              ),
+              TextFormField(
+                controller: _amountController,
+                decoration: const InputDecoration(
+                  labelText: 'Monto',
+                  prefixText: r'$ ',
+                ),
+                style: theme.textTheme.headlineSmall,
+                keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsSeparatorInputFormatter()],
+                validator: (v) => validateMoney(v),
+              ),
+              const SizedBox(height: 12),
+              if (accounts.isEmpty)
+                Card(
+                  color: theme.colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Primero crea una cuenta en la pestaña Cuentas.',
+                      style:
+                          TextStyle(color: theme.colorScheme.onErrorContainer),
+                    ),
+                  ),
+                )
+              else
+                DropdownButtonFormField<int>(
+                  initialValue: selectedAccountId,
+                  decoration: const InputDecoration(labelText: 'Cuenta'),
+                  items: [
+                    for (final a in accounts)
+                      DropdownMenuItem(
+                        value: a.id,
+                        child:
+                            Text(a.archived ? '${a.name} (archivada)' : a.name),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _accountId = v),
+                ),
+              if (_type == TransactionType.expense) ...[
+                const SizedBox(height: 16),
+                Text('Categoría', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in categories)
+                      ChoiceChip(
+                        avatar: Icon(categoryIcon(c.icon),
+                            size: 18, color: Color(c.color)),
+                        label: Text(c.name),
+                        selected: _categoryId == c.id,
+                        onSelected: (sel) =>
+                            setState(() => _categoryId = sel ? c.id : null),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              DropdownButtonFormField<RecurringFrequency>(
+                initialValue: _frequency,
+                decoration: const InputDecoration(labelText: 'Cada cuánto'),
+                items: [
+                  for (final f in RecurringFrequency.values)
+                    DropdownMenuItem(value: f, child: Text(frequencyLabel(f))),
+                ],
+                onChanged: (v) =>
+                    setState(() => _frequency = v ?? _frequency),
+              ),
+              if (_frequency == RecurringFrequency.mensual) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _dayController,
+                  decoration: const InputDecoration(
+                    labelText: 'Día del mes (opcional)',
+                    hintText: '1 a 31 — si lo dejas vacío, usa el día de inicio',
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (v) {
+                    final s = (v ?? '').trim();
+                    if (s.isEmpty) return null;
+                    final d = int.tryParse(s);
+                    if (d == null || d < 1 || d > 31) return 'Día entre 1 y 31';
+                    return null;
+                  },
+                ),
+              ],
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => _pickDate(isStart: true),
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  'Inicio: ${MaterialLocalizations.of(context).formatMediumDate(_startDate)}',
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _pickDate(isStart: false),
+                icon: const Icon(Icons.event_busy_outlined),
+                label: Text(
+                  _endDate == null
+                      ? 'Sin fecha de fin'
+                      : 'Hasta: ${MaterialLocalizations.of(context).formatMediumDate(_endDate!)}',
+                ),
+              ),
+              if (_endDate != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(() => _endDate = null),
+                    child: const Text('Quitar fecha de fin'),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Registrar automáticamente'),
+                subtitle: const Text(
+                    'Si está activo, lo anotamos solo al vencer. Si no, te '
+                    'recordamos para que lo confirmes.'),
+                value: _autoRegister,
+                onChanged: (v) => setState(() => _autoRegister = v),
+              ),
+              if (widget.isEditing)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Activa'),
+                  subtitle: const Text('Desactívala para pausarla sin borrarla.'),
+                  value: _isActive,
+                  onChanged: (v) => setState(() => _isActive = v),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _saving || accounts.isEmpty
+                    ? null
+                    : () => _save(accounts),
+                child: Text(_saving ? 'Guardando…' : 'Guardar pago fijo'),
+              ),
+              if (widget.isEditing) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: _saving ? null : _delete,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Eliminar pago fijo'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/core/database/tables/recurring_rules_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 
 void main() {
@@ -221,6 +222,84 @@ void main() {
               .get())
           .single;
       expect(transfer.toAccountId, isNull);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test(
+      'migración v8 → v9 crea recurring_rules + recipient_name y conserva datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig9_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Efectivo', type: AccountType.efectivo),
+          );
+      // Un gasto previo que debe conservarse tras migrar.
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 5000,
+              accountId: accId,
+              date: DateTime(2026, 6, 1),
+            ),
+          );
+
+      // "Rebajar" a v8: soltar la tabla y la columna que introdujo la v9 (FKs
+      // apagadas, igual que durante una migración real).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('DROP TABLE recurring_rules');
+      await db
+          .customStatement('ALTER TABLE transactions DROP COLUMN recipient_name');
+      await db.customStatement('PRAGMA user_version = 8');
+      await db.close();
+
+      // Reabrir: onUpgrade(8, 9) crea recurring_rules y añade recipient_name.
+      db = AppDatabase(NativeDatabase(file));
+
+      // El gasto previo sigue ahí, con recipient_name NULL.
+      final txs = await db.select(db.transactions).get();
+      expect(txs.length, 1);
+      expect(txs.single.recipientName, isNull);
+
+      // La tabla recurring_rules existe y es usable.
+      await db.into(db.recurringRules).insert(
+            RecurringRulesCompanion.insert(
+              name: 'Arriendo',
+              type: TransactionType.expense,
+              amount: 1200000,
+              accountId: accId,
+              frequency: RecurringFrequency.mensual,
+              startDate: DateTime(2026, 7, 1),
+              nextDueDate: DateTime(2026, 7, 1),
+            ),
+          );
+      final rules = await db.select(db.recurringRules).get();
+      expect(rules.length, 1);
+      expect(rules.single.name, 'Arriendo');
+      expect(rules.single.isActive, isTrue); // default
+
+      // Y un gasto puede llevar recipientName (pago a un tercero).
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 30000,
+              accountId: accId,
+              date: DateTime(2026, 6, 3),
+              recipientName: const Value('Juan'),
+            ),
+          );
+      final withRecipient = await (db.select(db.transactions)
+            ..where((t) => t.recipientName.isNotNull()))
+          .get();
+      expect(withRecipient.single.recipientName, 'Juan');
 
       await db.close();
     } finally {

@@ -16,6 +16,9 @@ import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.da
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
+import 'package:guaca/features/recurring/presentation/recurring_rules_screen.dart';
+import 'package:guaca/features/recurring/presentation/widgets/recurring_summary_card.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/reports/presentation/reports_screen.dart';
 import 'package:guaca/features/settings/presentation/settings_screen.dart';
@@ -42,8 +45,32 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _refreshCurrentMonth);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
     _scheduleMonthRollover();
+  }
+
+  /// Al volver a primer plano: refresca "este mes" y corre el motor de
+  /// recurrencias (un día pudo cambiar mientras la app estaba en segundo plano).
+  void _onResume() {
+    _refreshCurrentMonth();
+    _refreshRecurring();
+  }
+
+  /// Re-evalúa "hoy" y procesa las recurrencias vencidas + reagenda los
+  /// recordatorios. Accesorio: un fallo no debe afectar la pantalla.
+  Future<void> _refreshRecurring() async {
+    ref.invalidate(todayProvider);
+    try {
+      final now = DateTime.now();
+      await ref
+          .read(recurringEngineServiceProvider)
+          .runDueAutoRegistrations(today: DateTime(now.year, now.month, now.day));
+      await ref
+          .read(paymentReminderServiceProvider)
+          .refreshSchedule(now: DateTime.now());
+    } catch (_) {
+      // El motor es accesorio; la pantalla ya está montada.
+    }
   }
 
   @override
@@ -119,6 +146,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         key: tutKeys.addMovimiento,
+        // heroTag único: las 5 pestañas viven a la vez en el IndexedStack del
+        // HomeShell, así que sus FABs coexisten. Sin tags distintos, al hacer
+        // push de cualquier pantalla (Reportes, Ajustes, Pagos fijos) la
+        // transición lanza "multiple heroes share the same tag".
+        heroTag: 'dashboardFab',
         onPressed: () => TransactionEntrySheet.show(context),
         icon: const Icon(Icons.add),
         label: const Text('Movimiento'),
@@ -137,6 +169,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ref.watch(currentMonthTransactionsProvider).isLoading;
           final budgetHighlight = ref.watch(budgetHighlightProvider);
           final debtSummary = ref.watch(debtSummaryProvider);
+          final recurringHighlight = ref.watch(recurringHighlightProvider);
           final recent =
               ref.watch(recentTransactionsProvider).value ??
               const <TransactionView>[];
@@ -169,6 +202,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ref.read(homeTabProvider.notifier).select(HomeTab.deudas),
                 ),
               ],
+              const SizedBox(height: 12),
+              // Siempre presente (aun sin reglas): es descubrible y sirve de
+              // ancla al tour. Su "Ver" abre la pantalla full-screen (no es tab).
+              RecurringSummaryCard(
+                key: tutKeys.recurrences,
+                highlight: recurringHighlight,
+                onSeeAll: () => RecurringRulesScreen.open(context),
+              ),
               const SizedBox(height: 12),
               AccountsSummaryCard(
                 accounts: accounts,

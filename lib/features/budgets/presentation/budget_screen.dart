@@ -28,6 +28,7 @@ class BudgetScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Presupuesto')),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'budgetFab', // único entre las pestañas del IndexedStack
         onPressed: () => BudgetFormSheet.show(context),
         icon: const Icon(Icons.add),
         label: const Text('Fijar límite'),

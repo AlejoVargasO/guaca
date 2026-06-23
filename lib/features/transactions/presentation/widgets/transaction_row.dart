@@ -53,6 +53,10 @@ class TransactionRow extends StatelessWidget {
         category != null ? categoryIcon(category.icon) : Icons.help_outline;
 
     final parts = <String>[view.account.name];
+    // Pago a un tercero (S4): a quién se le pagó, antes de la nota.
+    if (tx.recipientName != null && tx.recipientName!.trim().isNotEmpty) {
+      parts.add('→ ${tx.recipientName!.trim()}');
+    }
     if (tx.note != null && tx.note!.trim().isNotEmpty) {
       parts.add(tx.note!.trim());
     }

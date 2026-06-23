@@ -45,6 +45,11 @@ class Transactions extends Table {
   /// Fecha del movimiento (la que importa para reportes/presupuestos).
   DateTimeColumn get date => dateTime()();
 
+  /// Nombre de a quién se le pagó cuando es un pago a un **tercero** (no a una
+  /// cuenta propia). Decora un `expense`; el dinero se mueve como gasto normal,
+  /// NO como transferencia (así no queda invisible en reportes). Nullable.
+  TextColumn get recipientName => text().nullable()();
+
   TextColumn get note => text().nullable()();
 
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();

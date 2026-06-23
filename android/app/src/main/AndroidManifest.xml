@@ -2,6 +2,10 @@
     <!-- Notificaciones locales (alertas de presupuesto). Android 13+ exige
          pedir este permiso en tiempo de ejecución (flutter_local_notifications). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Recordatorios de pago programados (zonedSchedule). Re-programar tras un
+         reinicio del teléfono. Usamos alarma INEXACTA, así que NO pedimos el
+         permiso de alarma exacta (mejor para la revisión de Play y menos fricción). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="guaca"
         android:name="${applicationName}"
@@ -33,6 +37,24 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+
+        <!-- Receivers de flutter_local_notifications: muestran la notificación
+             programada cuando llega su hora y la re-programan tras reiniciar el
+             teléfono. Necesarios para que los recordatorios (zonedSchedule)
+             funcionen con la app cerrada. -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

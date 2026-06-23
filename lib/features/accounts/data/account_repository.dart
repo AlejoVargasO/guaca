@@ -138,6 +138,12 @@ class AccountRepository {
       await (_db.delete(_db.transactions)
             ..where((t) => t.accountId.equals(id) | t.toAccountId.equals(id)))
           .go();
+      // Las reglas recurrentes apuntan a esta cuenta con una FK NOT NULL: hay que
+      // borrarlas también o el DELETE de la cuenta falla (FOREIGN KEY 787) con las
+      // foreign keys activas. Una regla sin cuenta no tiene sentido (igual que sus
+      // movimientos, que ya se borran arriba). Mismo trato que las transferencias.
+      await (_db.delete(_db.recurringRules)..where((r) => r.accountId.equals(id)))
+          .go();
       await (_db.delete(_db.accounts)..where((a) => a.id.equals(id))).go();
     });
   }

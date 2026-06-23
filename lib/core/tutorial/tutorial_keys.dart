@@ -21,6 +21,9 @@ class TutorialKeys {
   /// Ícono de Ajustes en la AppBar del Inicio.
   final settingsButton = GlobalKey();
 
+  /// Tarjeta de "Pagos fijos" (recurrencias y recordatorios) en el Inicio.
+  final recurrences = GlobalKey();
+
   /// La barra de navegación inferior (de ella se derivan las 5 pestañas).
   final navBar = GlobalKey();
 }

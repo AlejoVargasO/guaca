@@ -9,6 +9,7 @@ import 'tables/categories_table.dart';
 import 'tables/credits_table.dart';
 import 'tables/financial_parameters.dart';
 import 'tables/informal_debts_table.dart';
+import 'tables/recurring_rules_table.dart';
 import 'tables/transactions_table.dart';
 import 'tables/user_settings_table.dart';
 
@@ -32,6 +33,7 @@ part 'app_database.g.dart';
     InformalDebts,
     InformalDebtEntries,
     UserSettings,
+    RecurringRules,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -40,7 +42,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -88,6 +90,15 @@ class AppDatabase extends _$AppDatabase {
           if (from < 8) {
             await _addColumnIfMissing(
                 m, transactions, 'to_account_id', transactions.toAccountId);
+          }
+          // v8 → v9: motor de recurrencias (Oleada 1) + pago a un tercero.
+          // `recurring_rules` es tabla nueva (createTable es seguro: una
+          // instalación < v9 nunca la tiene). `recipient_name` es una columna
+          // nullable sin default → ADD COLUMN idempotente como en v7→v8.
+          if (from < 9) {
+            await m.createTable(recurringRules);
+            await _addColumnIfMissing(
+                m, transactions, 'recipient_name', transactions.recipientName);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

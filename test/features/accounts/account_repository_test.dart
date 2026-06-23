@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
+import 'package:guaca/core/database/tables/recurring_rules_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/accounts/data/account_repository.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
@@ -71,6 +72,28 @@ void main() {
     final remaining = await db.select(db.transactions).get();
     expect(remaining, isEmpty);
     expect((await repo.watchAllAccounts().first).length, 0);
+  });
+
+  test('eliminar una cuenta con una regla recurrente no falla por la FK', () async {
+    final id = await create('Banco');
+    await db.into(db.recurringRules).insert(
+          RecurringRulesCompanion.insert(
+            name: 'Arriendo',
+            type: TransactionType.expense,
+            amount: 1000000,
+            accountId: id,
+            frequency: RecurringFrequency.mensual,
+            startDate: DateTime(2026, 6, 1),
+            nextDueDate: DateTime(2026, 6, 1),
+          ),
+        );
+
+    // Con las foreign keys activas (beforeOpen), borrar la cuenta fallaba con
+    // FOREIGN KEY (787) si no se borraban antes sus reglas. No debe lanzar.
+    await repo.deleteAccount(id);
+
+    expect(await db.select(db.recurringRules).get(), isEmpty);
+    expect(await repo.watchAllAccounts().first, isEmpty);
   });
 
   Future<int> balanceOf(int id) async =>

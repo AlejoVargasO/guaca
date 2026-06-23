@@ -4,10 +4,13 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'core/notifications/notification_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/recurring/presentation/recurring_providers.dart';
 
 void main() {
   // Captura central de errores no atrapados (build, gestos, futures) para que un
@@ -49,10 +52,33 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
     // frame. El permiso es accesorio: un fallo del plugin (OEM sin soporte,
     // MissingPluginException) NO debe romper el arranque (hallazgo N48).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Zona horaria de Colombia (sin horario de verano) para agendar los
+      // recordatorios a la hora correcta. Debe ir antes de programar.
+      try {
+        tz_data.initializeTimeZones();
+        tz.setLocalLocation(tz.getLocation('America/Bogota'));
+      } catch (e, s) {
+        developer.log('No se pudo inicializar la zona horaria',
+            name: 'guaca', error: e, stackTrace: s);
+      }
       try {
         await ref.read(notificationServiceProvider).requestPermission();
       } catch (e, s) {
         developer.log('No se pudo pedir permiso de notificaciones',
+            name: 'guaca', error: e, stackTrace: s);
+      }
+      // Motor de recurrencias: auto-registra lo vencido y (re)agenda los
+      // recordatorios. Accesorio: un fallo aquí NO debe romper el arranque.
+      try {
+        final now = DateTime.now();
+        await ref
+            .read(recurringEngineServiceProvider)
+            .runDueAutoRegistrations(today: DateTime(now.year, now.month, now.day));
+        await ref
+            .read(paymentReminderServiceProvider)
+            .refreshSchedule(now: DateTime.now());
+      } catch (e, s) {
+        developer.log('No se pudo correr el motor de recurrencias',
             name: 'guaca', error: e, stackTrace: s);
       }
     });

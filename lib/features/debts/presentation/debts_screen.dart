@@ -56,6 +56,7 @@ class DebtsScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'debtsFab', // único entre las pestañas del IndexedStack
         onPressed: () => _showAddChooser(context),
         icon: const Icon(Icons.add),
         label: const Text('Deuda'),

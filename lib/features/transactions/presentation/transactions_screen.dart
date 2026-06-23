@@ -80,6 +80,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'transactionsFab', // único entre las pestañas del IndexedStack
         onPressed: () => TransactionEntrySheet.show(context),
         icon: const Icon(Icons.add),
         label: const Text('Movimiento'),

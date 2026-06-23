@@ -49,6 +49,7 @@ class _CategoryList extends ConsumerWidget {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'categoryFab', // único: se abre con push sobre el HomeShell
         onPressed: () => CategoryFormSheet.show(context, kind: kind),
         icon: const Icon(Icons.add),
         label: const Text('Categoría'),

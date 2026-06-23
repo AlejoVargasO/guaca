@@ -1,16 +1,32 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 /// Envoltorio fino sobre flutter_local_notifications: inicializa el plugin, pide
-/// el permiso (Android 13+) y muestra avisos. Lo usa el aviso de presupuesto.
+/// el permiso (Android 13+), muestra avisos inmediatos (presupuesto) y **agenda**
+/// recordatorios por fecha (pagos de tarjeta y recurrencias).
 class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
-  static const _channelId = 'budget_alerts';
-  static const _channelName = 'Alertas de presupuesto';
-  static const _channelDescription =
+  // Canal de avisos de presupuesto (inmediatos).
+  static const _budgetChannelId = 'budget_alerts';
+  static const _budgetChannelName = 'Alertas de presupuesto';
+  static const _budgetChannelDescription =
       'Avisos cuando te acercas o superas el tope de una categoría.';
+
+  // Canal de recordatorios de pago (programados). Separado para que el usuario
+  // pueda silenciar/ajustar uno sin afectar el otro (los ajustes de notificación
+  // de Android son por canal).
+  static const _reminderChannelId = 'payment_reminders';
+  static const _reminderChannelName = 'Recordatorios de pago';
+  static const _reminderChannelDescription =
+      'Te recordamos la fecha límite de tus tarjetas y tus pagos recurrentes.';
+
+  /// Hook opcional para el toque de un recordatorio (payload = id de la regla o
+  /// del crédito). Hoy el toque solo abre la app; este gancho deja listo el
+  /// camino para, más adelante, navegar a la regla y confirmar el pago.
+  static void Function(String? payload)? onReminderTap;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -21,7 +37,11 @@ class NotificationService {
       iOS: darwin,
       macOS: darwin,
     );
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: (response) =>
+          onReminderTap?.call(response.payload),
+    );
     _initialized = true;
   }
 
@@ -35,6 +55,7 @@ class NotificationService {
         ?.requestNotificationsPermission();
   }
 
+  /// Aviso inmediato (lo usa el aviso de presupuesto).
   Future<void> show({
     required int id,
     required String title,
@@ -42,9 +63,9 @@ class NotificationService {
   }) async {
     await init();
     const android = AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription: _channelDescription,
+      _budgetChannelId,
+      _budgetChannelName,
+      channelDescription: _budgetChannelDescription,
       importance: Importance.high,
       priority: Priority.high,
     );
@@ -58,5 +79,59 @@ class NotificationService {
       body: body,
       notificationDetails: details,
     );
+  }
+
+  /// Agenda un recordatorio para [scheduledDate] (hora local). Reagendar con el
+  /// mismo [id] REEMPLAZA el anterior, así que llamar esto en cada apertura es
+  /// idempotente (no acumula duplicados). Usa alarma **inexacta** para no exigir
+  /// el permiso de alarma exacta de Android 12+ (un recordatorio de pago tolera
+  /// unos minutos de holgura). [scheduledDate] debe ser futura.
+  Future<void> scheduleReminder({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledDate,
+    String? payload,
+  }) async {
+    await init();
+    final tzDate = tz.TZDateTime.from(scheduledDate, tz.local);
+    const android = AndroidNotificationDetails(
+      _reminderChannelId,
+      _reminderChannelName,
+      channelDescription: _reminderChannelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+    );
+    const details = NotificationDetails(
+      android: android,
+      iOS: DarwinNotificationDetails(),
+    );
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tzDate,
+      notificationDetails: details,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      payload: payload,
+    );
+  }
+
+  /// Cancela un recordatorio agendado por su id.
+  Future<void> cancel(int id) async {
+    await init();
+    await _plugin.cancel(id: id);
+  }
+
+  /// Cancela los recordatorios **agendados** (pendientes), SIN tocar los avisos
+  /// ya entregados/en bandeja. Se usa para reagendar desde cero en cada apertura,
+  /// así una regla borrada/desactivada no deja un aviso huérfano.
+  ///
+  /// Importante: NO usar `cancelAll()` del plugin aquí — ese también borra las
+  /// notificaciones **ya presentadas** (un recordatorio que ya sonó y sigue en la
+  /// bandeja, o una alerta de presupuesto sin leer), que no debemos tocar.
+  Future<void> cancelAllPending() async {
+    await init();
+    await _plugin.cancelAllPendingNotifications();
   }
 }
