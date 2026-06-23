@@ -21,6 +21,15 @@ class SettingsRepository {
   /// Clave del preset 50/30/20 vs 70/20/10 (guarda el `name` del enum).
   static const _bucketPresetKey = 'bucket.preset';
 
+  /// Meses de cobertura del fondo de emergencia (default 6).
+  static const _emergencyMonthsKey = 'emergency.months';
+
+  /// Id de la cuenta de ahorro ligada al fondo (ausente = sumar todas las de ahorro).
+  static const _emergencyAccountKey = 'emergency.accountId';
+
+  /// Meses de cobertura del fondo de emergencia por defecto (recomendación Colombia).
+  static const emergencyMonthsDefault = 6;
+
   /// ¿El usuario ya vio (o saltó) el tutorial? Para decidir si se muestra al
   /// arrancar. Lectura puntual (no stream): solo se consulta una vez al inicio.
   Future<bool> isTutorialCompleted() async {
@@ -79,6 +88,49 @@ class SettingsRepository {
           UserSettingsCompanion.insert(
             key: _bucketPresetKey,
             value: preset.name,
+          ),
+        );
+  }
+
+  /// Stream de los meses de cobertura del fondo (default 6 si no se ha fijado).
+  Stream<int> watchEmergencyMonths() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_emergencyMonthsKey)))
+        .watchSingleOrNull()
+        .map((row) =>
+            row == null ? emergencyMonthsDefault : (int.tryParse(row.value) ?? emergencyMonthsDefault));
+  }
+
+  /// Fija los meses de cobertura del fondo (upsert).
+  Future<void> setEmergencyMonths(int months) {
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _emergencyMonthsKey,
+            value: months.toString(),
+          ),
+        );
+  }
+
+  /// Stream del id de la cuenta de ahorro ligada al fondo. `null` = sin ligar
+  /// (se suman todas las cuentas de ahorro).
+  Stream<int?> watchEmergencyAccountId() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_emergencyAccountKey)))
+        .watchSingleOrNull()
+        .map((row) => row == null ? null : int.tryParse(row.value));
+  }
+
+  /// Liga (o desliga, con [accountId] = null) una cuenta de ahorro al fondo.
+  Future<void> setEmergencyAccountId(int? accountId) {
+    if (accountId == null) {
+      return (_db.delete(_db.userSettings)
+            ..where((s) => s.key.equals(_emergencyAccountKey)))
+          .go();
+    }
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _emergencyAccountKey,
+            value: accountId.toString(),
           ),
         );
   }

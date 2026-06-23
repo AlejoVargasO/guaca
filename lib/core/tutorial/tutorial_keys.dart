@@ -15,6 +15,9 @@ class TutorialKeys {
   /// Tarjeta del 50/30/20 (cubos necesidades/gustos/ahorro) en el Inicio.
   final buckets = GlobalKey();
 
+  /// Tarjeta del fondo de emergencia en el Inicio.
+  final emergencyFund = GlobalKey();
+
   /// FAB "+ Movimiento".
   final addMovimiento = GlobalKey();
 

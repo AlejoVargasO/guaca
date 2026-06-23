@@ -15,6 +15,9 @@ import 'package:guaca/features/dashboard/presentation/widgets/buckets_summary_ca
 import 'package:guaca/features/dashboard/presentation/widgets/debt_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/month_flow_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/recent_transactions_card.dart';
+import 'package:guaca/features/emergency/presentation/emergency_fund_screen.dart';
+import 'package:guaca/features/emergency/presentation/emergency_providers.dart';
+import 'package:guaca/features/emergency/presentation/widgets/emergency_fund_card.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
@@ -114,6 +117,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       // anclados a la ventana del mes viejo (N10, N46).
       ref.invalidate(derivedMonthlyIncomeProvider);
       ref.invalidate(monthlyFlowProvider);
+      // Ancla DateTime.now() al construir (ventana de 3 meses de necesidades):
+      // sin esto, tras cruzar el mes el fondo seguiría con la ventana vieja.
+      ref.invalidate(emergencyFundProvider);
       ref.invalidate(usuraConsumoProvider);
       ref.invalidate(usuraBajoMontoProvider);
       ref.invalidate(uvtProvider);
@@ -193,6 +199,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 onSeeAll: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => const ReportsScreen()),
                 ),
+              ),
+              const SizedBox(height: 12),
+              EmergencyFundCard(
+                key: tutKeys.emergencyFund,
+                onSeeAll: () => EmergencyFundScreen.open(context),
               ),
               if (budgetHighlight != null) ...[
                 const SizedBox(height: 12),

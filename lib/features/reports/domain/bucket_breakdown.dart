@@ -206,3 +206,16 @@ BucketReport computeBucketReport({
     preset: preset,
   );
 }
+
+/// Total de gastos del periodo en categorías de cubo "necesidad". Es la base del
+/// fondo de emergencia (gastos esenciales × N meses de cobertura).
+int needExpenseTotal(Iterable<TransactionView> views) {
+  var total = 0;
+  for (final v in views) {
+    if (v.transaction.type == TransactionType.expense &&
+        v.category?.bucket == CategoryBucket.need) {
+      total += v.transaction.amount;
+    }
+  }
+  return total;
+}

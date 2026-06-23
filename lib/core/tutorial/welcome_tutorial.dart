@@ -234,6 +234,14 @@ abstract final class WelcomeTutorial {
             'ajustado.',
       ),
       _Step(
+        key: k.emergencyFund,
+        align: ContentAlign.bottom,
+        title: 'Tu fondo de emergencia',
+        body: 'Tu colchón para imprevistos. Lo calculamos solos: tus gastos '
+            'esenciales (necesidades) por varios meses. Liga una cuenta de ahorro '
+            'y ve tu avance hacia la meta.',
+      ),
+      _Step(
         key: k.recurrences,
         align: ContentAlign.top,
         title: 'Pagos que se repiten',
