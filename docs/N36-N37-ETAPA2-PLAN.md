@@ -1,7 +1,12 @@
 # N36/N37 — Etapa 2: plan de ejecución (el corazón de la unificación)
 
-> **Estado:** plan listo, **sin implementar**. Diseñado el 2026-06-23 para ejecutarse en una
-> sesión fresca. Lee primero `docs/N36-N37-UNIFICACION.md` (la decisión y el modelo).
+> **Estado:** ✅ **IMPLEMENTADA** (2026-06-23) en 6 sub-pasos commiteados a `main`
+> (`4711f2e` esquema+migración 2a · `f581e6b` lecturas/joins · `6f05b64` repo lado-tarjeta ·
+> `0893ed8` UI de captura · `c45dcda` Tu dinero+migración 2b+retiro de tarjetaCredito+abono ·
+> sub-paso 6 limpieza/tutorial/review). Esquema en **v12**. Lección de la doc de drift: en
+> `TableMigration`, las columnas **nuevas** (aunque sean nullable) DEBEN ir en `newColumns` o
+> la copia intenta leerlas de la tabla vieja (`no such column`). Lee `docs/N36-N37-UNIFICACION.md`
+> (la decisión y el modelo). El texto que sigue es el plan original.
 > **Objetivo:** la tarjeta vive solo como `Credit`. Un `Transaction` puede tener como "lado" una
 > cuenta **o** una tarjeta-`Credit`. "Tu dinero" = activos − deudas. Migrar las cuentas-tarjeta
 > existentes a `Credit` sin perder historial.
@@ -53,6 +58,14 @@ Usar `m.alterTable(TableMigration(transactions, ...))` de Drift (recrea preserva
   `accountId` NULL + `creditId`.
 
 ### 2b. Migrar cuentas-tarjeta existentes → `Credit`
+
+> **Decisiones best-effort de la migración 2b (implementadas, sin usuarios en producción):**
+> sus **reglas recurrentes** se **borran** (`recurring_rules.accountId` es FK NOT NULL y el
+> modelo de recurrencias no soporta tarjeta; el usuario las recrea como gasto recurrente desde
+> una cuenta); sus **metas** ligadas se **desligan** (`goals.account_id` → NULL, a mano porque las
+> FKs van apagadas en la migración); un **transfer con la tarjeta como ORIGEN** (avance de
+> efectivo) se reasigna a `creditId` y `_applyMovement` lo trata como "la deuda sube" (reversible).
+
 Para cada `Account` con `type = tarjetaCredito`:
 1. Crear un `Credit(type: creditCard, name: cuenta.name, currentBalance: cuenta.balance,
    institutionCode: cuenta.institutionCode, tasaEa: <default>, isPaid: false)`. **Falta dato:** la

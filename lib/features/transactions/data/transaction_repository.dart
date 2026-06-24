@@ -302,8 +302,13 @@ class TransactionRepository {
     int? toCreditId,
   ) async {
     if (type == TransactionType.transfer) {
-      // Origen: siempre una cuenta, pierde el monto.
-      if (accountId != null) await _applyDelta(accountId, -amount * sign);
+      // Origen: una cuenta (pierde el monto) o —caso raro de un avance de efectivo
+      // heredado de la migración, una tarjeta como origen— su deuda SUBE.
+      if (accountId != null) {
+        await _applyDelta(accountId, -amount * sign);
+      } else if (creditId != null) {
+        await _applyCreditDelta(creditId, amount * sign);
+      }
       // Destino: otra cuenta (recibe) o una tarjeta (se abona → baja la deuda).
       if (toAccountId != null) {
         await _applyDelta(toAccountId, amount * sign);
@@ -349,16 +354,28 @@ class TransactionRepository {
 
   /// Aplica un cambio a la DEUDA de una tarjeta-`Credit` (`currentBalance`),
   /// dentro de la transacción de BD que ya abrió quien llama. [debtDelta] > 0 sube
-  /// la deuda (un gasto con tarjeta); < 0 la baja (un pago o reembolso). La deuda
-  /// no baja de 0 (un pago de más no genera saldo a favor aquí; la UI de abono lo
-  /// limita al saldo). Al quedar en 0 marca la tarjeta saldada (isPaid/settledAt),
-  /// como `registerPayment`; si vuelve a deber, la reactiva (como `reopen`).
+  /// la deuda (un gasto con tarjeta); < 0 la baja (un pago o reembolso). Al quedar
+  /// en 0 marca la tarjeta saldada (isPaid/settledAt), como `registerPayment`; si
+  /// vuelve a deber, la reactiva (como `reopen`).
+  ///
+  /// **Rechaza** (no capa) una operación que bajaría la deuda por debajo de 0: un
+  /// pago/reembolso por encima de la deuda no genera saldo a favor en este modelo.
+  /// Capar en silencio perdía el sobrante y al **revertir** (borrar/editar) dejaba
+  /// dinero fantasma — la deuda crecía en vez de restaurarse, rompiendo la
+  /// reversibilidad. Como va dentro de `_db.transaction`, el throw hace rollback
+  /// atómico. Es defensa en datos: la UI de abono ya limita el monto a la deuda.
   Future<void> _applyCreditDelta(int creditId, int debtDelta) async {
     final credit = await (_db.select(_db.credits)
           ..where((c) => c.id.equals(creditId)))
         .getSingle();
-    final raw = credit.currentBalance + debtDelta;
-    final newBalance = raw < 0 ? 0 : raw;
+    final newBalance = credit.currentBalance + debtDelta;
+    if (newBalance < 0) {
+      throw ArgumentError.value(
+          debtDelta,
+          'debtDelta',
+          'La operación bajaría la deuda de la tarjeta por debajo de 0 '
+              '(deuda actual: ${credit.currentBalance})');
+    }
     final paid = newBalance == 0;
     await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
       CreditsCompanion(

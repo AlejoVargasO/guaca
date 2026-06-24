@@ -603,4 +603,48 @@ void main() {
       throwsA(isA<Exception>()),
     );
   });
+
+  test('rechaza un pago que excede la deuda de la tarjeta (sin capar)',
+      () async {
+    final cardId = await makeCard(debt: 50000);
+    // Pagar 80.000 cuando se deben 50.000: se RECHAZA (capar perdería el sobrante
+    // y rompería la reversibilidad al borrar/editar). Defensa en datos.
+    expect(
+      () => repo.createTransfer(
+        amount: 80000,
+        fromAccountId: accountId,
+        toCreditId: cardId,
+        date: DateTime(2026, 6, 1),
+      ),
+      throwsArgumentError,
+    );
+    // Rollback atómico: ni la deuda ni el saldo de la cuenta cambian.
+    expect(await debtOf(cardId), 50000);
+    expect(await balanceOf(accountId), 100000);
+  });
+
+  test('borrar un avance de efectivo (transfer desde tarjeta) revierte ambos lados',
+      () async {
+    // Un avance de efectivo: la tarjeta presta y la cuenta recibe. La UI no lo
+    // crea (el origen de una transferencia es siempre una cuenta); lo deja la
+    // migración 2b al reasignar un transfer viejo con la tarjeta como origen.
+    // Insertamos el estado ya aplicado (deuda +60k, cuenta +60k) y verificamos
+    // que _applyMovement lo revierte al borrar.
+    final cardId = await makeCard(debt: 160000); // 100k previa + 60k del avance
+    await (db.update(db.accounts)..where((a) => a.id.equals(accountId)))
+        .write(const AccountsCompanion(balance: Value(160000)));
+    final avanceId = await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.transfer,
+            amount: 60000,
+            creditId: Value(cardId), // origen: la tarjeta (avance)
+            toAccountId: Value(accountId), // destino: la cuenta
+            date: DateTime(2026, 6, 1),
+          ),
+        );
+
+    await repo.deleteTransaction(avanceId);
+    expect(await debtOf(cardId), 100000); // revierte el avance (160k − 60k)
+    expect(await balanceOf(accountId), 100000); // 160k − 60k
+  });
 }

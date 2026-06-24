@@ -184,8 +184,19 @@ class CreditRepository {
     );
   }
 
-  /// Borra un crédito de forma permanente.
-  Future<void> deleteCredit(int id) {
-    return (_db.delete(_db.credits)..where((c) => c.id.equals(id))).go();
+  /// Borra un crédito de forma permanente. **No** se puede si tiene movimientos
+  /// (gastos cargados con `credit_id` o pagos recibidos con `to_credit_id`):
+  /// borraría su historial y el FK RESTRICT de `credit_id` lo impediría con una
+  /// SqliteException cruda. En ese caso lanza un [StateError] claro para que la UI
+  /// avise; una tarjeta con movimientos se salda/archiva, no se borra.
+  Future<void> deleteCredit(int id) async {
+    final hasTx = await (_db.select(_db.transactions)
+          ..where((t) => t.creditId.equals(id) | t.toCreditId.equals(id))
+          ..limit(1))
+        .get();
+    if (hasTx.isNotEmpty) {
+      throw StateError('La tarjeta tiene movimientos registrados');
+    }
+    await (_db.delete(_db.credits)..where((c) => c.id.equals(id))).go();
   }
 }

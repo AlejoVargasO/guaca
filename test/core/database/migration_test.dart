@@ -573,6 +573,16 @@ void main() {
               date: DateTime(2026, 6, 2),
             ),
           );
+      // Un avance de efectivo: transfer DESDE la cuenta-tarjeta hacia el banco.
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 40000,
+              accountId: Value(cardAccId), // origen: la cuenta-tarjeta
+              toAccountId: Value(bankId),
+              date: DateTime(2026, 6, 3),
+            ),
+          );
 
       // "Rebajar" a v11 (drop de las columnas de la v12 + versión).
       await db.customStatement('PRAGMA foreign_keys = OFF');
@@ -604,12 +614,17 @@ void main() {
           txs.singleWhere((t) => t.type == TransactionType.expense);
       expect(gasto.accountId, isNull);
       expect(gasto.creditId, card.id);
-      // El pago conserva su origen (banco) y su destino pasa a la tarjeta.
-      final pago =
-          txs.singleWhere((t) => t.type == TransactionType.transfer);
+      // El pago (banco → tarjeta) conserva su origen y su destino pasa a la tarjeta.
+      final pago = txs.singleWhere((t) => t.toCreditId != null);
       expect(pago.accountId, bankId);
       expect(pago.toAccountId, isNull);
       expect(pago.toCreditId, card.id);
+      // El avance (tarjeta → banco) reasigna su ORIGEN a la tarjeta (creditId).
+      final avance = txs.singleWhere(
+          (t) => t.type == TransactionType.transfer && t.toCreditId == null);
+      expect(avance.accountId, isNull);
+      expect(avance.creditId, card.id);
+      expect(avance.toAccountId, bankId);
 
       await db.close();
     } finally {

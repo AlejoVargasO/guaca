@@ -168,16 +168,16 @@ abstract final class WelcomeTutorial {
         key: k.balanceHero,
         align: ContentAlign.bottom,
         title: 'Tu dinero',
-        body: 'Tu saldo total, sumando todas tus cuentas. El número que importa '
-            'de un vistazo.',
+        body: 'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
+            'créditos restan. El número que importa de un vistazo.',
       ),
       _Step(
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso, un gasto o una '
-            'transferencia entre tus cuentas (un retiro, pagar la tarjeta) en '
-            'segundos.',
+        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (puedes pagar con '
+            'una tarjeta), o una transferencia entre tus cuentas (un retiro, '
+            'pagar la tarjeta), en segundos.',
       ),
       const _Step(
         navIndex: 1,
@@ -202,8 +202,9 @@ abstract final class WelcomeTutorial {
         navIndex: 4,
         align: ContentAlign.top,
         title: 'Cuentas',
-        body: 'Tu efectivo, banco y tarjetas. El saldo de cada una alimenta “Tu '
-            'dinero”. Repite este tour cuando quieras desde Ajustes.',
+        body: 'Tu efectivo, banco y billeteras (tus tarjetas viven en Deudas). El '
+            'saldo de cada una alimenta “Tu dinero”. Repite este tour cuando '
+            'quieras desde Ajustes.',
       ),
     ];
   }
@@ -214,8 +215,8 @@ abstract final class WelcomeTutorial {
         key: k.balanceHero,
         align: ContentAlign.bottom,
         title: 'Tu dinero',
-        body: 'Tu saldo total, sumando todas tus cuentas. Una tarjeta de crédito '
-            'resta (es deuda); el resto suma.',
+        body: 'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
+            'créditos restan. Un solo número honesto.',
       ),
       _Step(
         key: k.monthFlow,
@@ -261,9 +262,9 @@ abstract final class WelcomeTutorial {
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta, '
-            'categoría), o una transferencia entre cuentas: un retiro de '
-            'efectivo o el pago de la tarjeta, sin inflar tus gastos.',
+        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta o '
+            'tarjeta, categoría), o una transferencia: un retiro de efectivo o el '
+            'pago de la tarjeta, sin inflar tus gastos.',
       ),
       _Step(
         key: k.reportsButton,
@@ -304,8 +305,8 @@ abstract final class WelcomeTutorial {
         navIndex: 4,
         align: ContentAlign.top,
         title: 'Cuentas',
-        body: 'Tu efectivo, banco, billeteras y tarjetas. El saldo de cada una '
-            'alimenta “Tu dinero”.',
+        body: 'Tu efectivo, banco y billeteras. El saldo de cada una alimenta “Tu '
+            'dinero”. (Tus tarjetas de crédito viven en Deudas.)',
       ),
       _Step(
         key: k.settingsButton,

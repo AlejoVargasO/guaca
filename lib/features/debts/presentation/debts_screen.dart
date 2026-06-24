@@ -193,7 +193,18 @@ class DebtsScreen extends ConsumerWidget {
       }
     } else if (action == 'delete') {
       if (await _confirmDelete(context, credit.name)) {
-        await repo.deleteCredit(credit.id);
+        try {
+          await repo.deleteCredit(credit.id);
+        } on StateError {
+          // Una tarjeta con movimientos no se borra (FK RESTRICT): avisamos en
+          // vez de dejar caer la excepción cruda y crashear la app.
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('No se puede eliminar: tiene movimientos. Salda la '
+                  'deuda para archivarla.'),
+            ));
+          }
+        }
       }
     }
   }
@@ -445,8 +456,12 @@ class _CardPaymentDialogState extends State<_CardPaymentDialog> {
             initialValue: _accountId,
             decoration: const InputDecoration(labelText: 'Pagar desde'),
             items: [
+              // Muestra el saldo de cada cuenta para saber de cuál sale el dinero.
               for (final a in widget.accounts)
-                DropdownMenuItem(value: a.id, child: Text(a.name)),
+                DropdownMenuItem(
+                  value: a.id,
+                  child: Text('${a.name} · ${Money(a.balance).format()}'),
+                ),
             ],
             onChanged: (v) => setState(() => _accountId = v ?? _accountId),
           ),
@@ -457,8 +472,9 @@ class _CardPaymentDialogState extends State<_CardPaymentDialog> {
             decoration: InputDecoration(
               prefixText: r'$ ',
               labelText: 'Monto',
+              // La DEUDA de la tarjeta (cuánto se debe), no el saldo de la cuenta.
               helperText:
-                  'Saldo: ${Money(widget.credit.currentBalance).format()}',
+                  'Deuda: ${Money(widget.credit.currentBalance).format()}',
             ),
             keyboardType: TextInputType.number,
             inputFormatters: [ThousandsSeparatorInputFormatter()],
