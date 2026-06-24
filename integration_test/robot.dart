@@ -10,6 +10,7 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/transactions/data/transaction_repository.dart';
 import 'package:guaca/main.dart' show GuacaApp;
@@ -24,10 +25,12 @@ import 'package:guaca/main.dart' show GuacaApp;
 /// estado conocido (mismas cuentas, mismos movimientos) sin tocar la BD real del
 /// dispositivo. Para tu propio escenario, pásale una BD distinta a [pumpGuaca].
 
-/// Construye una BD en memoria con datos de demo: 3 cuentas (banco, efectivo y
-/// una tarjeta con deuda), un salario, un gasto y **dos transferencias** (un
-/// retiro de cajero y el pago de la tarjeta). El tour de bienvenida queda marcado
-/// como visto para que no interrumpa las capturas.
+/// Construye una BD en memoria con datos de demo: 2 cuentas (banco y efectivo) y
+/// una **tarjeta de crédito** que vive como `Credit` (deuda con cupo, N36/N37);
+/// un salario, un gasto desde el banco, un retiro de cajero (transferencia), un
+/// **gasto con la tarjeta** (sube la deuda) y un **pago de la tarjeta** desde el
+/// banco (baja banco y deuda). El tour de bienvenida queda marcado como visto para
+/// que no interrumpa las capturas.
 Future<AppDatabase> seededDemoDatabase() async {
   final db = AppDatabase(NativeDatabase.memory());
 
@@ -47,11 +50,14 @@ Future<AppDatabase> seededDemoDatabase() async {
   final efectivo = await db.into(db.accounts).insert(
         AccountsCompanion.insert(name: 'Efectivo', type: AccountType.efectivo),
       );
-  final visa = await db.into(db.accounts).insert(AccountsCompanion.insert(
+  // La tarjeta vive como Credit (deuda con cupo), no como cuenta (N36/N37).
+  final visa = await db.into(db.credits).insert(CreditsCompanion.insert(
+        type: CreditType.creditCard,
         name: 'Visa',
-        type: AccountType.tarjetaCredito,
         institutionCode: const drift.Value('bancolombia'),
-        balance: const drift.Value(800000), // deuda inicial
+        currentBalance: 800000, // deuda inicial
+        tasaEa: 0.2879,
+        creditLimit: const drift.Value(3000000),
       ));
 
   final cats = await db.select(db.categories).get();
@@ -80,10 +86,19 @@ Future<AppDatabase> seededDemoDatabase() async {
       toAccountId: efectivo,
       date: DateTime(2026, 6, 5),
       note: 'Retiro cajero');
+  // Un gasto CON la tarjeta: sube su deuda y cuenta como gasto con categoría.
+  await repo.createTransaction(
+      type: TransactionType.expense,
+      amount: 150000,
+      creditId: visa,
+      categoryId: foodCat,
+      date: DateTime(2026, 6, 7),
+      note: 'Compra con Visa');
+  // El pago de la tarjeta desde el banco: baja el banco y la deuda (no infla el flujo).
   await repo.createTransfer(
       amount: 300000,
       fromAccountId: banco,
-      toAccountId: visa,
+      toCreditId: visa,
       date: DateTime(2026, 6, 8),
       note: 'Pago Visa');
 
