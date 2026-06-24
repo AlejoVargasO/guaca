@@ -2285,6 +2285,800 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
   }
 }
 
+class $InstallmentPurchasesTable extends InstallmentPurchases
+    with TableInfo<$InstallmentPurchasesTable, InstallmentPurchase> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InstallmentPurchasesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _creditIdMeta = const VerificationMeta(
+    'creditId',
+  );
+  @override
+  late final GeneratedColumn<int> creditId = GeneratedColumn<int>(
+    'credit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credits (id)',
+    ),
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 60,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id)',
+    ),
+  );
+  static const VerificationMeta _principalMeta = const VerificationMeta(
+    'principal',
+  );
+  @override
+  late final GeneratedColumn<int> principal = GeneratedColumn<int>(
+    'principal',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _installmentsMeta = const VerificationMeta(
+    'installments',
+  );
+  @override
+  late final GeneratedColumn<int> installments = GeneratedColumn<int>(
+    'installments',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _installmentsPaidMeta = const VerificationMeta(
+    'installmentsPaid',
+  );
+  @override
+  late final GeneratedColumn<int> installmentsPaid = GeneratedColumn<int>(
+    'installments_paid',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _tasaEaMeta = const VerificationMeta('tasaEa');
+  @override
+  late final GeneratedColumn<double> tasaEa = GeneratedColumn<double>(
+    'tasa_ea',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _purchaseDateMeta = const VerificationMeta(
+    'purchaseDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> purchaseDate = GeneratedColumn<DateTime>(
+    'purchase_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isSettledMeta = const VerificationMeta(
+    'isSettled',
+  );
+  @override
+  late final GeneratedColumn<bool> isSettled = GeneratedColumn<bool>(
+    'is_settled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_settled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _settledAtMeta = const VerificationMeta(
+    'settledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> settledAt = GeneratedColumn<DateTime>(
+    'settled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    creditId,
+    description,
+    categoryId,
+    principal,
+    installments,
+    installmentsPaid,
+    tasaEa,
+    purchaseDate,
+    isSettled,
+    settledAt,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'installment_purchases';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<InstallmentPurchase> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('credit_id')) {
+      context.handle(
+        _creditIdMeta,
+        creditId.isAcceptableOrUnknown(data['credit_id']!, _creditIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_creditIdMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('principal')) {
+      context.handle(
+        _principalMeta,
+        principal.isAcceptableOrUnknown(data['principal']!, _principalMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_principalMeta);
+    }
+    if (data.containsKey('installments')) {
+      context.handle(
+        _installmentsMeta,
+        installments.isAcceptableOrUnknown(
+          data['installments']!,
+          _installmentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_installmentsMeta);
+    }
+    if (data.containsKey('installments_paid')) {
+      context.handle(
+        _installmentsPaidMeta,
+        installmentsPaid.isAcceptableOrUnknown(
+          data['installments_paid']!,
+          _installmentsPaidMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tasa_ea')) {
+      context.handle(
+        _tasaEaMeta,
+        tasaEa.isAcceptableOrUnknown(data['tasa_ea']!, _tasaEaMeta),
+      );
+    }
+    if (data.containsKey('purchase_date')) {
+      context.handle(
+        _purchaseDateMeta,
+        purchaseDate.isAcceptableOrUnknown(
+          data['purchase_date']!,
+          _purchaseDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_purchaseDateMeta);
+    }
+    if (data.containsKey('is_settled')) {
+      context.handle(
+        _isSettledMeta,
+        isSettled.isAcceptableOrUnknown(data['is_settled']!, _isSettledMeta),
+      );
+    }
+    if (data.containsKey('settled_at')) {
+      context.handle(
+        _settledAtMeta,
+        settledAt.isAcceptableOrUnknown(data['settled_at']!, _settledAtMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  InstallmentPurchase map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return InstallmentPurchase(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      creditId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}credit_id'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      ),
+      principal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}principal'],
+      )!,
+      installments: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}installments'],
+      )!,
+      installmentsPaid: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}installments_paid'],
+      )!,
+      tasaEa: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}tasa_ea'],
+      )!,
+      purchaseDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}purchase_date'],
+      )!,
+      isSettled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_settled'],
+      )!,
+      settledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}settled_at'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $InstallmentPurchasesTable createAlias(String alias) {
+    return $InstallmentPurchasesTable(attachedDatabase, alias);
+  }
+}
+
+class InstallmentPurchase extends DataClass
+    implements Insertable<InstallmentPurchase> {
+  final int id;
+
+  /// Tarjeta que carga la compra. NOT NULL: un plan siempre pertenece a una
+  /// tarjeta. Sin `onDelete` (RESTRICT): una tarjeta con planes **no se borra**,
+  /// se archiva; borrarla dejaría planes huérfanos. El repo lo valida con un
+  /// mensaje claro, y el FK es la red de seguridad.
+  final int creditId;
+
+  /// Lo que se compró: "Nevera", "Computador".
+  final String description;
+
+  /// Categoría de las cuotas, para que cuenten en presupuestos y cubos 50/30/20.
+  /// Nullable: el usuario puede dejarla sin clasificar.
+  final int? categoryId;
+
+  /// Monto TOTAL de la compra, en pesos enteros. Base del calendario de cuotas.
+  final int principal;
+
+  /// Número total de cuotas (N).
+  final int installments;
+
+  /// Cuántas cuotas se han pagado (0..installments). Avanza con cada pago de
+  /// cuota y se revierte al borrar/editar ese pago. El pendiente se deriva de
+  /// aquí con el calendario de amortización.
+  final int installmentsPaid;
+
+  /// Tasa efectiva ANUAL como fracción (misma convención que Credits). **0 = MSI**
+  /// (meses sin intereses); > 0 = compra diferida con interés.
+  final double tasaEa;
+
+  /// Fecha de la compra. Ancla para la previsión de "próxima cuota".
+  final DateTime purchaseDate;
+
+  /// Pagadas las N cuotas → plan saldado (ya no suma al pendiente ni al cupo).
+  final bool isSettled;
+  final DateTime? settledAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const InstallmentPurchase({
+    required this.id,
+    required this.creditId,
+    required this.description,
+    this.categoryId,
+    required this.principal,
+    required this.installments,
+    required this.installmentsPaid,
+    required this.tasaEa,
+    required this.purchaseDate,
+    required this.isSettled,
+    this.settledAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['credit_id'] = Variable<int>(creditId);
+    map['description'] = Variable<String>(description);
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<int>(categoryId);
+    }
+    map['principal'] = Variable<int>(principal);
+    map['installments'] = Variable<int>(installments);
+    map['installments_paid'] = Variable<int>(installmentsPaid);
+    map['tasa_ea'] = Variable<double>(tasaEa);
+    map['purchase_date'] = Variable<DateTime>(purchaseDate);
+    map['is_settled'] = Variable<bool>(isSettled);
+    if (!nullToAbsent || settledAt != null) {
+      map['settled_at'] = Variable<DateTime>(settledAt);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  InstallmentPurchasesCompanion toCompanion(bool nullToAbsent) {
+    return InstallmentPurchasesCompanion(
+      id: Value(id),
+      creditId: Value(creditId),
+      description: Value(description),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      principal: Value(principal),
+      installments: Value(installments),
+      installmentsPaid: Value(installmentsPaid),
+      tasaEa: Value(tasaEa),
+      purchaseDate: Value(purchaseDate),
+      isSettled: Value(isSettled),
+      settledAt: settledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(settledAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory InstallmentPurchase.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return InstallmentPurchase(
+      id: serializer.fromJson<int>(json['id']),
+      creditId: serializer.fromJson<int>(json['creditId']),
+      description: serializer.fromJson<String>(json['description']),
+      categoryId: serializer.fromJson<int?>(json['categoryId']),
+      principal: serializer.fromJson<int>(json['principal']),
+      installments: serializer.fromJson<int>(json['installments']),
+      installmentsPaid: serializer.fromJson<int>(json['installmentsPaid']),
+      tasaEa: serializer.fromJson<double>(json['tasaEa']),
+      purchaseDate: serializer.fromJson<DateTime>(json['purchaseDate']),
+      isSettled: serializer.fromJson<bool>(json['isSettled']),
+      settledAt: serializer.fromJson<DateTime?>(json['settledAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'creditId': serializer.toJson<int>(creditId),
+      'description': serializer.toJson<String>(description),
+      'categoryId': serializer.toJson<int?>(categoryId),
+      'principal': serializer.toJson<int>(principal),
+      'installments': serializer.toJson<int>(installments),
+      'installmentsPaid': serializer.toJson<int>(installmentsPaid),
+      'tasaEa': serializer.toJson<double>(tasaEa),
+      'purchaseDate': serializer.toJson<DateTime>(purchaseDate),
+      'isSettled': serializer.toJson<bool>(isSettled),
+      'settledAt': serializer.toJson<DateTime?>(settledAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  InstallmentPurchase copyWith({
+    int? id,
+    int? creditId,
+    String? description,
+    Value<int?> categoryId = const Value.absent(),
+    int? principal,
+    int? installments,
+    int? installmentsPaid,
+    double? tasaEa,
+    DateTime? purchaseDate,
+    bool? isSettled,
+    Value<DateTime?> settledAt = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => InstallmentPurchase(
+    id: id ?? this.id,
+    creditId: creditId ?? this.creditId,
+    description: description ?? this.description,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    principal: principal ?? this.principal,
+    installments: installments ?? this.installments,
+    installmentsPaid: installmentsPaid ?? this.installmentsPaid,
+    tasaEa: tasaEa ?? this.tasaEa,
+    purchaseDate: purchaseDate ?? this.purchaseDate,
+    isSettled: isSettled ?? this.isSettled,
+    settledAt: settledAt.present ? settledAt.value : this.settledAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  InstallmentPurchase copyWithCompanion(InstallmentPurchasesCompanion data) {
+    return InstallmentPurchase(
+      id: data.id.present ? data.id.value : this.id,
+      creditId: data.creditId.present ? data.creditId.value : this.creditId,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      principal: data.principal.present ? data.principal.value : this.principal,
+      installments: data.installments.present
+          ? data.installments.value
+          : this.installments,
+      installmentsPaid: data.installmentsPaid.present
+          ? data.installmentsPaid.value
+          : this.installmentsPaid,
+      tasaEa: data.tasaEa.present ? data.tasaEa.value : this.tasaEa,
+      purchaseDate: data.purchaseDate.present
+          ? data.purchaseDate.value
+          : this.purchaseDate,
+      isSettled: data.isSettled.present ? data.isSettled.value : this.isSettled,
+      settledAt: data.settledAt.present ? data.settledAt.value : this.settledAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InstallmentPurchase(')
+          ..write('id: $id, ')
+          ..write('creditId: $creditId, ')
+          ..write('description: $description, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('principal: $principal, ')
+          ..write('installments: $installments, ')
+          ..write('installmentsPaid: $installmentsPaid, ')
+          ..write('tasaEa: $tasaEa, ')
+          ..write('purchaseDate: $purchaseDate, ')
+          ..write('isSettled: $isSettled, ')
+          ..write('settledAt: $settledAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    creditId,
+    description,
+    categoryId,
+    principal,
+    installments,
+    installmentsPaid,
+    tasaEa,
+    purchaseDate,
+    isSettled,
+    settledAt,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InstallmentPurchase &&
+          other.id == this.id &&
+          other.creditId == this.creditId &&
+          other.description == this.description &&
+          other.categoryId == this.categoryId &&
+          other.principal == this.principal &&
+          other.installments == this.installments &&
+          other.installmentsPaid == this.installmentsPaid &&
+          other.tasaEa == this.tasaEa &&
+          other.purchaseDate == this.purchaseDate &&
+          other.isSettled == this.isSettled &&
+          other.settledAt == this.settledAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class InstallmentPurchasesCompanion
+    extends UpdateCompanion<InstallmentPurchase> {
+  final Value<int> id;
+  final Value<int> creditId;
+  final Value<String> description;
+  final Value<int?> categoryId;
+  final Value<int> principal;
+  final Value<int> installments;
+  final Value<int> installmentsPaid;
+  final Value<double> tasaEa;
+  final Value<DateTime> purchaseDate;
+  final Value<bool> isSettled;
+  final Value<DateTime?> settledAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const InstallmentPurchasesCompanion({
+    this.id = const Value.absent(),
+    this.creditId = const Value.absent(),
+    this.description = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.principal = const Value.absent(),
+    this.installments = const Value.absent(),
+    this.installmentsPaid = const Value.absent(),
+    this.tasaEa = const Value.absent(),
+    this.purchaseDate = const Value.absent(),
+    this.isSettled = const Value.absent(),
+    this.settledAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  InstallmentPurchasesCompanion.insert({
+    this.id = const Value.absent(),
+    required int creditId,
+    required String description,
+    this.categoryId = const Value.absent(),
+    required int principal,
+    required int installments,
+    this.installmentsPaid = const Value.absent(),
+    this.tasaEa = const Value.absent(),
+    required DateTime purchaseDate,
+    this.isSettled = const Value.absent(),
+    this.settledAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : creditId = Value(creditId),
+       description = Value(description),
+       principal = Value(principal),
+       installments = Value(installments),
+       purchaseDate = Value(purchaseDate);
+  static Insertable<InstallmentPurchase> custom({
+    Expression<int>? id,
+    Expression<int>? creditId,
+    Expression<String>? description,
+    Expression<int>? categoryId,
+    Expression<int>? principal,
+    Expression<int>? installments,
+    Expression<int>? installmentsPaid,
+    Expression<double>? tasaEa,
+    Expression<DateTime>? purchaseDate,
+    Expression<bool>? isSettled,
+    Expression<DateTime>? settledAt,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (creditId != null) 'credit_id': creditId,
+      if (description != null) 'description': description,
+      if (categoryId != null) 'category_id': categoryId,
+      if (principal != null) 'principal': principal,
+      if (installments != null) 'installments': installments,
+      if (installmentsPaid != null) 'installments_paid': installmentsPaid,
+      if (tasaEa != null) 'tasa_ea': tasaEa,
+      if (purchaseDate != null) 'purchase_date': purchaseDate,
+      if (isSettled != null) 'is_settled': isSettled,
+      if (settledAt != null) 'settled_at': settledAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  InstallmentPurchasesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? creditId,
+    Value<String>? description,
+    Value<int?>? categoryId,
+    Value<int>? principal,
+    Value<int>? installments,
+    Value<int>? installmentsPaid,
+    Value<double>? tasaEa,
+    Value<DateTime>? purchaseDate,
+    Value<bool>? isSettled,
+    Value<DateTime?>? settledAt,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return InstallmentPurchasesCompanion(
+      id: id ?? this.id,
+      creditId: creditId ?? this.creditId,
+      description: description ?? this.description,
+      categoryId: categoryId ?? this.categoryId,
+      principal: principal ?? this.principal,
+      installments: installments ?? this.installments,
+      installmentsPaid: installmentsPaid ?? this.installmentsPaid,
+      tasaEa: tasaEa ?? this.tasaEa,
+      purchaseDate: purchaseDate ?? this.purchaseDate,
+      isSettled: isSettled ?? this.isSettled,
+      settledAt: settledAt ?? this.settledAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (creditId.present) {
+      map['credit_id'] = Variable<int>(creditId.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (principal.present) {
+      map['principal'] = Variable<int>(principal.value);
+    }
+    if (installments.present) {
+      map['installments'] = Variable<int>(installments.value);
+    }
+    if (installmentsPaid.present) {
+      map['installments_paid'] = Variable<int>(installmentsPaid.value);
+    }
+    if (tasaEa.present) {
+      map['tasa_ea'] = Variable<double>(tasaEa.value);
+    }
+    if (purchaseDate.present) {
+      map['purchase_date'] = Variable<DateTime>(purchaseDate.value);
+    }
+    if (isSettled.present) {
+      map['is_settled'] = Variable<bool>(isSettled.value);
+    }
+    if (settledAt.present) {
+      map['settled_at'] = Variable<DateTime>(settledAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InstallmentPurchasesCompanion(')
+          ..write('id: $id, ')
+          ..write('creditId: $creditId, ')
+          ..write('description: $description, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('principal: $principal, ')
+          ..write('installments: $installments, ')
+          ..write('installmentsPaid: $installmentsPaid, ')
+          ..write('tasaEa: $tasaEa, ')
+          ..write('purchaseDate: $purchaseDate, ')
+          ..write('isSettled: $isSettled, ')
+          ..write('settledAt: $settledAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TransactionsTable extends Transactions
     with TableInfo<$TransactionsTable, Transaction> {
   @override
@@ -2392,6 +3186,19 @@ class $TransactionsTable extends Transactions
       'REFERENCES categories (id)',
     ),
   );
+  static const VerificationMeta _installmentPurchaseIdMeta =
+      const VerificationMeta('installmentPurchaseId');
+  @override
+  late final GeneratedColumn<int> installmentPurchaseId = GeneratedColumn<int>(
+    'installment_purchase_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES installment_purchases (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _dateMeta = const VerificationMeta('date');
   @override
   late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
@@ -2455,6 +3262,7 @@ class $TransactionsTable extends Transactions
     creditId,
     toCreditId,
     categoryId,
+    installmentPurchaseId,
     date,
     recipientName,
     note,
@@ -2518,6 +3326,15 @@ class $TransactionsTable extends Transactions
       context.handle(
         _categoryIdMeta,
         categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('installment_purchase_id')) {
+      context.handle(
+        _installmentPurchaseIdMeta,
+        installmentPurchaseId.isAcceptableOrUnknown(
+          data['installment_purchase_id']!,
+          _installmentPurchaseIdMeta,
+        ),
       );
     }
     if (data.containsKey('date')) {
@@ -2598,6 +3415,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}category_id'],
       ),
+      installmentPurchaseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}installment_purchase_id'],
+      ),
       date: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}date'],
@@ -2662,6 +3483,15 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final int? toCreditId;
   final int? categoryId;
 
+  /// Cuando este `expense` es la **cuota de una compra a cuotas** (N36/N37 Etapa
+  /// 3): además de bajar el banco (lado `accountId`) y contar como gasto con su
+  /// categoría, **avanza el plan** (`installmentsPaid`), bajando su pendiente. Es
+  /// una etiqueta **ortogonal** al lado: la cuota tiene `accountId` (cuenta) y
+  /// `creditId` NULL, así que cumple la invariante de "exactamente un lado". Nula
+  /// salvo en una cuota. `SetNull` al borrar el plan: la cuota queda como un gasto
+  /// categorizado normal (se conserva el historial), igual que [toCreditId].
+  final int? installmentPurchaseId;
+
   /// Fecha del movimiento (la que importa para reportes/presupuestos).
   final DateTime date;
 
@@ -2681,6 +3511,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     this.creditId,
     this.toCreditId,
     this.categoryId,
+    this.installmentPurchaseId,
     required this.date,
     this.recipientName,
     this.note,
@@ -2711,6 +3542,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     }
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<int>(categoryId);
+    }
+    if (!nullToAbsent || installmentPurchaseId != null) {
+      map['installment_purchase_id'] = Variable<int>(installmentPurchaseId);
     }
     map['date'] = Variable<DateTime>(date);
     if (!nullToAbsent || recipientName != null) {
@@ -2744,6 +3578,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
+      installmentPurchaseId: installmentPurchaseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(installmentPurchaseId),
       date: Value(date),
       recipientName: recipientName == null && nullToAbsent
           ? const Value.absent()
@@ -2770,6 +3607,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       creditId: serializer.fromJson<int?>(json['creditId']),
       toCreditId: serializer.fromJson<int?>(json['toCreditId']),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
+      installmentPurchaseId: serializer.fromJson<int?>(
+        json['installmentPurchaseId'],
+      ),
       date: serializer.fromJson<DateTime>(json['date']),
       recipientName: serializer.fromJson<String?>(json['recipientName']),
       note: serializer.fromJson<String?>(json['note']),
@@ -2791,6 +3631,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'creditId': serializer.toJson<int?>(creditId),
       'toCreditId': serializer.toJson<int?>(toCreditId),
       'categoryId': serializer.toJson<int?>(categoryId),
+      'installmentPurchaseId': serializer.toJson<int?>(installmentPurchaseId),
       'date': serializer.toJson<DateTime>(date),
       'recipientName': serializer.toJson<String?>(recipientName),
       'note': serializer.toJson<String?>(note),
@@ -2808,6 +3649,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     Value<int?> creditId = const Value.absent(),
     Value<int?> toCreditId = const Value.absent(),
     Value<int?> categoryId = const Value.absent(),
+    Value<int?> installmentPurchaseId = const Value.absent(),
     DateTime? date,
     Value<String?> recipientName = const Value.absent(),
     Value<String?> note = const Value.absent(),
@@ -2822,6 +3664,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     creditId: creditId.present ? creditId.value : this.creditId,
     toCreditId: toCreditId.present ? toCreditId.value : this.toCreditId,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    installmentPurchaseId: installmentPurchaseId.present
+        ? installmentPurchaseId.value
+        : this.installmentPurchaseId,
     date: date ?? this.date,
     recipientName: recipientName.present
         ? recipientName.value
@@ -2846,6 +3691,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       categoryId: data.categoryId.present
           ? data.categoryId.value
           : this.categoryId,
+      installmentPurchaseId: data.installmentPurchaseId.present
+          ? data.installmentPurchaseId.value
+          : this.installmentPurchaseId,
       date: data.date.present ? data.date.value : this.date,
       recipientName: data.recipientName.present
           ? data.recipientName.value
@@ -2867,6 +3715,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('creditId: $creditId, ')
           ..write('toCreditId: $toCreditId, ')
           ..write('categoryId: $categoryId, ')
+          ..write('installmentPurchaseId: $installmentPurchaseId, ')
           ..write('date: $date, ')
           ..write('recipientName: $recipientName, ')
           ..write('note: $note, ')
@@ -2886,6 +3735,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     creditId,
     toCreditId,
     categoryId,
+    installmentPurchaseId,
     date,
     recipientName,
     note,
@@ -2904,6 +3754,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.creditId == this.creditId &&
           other.toCreditId == this.toCreditId &&
           other.categoryId == this.categoryId &&
+          other.installmentPurchaseId == this.installmentPurchaseId &&
           other.date == this.date &&
           other.recipientName == this.recipientName &&
           other.note == this.note &&
@@ -2920,6 +3771,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<int?> creditId;
   final Value<int?> toCreditId;
   final Value<int?> categoryId;
+  final Value<int?> installmentPurchaseId;
   final Value<DateTime> date;
   final Value<String?> recipientName;
   final Value<String?> note;
@@ -2934,6 +3786,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.creditId = const Value.absent(),
     this.toCreditId = const Value.absent(),
     this.categoryId = const Value.absent(),
+    this.installmentPurchaseId = const Value.absent(),
     this.date = const Value.absent(),
     this.recipientName = const Value.absent(),
     this.note = const Value.absent(),
@@ -2949,6 +3802,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.creditId = const Value.absent(),
     this.toCreditId = const Value.absent(),
     this.categoryId = const Value.absent(),
+    this.installmentPurchaseId = const Value.absent(),
     required DateTime date,
     this.recipientName = const Value.absent(),
     this.note = const Value.absent(),
@@ -2966,6 +3820,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? creditId,
     Expression<int>? toCreditId,
     Expression<int>? categoryId,
+    Expression<int>? installmentPurchaseId,
     Expression<DateTime>? date,
     Expression<String>? recipientName,
     Expression<String>? note,
@@ -2981,6 +3836,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (creditId != null) 'credit_id': creditId,
       if (toCreditId != null) 'to_credit_id': toCreditId,
       if (categoryId != null) 'category_id': categoryId,
+      if (installmentPurchaseId != null)
+        'installment_purchase_id': installmentPurchaseId,
       if (date != null) 'date': date,
       if (recipientName != null) 'recipient_name': recipientName,
       if (note != null) 'note': note,
@@ -2998,6 +3855,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<int?>? creditId,
     Value<int?>? toCreditId,
     Value<int?>? categoryId,
+    Value<int?>? installmentPurchaseId,
     Value<DateTime>? date,
     Value<String?>? recipientName,
     Value<String?>? note,
@@ -3013,6 +3871,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       creditId: creditId ?? this.creditId,
       toCreditId: toCreditId ?? this.toCreditId,
       categoryId: categoryId ?? this.categoryId,
+      installmentPurchaseId:
+          installmentPurchaseId ?? this.installmentPurchaseId,
       date: date ?? this.date,
       recipientName: recipientName ?? this.recipientName,
       note: note ?? this.note,
@@ -3050,6 +3910,11 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (categoryId.present) {
       map['category_id'] = Variable<int>(categoryId.value);
     }
+    if (installmentPurchaseId.present) {
+      map['installment_purchase_id'] = Variable<int>(
+        installmentPurchaseId.value,
+      );
+    }
     if (date.present) {
       map['date'] = Variable<DateTime>(date.value);
     }
@@ -3079,6 +3944,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('creditId: $creditId, ')
           ..write('toCreditId: $toCreditId, ')
           ..write('categoryId: $categoryId, ')
+          ..write('installmentPurchaseId: $installmentPurchaseId, ')
           ..write('date: $date, ')
           ..write('recipientName: $recipientName, ')
           ..write('note: $note, ')
@@ -6646,6 +7512,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AccountsTable accounts = $AccountsTable(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
   late final $CreditsTable credits = $CreditsTable(this);
+  late final $InstallmentPurchasesTable installmentPurchases =
+      $InstallmentPurchasesTable(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
   late final $FinancialParametersTable financialParameters =
       $FinancialParametersTable(this);
@@ -6664,6 +7532,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     accounts,
     categories,
     credits,
+    installmentPurchases,
     transactions,
     financialParameters,
     budgets,
@@ -6685,6 +7554,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'credits',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('transactions', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'installment_purchases',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('transactions', kind: UpdateKind.update)],
@@ -7377,6 +8253,31 @@ final class $$CategoriesTableReferences
     extends BaseReferences<_$AppDatabase, $CategoriesTable, Category> {
   $$CategoriesTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
+  static MultiTypedResultKey<
+    $InstallmentPurchasesTable,
+    List<InstallmentPurchase>
+  >
+  _installmentPurchasesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.installmentPurchases,
+        aliasName: 'categories__id__installment_purchases__category_id',
+      );
+
+  $$InstallmentPurchasesTableProcessedTableManager
+  get installmentPurchasesRefs {
+    final manager = $$InstallmentPurchasesTableTableManager(
+      $_db,
+      $_db.installmentPurchases,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _installmentPurchasesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TransactionsTable, List<Transaction>>
   _transactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.transactions,
@@ -7488,6 +8389,31 @@ class $$CategoriesTableFilterComposer
     column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> installmentPurchasesRefs(
+    Expression<bool> Function($$InstallmentPurchasesTableFilterComposer f) f,
+  ) {
+    final $$InstallmentPurchasesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.installmentPurchases,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InstallmentPurchasesTableFilterComposer(
+            $db: $db,
+            $table: $db.installmentPurchases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> transactionsRefs(
     Expression<bool> Function($$TransactionsTableFilterComposer f) f,
@@ -7656,6 +8582,32 @@ class $$CategoriesTableAnnotationComposer
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
+  Expression<T> installmentPurchasesRefs<T extends Object>(
+    Expression<T> Function($$InstallmentPurchasesTableAnnotationComposer a) f,
+  ) {
+    final $$InstallmentPurchasesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.installmentPurchases,
+          getReferencedColumn: (t) => t.categoryId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$InstallmentPurchasesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.installmentPurchases,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> transactionsRefs<T extends Object>(
     Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
   ) {
@@ -7746,6 +8698,7 @@ class $$CategoriesTableTableManager
           (Category, $$CategoriesTableReferences),
           Category,
           PrefetchHooks Function({
+            bool installmentPurchasesRefs,
             bool transactionsRefs,
             bool budgetsRefs,
             bool recurringRulesRefs,
@@ -7816,6 +8769,7 @@ class $$CategoriesTableTableManager
               .toList(),
           prefetchHooksCallback:
               ({
+                installmentPurchasesRefs = false,
                 transactionsRefs = false,
                 budgetsRefs = false,
                 recurringRulesRefs = false,
@@ -7823,6 +8777,7 @@ class $$CategoriesTableTableManager
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (installmentPurchasesRefs) db.installmentPurchases,
                     if (transactionsRefs) db.transactions,
                     if (budgetsRefs) db.budgets,
                     if (recurringRulesRefs) db.recurringRules,
@@ -7830,6 +8785,27 @@ class $$CategoriesTableTableManager
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (installmentPurchasesRefs)
+                        await $_getPrefetchedData<
+                          Category,
+                          $CategoriesTable,
+                          InstallmentPurchase
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._installmentPurchasesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).installmentPurchasesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (transactionsRefs)
                         await $_getPrefetchedData<
                           Category,
@@ -7914,6 +8890,7 @@ typedef $$CategoriesTableProcessedTableManager =
       (Category, $$CategoriesTableReferences),
       Category,
       PrefetchHooks Function({
+        bool installmentPurchasesRefs,
         bool transactionsRefs,
         bool budgetsRefs,
         bool recurringRulesRefs,
@@ -7969,6 +8946,29 @@ typedef $$CreditsTableUpdateCompanionBuilder =
 final class $$CreditsTableReferences
     extends BaseReferences<_$AppDatabase, $CreditsTable, Credit> {
   $$CreditsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<
+    $InstallmentPurchasesTable,
+    List<InstallmentPurchase>
+  >
+  _installmentPurchasesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.installmentPurchases,
+    aliasName: 'credits__id__installment_purchases__credit_id',
+  );
+
+  $$InstallmentPurchasesTableProcessedTableManager get installmentPurchases {
+    final manager = $$InstallmentPurchasesTableTableManager(
+      $_db,
+      $_db.installmentPurchases,
+    ).filter((f) => f.creditId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _installmentPurchasesTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 
   static MultiTypedResultKey<$TransactionsTable, List<Transaction>>
   _cardChargesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
@@ -8121,6 +9121,31 @@ class $$CreditsTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> installmentPurchases(
+    Expression<bool> Function($$InstallmentPurchasesTableFilterComposer f) f,
+  ) {
+    final $$InstallmentPurchasesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.installmentPurchases,
+      getReferencedColumn: (t) => t.creditId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InstallmentPurchasesTableFilterComposer(
+            $db: $db,
+            $table: $db.installmentPurchases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> cardCharges(
     Expression<bool> Function($$TransactionsTableFilterComposer f) f,
@@ -8371,6 +9396,32 @@ class $$CreditsTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  Expression<T> installmentPurchases<T extends Object>(
+    Expression<T> Function($$InstallmentPurchasesTableAnnotationComposer a) f,
+  ) {
+    final $$InstallmentPurchasesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.installmentPurchases,
+          getReferencedColumn: (t) => t.creditId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$InstallmentPurchasesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.installmentPurchases,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> cardCharges<T extends Object>(
     Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
   ) {
@@ -8436,6 +9487,7 @@ class $$CreditsTableTableManager
           (Credit, $$CreditsTableReferences),
           Credit,
           PrefetchHooks Function({
+            bool installmentPurchases,
             bool cardCharges,
             bool incomingCreditPayments,
           })
@@ -8548,16 +9600,42 @@ class $$CreditsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({cardCharges = false, incomingCreditPayments = false}) {
+              ({
+                installmentPurchases = false,
+                cardCharges = false,
+                incomingCreditPayments = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (installmentPurchases) db.installmentPurchases,
                     if (cardCharges) db.transactions,
                     if (incomingCreditPayments) db.transactions,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (installmentPurchases)
+                        await $_getPrefetchedData<
+                          Credit,
+                          $CreditsTable,
+                          InstallmentPurchase
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditsTableReferences
+                              ._installmentPurchasesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).installmentPurchases,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.creditId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (cardCharges)
                         await $_getPrefetchedData<
                           Credit,
@@ -8620,7 +9698,697 @@ typedef $$CreditsTableProcessedTableManager =
       $$CreditsTableUpdateCompanionBuilder,
       (Credit, $$CreditsTableReferences),
       Credit,
-      PrefetchHooks Function({bool cardCharges, bool incomingCreditPayments})
+      PrefetchHooks Function({
+        bool installmentPurchases,
+        bool cardCharges,
+        bool incomingCreditPayments,
+      })
+    >;
+typedef $$InstallmentPurchasesTableCreateCompanionBuilder =
+    InstallmentPurchasesCompanion Function({
+      Value<int> id,
+      required int creditId,
+      required String description,
+      Value<int?> categoryId,
+      required int principal,
+      required int installments,
+      Value<int> installmentsPaid,
+      Value<double> tasaEa,
+      required DateTime purchaseDate,
+      Value<bool> isSettled,
+      Value<DateTime?> settledAt,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$InstallmentPurchasesTableUpdateCompanionBuilder =
+    InstallmentPurchasesCompanion Function({
+      Value<int> id,
+      Value<int> creditId,
+      Value<String> description,
+      Value<int?> categoryId,
+      Value<int> principal,
+      Value<int> installments,
+      Value<int> installmentsPaid,
+      Value<double> tasaEa,
+      Value<DateTime> purchaseDate,
+      Value<bool> isSettled,
+      Value<DateTime?> settledAt,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$InstallmentPurchasesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $InstallmentPurchasesTable,
+          InstallmentPurchase
+        > {
+  $$InstallmentPurchasesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CreditsTable _creditIdTable(_$AppDatabase db) =>
+      db.credits.createAlias('installment_purchases__credit_id__credits__id');
+
+  $$CreditsTableProcessedTableManager get creditId {
+    final $_column = $_itemColumn<int>('credit_id')!;
+
+    final manager = $$CreditsTableTableManager(
+      $_db,
+      $_db.credits,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_creditIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) => db.categories
+      .createAlias('installment_purchases__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager? get categoryId {
+    final $_column = $_itemColumn<int>('category_id');
+    if ($_column == null) return null;
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$TransactionsTable, List<Transaction>>
+  _installmentPaymentsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactions,
+    aliasName:
+        'installment_purchases__id__transactions__installment_purchase_id',
+  );
+
+  $$TransactionsTableProcessedTableManager get installmentPayments {
+    final manager = $$TransactionsTableTableManager($_db, $_db.transactions)
+        .filter(
+          (f) => f.installmentPurchaseId.id.sqlEquals($_itemColumn<int>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _installmentPaymentsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$InstallmentPurchasesTableFilterComposer
+    extends Composer<_$AppDatabase, $InstallmentPurchasesTable> {
+  $$InstallmentPurchasesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get principal => $composableBuilder(
+    column: $table.principal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get installments => $composableBuilder(
+    column: $table.installments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get installmentsPaid => $composableBuilder(
+    column: $table.installmentsPaid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get tasaEa => $composableBuilder(
+    column: $table.tasaEa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get purchaseDate => $composableBuilder(
+    column: $table.purchaseDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isSettled => $composableBuilder(
+    column: $table.isSettled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get settledAt => $composableBuilder(
+    column: $table.settledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CreditsTableFilterComposer get creditId {
+    final $$CreditsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableFilterComposer(
+            $db: $db,
+            $table: $db.credits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> installmentPayments(
+    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
+  ) {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.installmentPurchaseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$InstallmentPurchasesTableOrderingComposer
+    extends Composer<_$AppDatabase, $InstallmentPurchasesTable> {
+  $$InstallmentPurchasesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get principal => $composableBuilder(
+    column: $table.principal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get installments => $composableBuilder(
+    column: $table.installments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get installmentsPaid => $composableBuilder(
+    column: $table.installmentsPaid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get tasaEa => $composableBuilder(
+    column: $table.tasaEa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get purchaseDate => $composableBuilder(
+    column: $table.purchaseDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isSettled => $composableBuilder(
+    column: $table.isSettled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get settledAt => $composableBuilder(
+    column: $table.settledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CreditsTableOrderingComposer get creditId {
+    final $$CreditsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableOrderingComposer(
+            $db: $db,
+            $table: $db.credits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$InstallmentPurchasesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $InstallmentPurchasesTable> {
+  $$InstallmentPurchasesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get principal =>
+      $composableBuilder(column: $table.principal, builder: (column) => column);
+
+  GeneratedColumn<int> get installments => $composableBuilder(
+    column: $table.installments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get installmentsPaid => $composableBuilder(
+    column: $table.installmentsPaid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get tasaEa =>
+      $composableBuilder(column: $table.tasaEa, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get purchaseDate => $composableBuilder(
+    column: $table.purchaseDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isSettled =>
+      $composableBuilder(column: $table.isSettled, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get settledAt =>
+      $composableBuilder(column: $table.settledAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CreditsTableAnnotationComposer get creditId {
+    final $$CreditsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.credits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> installmentPayments<T extends Object>(
+    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.installmentPurchaseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$InstallmentPurchasesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $InstallmentPurchasesTable,
+          InstallmentPurchase,
+          $$InstallmentPurchasesTableFilterComposer,
+          $$InstallmentPurchasesTableOrderingComposer,
+          $$InstallmentPurchasesTableAnnotationComposer,
+          $$InstallmentPurchasesTableCreateCompanionBuilder,
+          $$InstallmentPurchasesTableUpdateCompanionBuilder,
+          (InstallmentPurchase, $$InstallmentPurchasesTableReferences),
+          InstallmentPurchase,
+          PrefetchHooks Function({
+            bool creditId,
+            bool categoryId,
+            bool installmentPayments,
+          })
+        > {
+  $$InstallmentPurchasesTableTableManager(
+    _$AppDatabase db,
+    $InstallmentPurchasesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InstallmentPurchasesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InstallmentPurchasesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$InstallmentPurchasesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> creditId = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<int?> categoryId = const Value.absent(),
+                Value<int> principal = const Value.absent(),
+                Value<int> installments = const Value.absent(),
+                Value<int> installmentsPaid = const Value.absent(),
+                Value<double> tasaEa = const Value.absent(),
+                Value<DateTime> purchaseDate = const Value.absent(),
+                Value<bool> isSettled = const Value.absent(),
+                Value<DateTime?> settledAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => InstallmentPurchasesCompanion(
+                id: id,
+                creditId: creditId,
+                description: description,
+                categoryId: categoryId,
+                principal: principal,
+                installments: installments,
+                installmentsPaid: installmentsPaid,
+                tasaEa: tasaEa,
+                purchaseDate: purchaseDate,
+                isSettled: isSettled,
+                settledAt: settledAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int creditId,
+                required String description,
+                Value<int?> categoryId = const Value.absent(),
+                required int principal,
+                required int installments,
+                Value<int> installmentsPaid = const Value.absent(),
+                Value<double> tasaEa = const Value.absent(),
+                required DateTime purchaseDate,
+                Value<bool> isSettled = const Value.absent(),
+                Value<DateTime?> settledAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => InstallmentPurchasesCompanion.insert(
+                id: id,
+                creditId: creditId,
+                description: description,
+                categoryId: categoryId,
+                principal: principal,
+                installments: installments,
+                installmentsPaid: installmentsPaid,
+                tasaEa: tasaEa,
+                purchaseDate: purchaseDate,
+                isSettled: isSettled,
+                settledAt: settledAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$InstallmentPurchasesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                creditId = false,
+                categoryId = false,
+                installmentPayments = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (installmentPayments) db.transactions,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (creditId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.creditId,
+                                    referencedTable:
+                                        $$InstallmentPurchasesTableReferences
+                                            ._creditIdTable(db),
+                                    referencedColumn:
+                                        $$InstallmentPurchasesTableReferences
+                                            ._creditIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (categoryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.categoryId,
+                                    referencedTable:
+                                        $$InstallmentPurchasesTableReferences
+                                            ._categoryIdTable(db),
+                                    referencedColumn:
+                                        $$InstallmentPurchasesTableReferences
+                                            ._categoryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (installmentPayments)
+                        await $_getPrefetchedData<
+                          InstallmentPurchase,
+                          $InstallmentPurchasesTable,
+                          Transaction
+                        >(
+                          currentTable: table,
+                          referencedTable: $$InstallmentPurchasesTableReferences
+                              ._installmentPaymentsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$InstallmentPurchasesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).installmentPayments,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.installmentPurchaseId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$InstallmentPurchasesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $InstallmentPurchasesTable,
+      InstallmentPurchase,
+      $$InstallmentPurchasesTableFilterComposer,
+      $$InstallmentPurchasesTableOrderingComposer,
+      $$InstallmentPurchasesTableAnnotationComposer,
+      $$InstallmentPurchasesTableCreateCompanionBuilder,
+      $$InstallmentPurchasesTableUpdateCompanionBuilder,
+      (InstallmentPurchase, $$InstallmentPurchasesTableReferences),
+      InstallmentPurchase,
+      PrefetchHooks Function({
+        bool creditId,
+        bool categoryId,
+        bool installmentPayments,
+      })
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
     TransactionsCompanion Function({
@@ -8632,6 +10400,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<int?> creditId,
       Value<int?> toCreditId,
       Value<int?> categoryId,
+      Value<int?> installmentPurchaseId,
       required DateTime date,
       Value<String?> recipientName,
       Value<String?> note,
@@ -8648,6 +10417,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<int?> creditId,
       Value<int?> toCreditId,
       Value<int?> categoryId,
+      Value<int?> installmentPurchaseId,
       Value<DateTime> date,
       Value<String?> recipientName,
       Value<String?> note,
@@ -8738,6 +10508,28 @@ final class $$TransactionsTableReferences
       $_db.categories,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $InstallmentPurchasesTable _installmentPurchaseIdTable(
+    _$AppDatabase db,
+  ) => db.installmentPurchases.createAlias(
+    'transactions__installment_purchase_id__installment_purchases__id',
+  );
+
+  $$InstallmentPurchasesTableProcessedTableManager? get installmentPurchaseId {
+    final $_column = $_itemColumn<int>('installment_purchase_id');
+    if ($_column == null) return null;
+    final manager = $$InstallmentPurchasesTableTableManager(
+      $_db,
+      $_db.installmentPurchases,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _installmentPurchaseIdTable($_db),
+    );
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -8901,6 +10693,29 @@ class $$TransactionsTableFilterComposer
           }) => $$CategoriesTableFilterComposer(
             $db: $db,
             $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$InstallmentPurchasesTableFilterComposer get installmentPurchaseId {
+    final $$InstallmentPurchasesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.installmentPurchaseId,
+      referencedTable: $db.installmentPurchases,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InstallmentPurchasesTableFilterComposer(
+            $db: $db,
+            $table: $db.installmentPurchases,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -9074,6 +10889,30 @@ class $$TransactionsTableOrderingComposer
     );
     return composer;
   }
+
+  $$InstallmentPurchasesTableOrderingComposer get installmentPurchaseId {
+    final $$InstallmentPurchasesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.installmentPurchaseId,
+          referencedTable: $db.installmentPurchases,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$InstallmentPurchasesTableOrderingComposer(
+                $db: $db,
+                $table: $db.installmentPurchases,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
 }
 
 class $$TransactionsTableAnnotationComposer
@@ -9225,6 +11064,30 @@ class $$TransactionsTableAnnotationComposer
     );
     return composer;
   }
+
+  $$InstallmentPurchasesTableAnnotationComposer get installmentPurchaseId {
+    final $$InstallmentPurchasesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.installmentPurchaseId,
+          referencedTable: $db.installmentPurchases,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$InstallmentPurchasesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.installmentPurchases,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
 }
 
 class $$TransactionsTableTableManager
@@ -9246,6 +11109,7 @@ class $$TransactionsTableTableManager
             bool creditId,
             bool toCreditId,
             bool categoryId,
+            bool installmentPurchaseId,
           })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
@@ -9269,6 +11133,7 @@ class $$TransactionsTableTableManager
                 Value<int?> creditId = const Value.absent(),
                 Value<int?> toCreditId = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
+                Value<int?> installmentPurchaseId = const Value.absent(),
                 Value<DateTime> date = const Value.absent(),
                 Value<String?> recipientName = const Value.absent(),
                 Value<String?> note = const Value.absent(),
@@ -9283,6 +11148,7 @@ class $$TransactionsTableTableManager
                 creditId: creditId,
                 toCreditId: toCreditId,
                 categoryId: categoryId,
+                installmentPurchaseId: installmentPurchaseId,
                 date: date,
                 recipientName: recipientName,
                 note: note,
@@ -9299,6 +11165,7 @@ class $$TransactionsTableTableManager
                 Value<int?> creditId = const Value.absent(),
                 Value<int?> toCreditId = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
+                Value<int?> installmentPurchaseId = const Value.absent(),
                 required DateTime date,
                 Value<String?> recipientName = const Value.absent(),
                 Value<String?> note = const Value.absent(),
@@ -9313,6 +11180,7 @@ class $$TransactionsTableTableManager
                 creditId: creditId,
                 toCreditId: toCreditId,
                 categoryId: categoryId,
+                installmentPurchaseId: installmentPurchaseId,
                 date: date,
                 recipientName: recipientName,
                 note: note,
@@ -9334,6 +11202,7 @@ class $$TransactionsTableTableManager
                 creditId = false,
                 toCreditId = false,
                 categoryId = false,
+                installmentPurchaseId = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -9429,6 +11298,21 @@ class $$TransactionsTableTableManager
                                   )
                                   as T;
                         }
+                        if (installmentPurchaseId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.installmentPurchaseId,
+                                    referencedTable:
+                                        $$TransactionsTableReferences
+                                            ._installmentPurchaseIdTable(db),
+                                    referencedColumn:
+                                        $$TransactionsTableReferences
+                                            ._installmentPurchaseIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
                         return state;
                       },
@@ -9459,6 +11343,7 @@ typedef $$TransactionsTableProcessedTableManager =
         bool creditId,
         bool toCreditId,
         bool categoryId,
+        bool installmentPurchaseId,
       })
     >;
 typedef $$FinancialParametersTableCreateCompanionBuilder =
@@ -11921,6 +13806,8 @@ class $AppDatabaseManager {
       $$CategoriesTableTableManager(_db, _db.categories);
   $$CreditsTableTableManager get credits =>
       $$CreditsTableTableManager(_db, _db.credits);
+  $$InstallmentPurchasesTableTableManager get installmentPurchases =>
+      $$InstallmentPurchasesTableTableManager(_db, _db.installmentPurchases);
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db, _db.transactions);
   $$FinancialParametersTableTableManager get financialParameters =>

@@ -10,6 +10,7 @@ import 'tables/credits_table.dart';
 import 'tables/goals_table.dart';
 import 'tables/financial_parameters.dart';
 import 'tables/informal_debts_table.dart';
+import 'tables/installment_purchases_table.dart';
 import 'tables/recurring_rules_table.dart';
 import 'tables/transactions_table.dart';
 import 'tables/user_settings_table.dart';
@@ -36,6 +37,7 @@ part 'app_database.g.dart';
     UserSettings,
     RecurringRules,
     Goals,
+    InstallmentPurchases,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -44,7 +46,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -205,6 +207,18 @@ class AppDatabase extends _$AppDatabase {
                 [accId],
               );
             }
+          }
+          // v12 → v13: compras a cuotas / MSI (N36/N37 Etapa 3, Modelo C).
+          // `installment_purchases` es tabla nueva (createTable es seguro: una
+          // instalación < v13 nunca la tiene). `installment_purchase_id` es una
+          // columna nullable sin default en `transactions` → ADD COLUMN
+          // idempotente, como to_account_id/recipient_name/bucket (no hace falta
+          // recrear la tabla, a diferencia de v11→v12). Las FKs están apagadas
+          // durante la migración.
+          if (from < 13) {
+            await m.createTable(installmentPurchases);
+            await _addColumnIfMissing(m, transactions,
+                'installment_purchase_id', transactions.installmentPurchaseId);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

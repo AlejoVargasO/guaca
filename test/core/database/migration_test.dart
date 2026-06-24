@@ -631,4 +631,104 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test(
+      'migración v12 → v13 crea installment_purchases + installment_purchase_id y conserva datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig13_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    AppDatabase openDb() => AppDatabase(NativeDatabase(file));
+
+    try {
+      var db = openDb();
+      await db.select(db.categories).get(); // fuerza onCreate/seed
+      // Datos previos a la migración: una cuenta y un gasto, que deben sobrevivir
+      // intactos (con installment_purchase_id NULL).
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Efectivo', type: AccountType.efectivo),
+          );
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 5000,
+              accountId: Value(accId),
+              date: DateTime(2026, 6, 1),
+            ),
+          );
+
+      // "Rebajar" a v12: soltar la columna y la tabla que introdujo la v13 y fijar
+      // la versión (FKs apagadas, igual que durante una migración real).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement(
+          'ALTER TABLE transactions DROP COLUMN installment_purchase_id');
+      await db.customStatement('DROP TABLE installment_purchases');
+      await db.customStatement('PRAGMA user_version = 12');
+      await db.close();
+
+      // Reabrir: onUpgrade(12, 13) crea installment_purchases y añade la columna.
+      db = openDb();
+
+      // El gasto previo sigue ahí, con installment_purchase_id NULL.
+      final txs = await db.select(db.transactions).get();
+      expect(txs.length, 1);
+      expect(txs.single.installmentPurchaseId, isNull);
+
+      // La tabla installment_purchases existe y es usable, con sus defaults.
+      final cardId = await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Visa',
+              currentBalance: 0,
+              tasaEa: 0.28,
+            ),
+          );
+      final planId = await db.into(db.installmentPurchases).insert(
+            InstallmentPurchasesCompanion.insert(
+              creditId: cardId,
+              description: 'Nevera',
+              principal: 1200000,
+              installments: 12,
+              purchaseDate: DateTime(2026, 6, 10),
+            ),
+          );
+      final plan = (await db.select(db.installmentPurchases).get()).single;
+      expect(plan.description, 'Nevera');
+      expect(plan.installmentsPaid, 0); // default
+      expect(plan.tasaEa, 0); // default (MSI)
+      expect(plan.isSettled, isFalse); // default
+
+      // Un gasto puede llevar installment_purchase_id (una cuota del plan).
+      final cuotaId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 100000,
+              accountId: Value(accId),
+              installmentPurchaseId: Value(planId),
+              date: DateTime(2026, 6, 10),
+            ),
+          );
+      final cuota = (await (db.select(db.transactions)
+                ..where((t) => t.id.equals(cuotaId)))
+              .get())
+          .single;
+      expect(cuota.installmentPurchaseId, planId);
+
+      // El FK SET NULL quedó PERSISTIDO tras migrar: borrar el plan deja la cuota
+      // como gasto categorizado normal (installment_purchase_id → NULL), igual
+      // que to_credit_id. Con las FKs activas en runtime.
+      await db.customStatement('DELETE FROM installment_purchases WHERE id = $planId');
+      final orphan = (await (db.select(db.transactions)
+                ..where((t) => t.id.equals(cuotaId)))
+              .get())
+          .single;
+      expect(orphan.installmentPurchaseId, isNull); // SET NULL disparó
+      expect(orphan.accountId, accId); // conserva la cuenta
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

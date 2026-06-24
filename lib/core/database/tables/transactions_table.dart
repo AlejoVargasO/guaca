@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'accounts_table.dart';
 import 'categories_table.dart';
 import 'credits_table.dart';
+import 'installment_purchases_table.dart';
 
 /// Tipo de movimiento: gasto, ingreso o transferencia entre cuentas.
 ///
@@ -71,6 +72,18 @@ class Transactions extends Table {
 
   IntColumn get categoryId =>
       integer().nullable().references(Categories, #id)();
+
+  /// Cuando este `expense` es la **cuota de una compra a cuotas** (N36/N37 Etapa
+  /// 3): además de bajar el banco (lado `accountId`) y contar como gasto con su
+  /// categoría, **avanza el plan** (`installmentsPaid`), bajando su pendiente. Es
+  /// una etiqueta **ortogonal** al lado: la cuota tiene `accountId` (cuenta) y
+  /// `creditId` NULL, así que cumple la invariante de "exactamente un lado". Nula
+  /// salvo en una cuota. `SetNull` al borrar el plan: la cuota queda como un gasto
+  /// categorizado normal (se conserva el historial), igual que [toCreditId].
+  @ReferenceName('installmentPayments')
+  IntColumn get installmentPurchaseId => integer()
+      .nullable()
+      .references(InstallmentPurchases, #id, onDelete: KeyAction.setNull)();
 
   /// Fecha del movimiento (la que importa para reportes/presupuestos).
   DateTimeColumn get date => dateTime()();
