@@ -10,6 +10,7 @@ import 'package:guaca/core/theme/app_colors.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
 import 'package:guaca/features/debts/domain/credit_utilization.dart';
 import 'package:guaca/features/debts/domain/dti.dart';
+import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/domain/min_payment_trap.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
@@ -169,6 +170,20 @@ PlanDebt planDebtFromCredit(Credit c) {
     minSpec: rule == null
         ? const InterestOnlyMin()
         : PercentOfBalanceMin(percent: rule.percent, floor: rule.floor.pesos),
+  );
+}
+
+/// Convierte una **compra a cuotas** en la deuda que entiende el simulador: el
+/// pendiente como saldo, su tasa (0 en MSI) y el **mínimo = la próxima cuota**
+/// (cuota fija; la última absorbe el residuo). Así el DTI suma las cuotas y el
+/// burndown las salda en su plazo. [cardName] decora el nombre ("Visa · Nevera").
+PlanDebt planDebtFromInstallment(InstallmentPurchase p, {String? cardName}) {
+  return PlanDebt(
+    key: 'installment:${p.id}',
+    name: cardName == null ? p.description : '$cardName · ${p.description}',
+    balance: remainingBalance(p).pesos,
+    monthlyRate: eaToMonthly(p.tasaEa),
+    minSpec: FixedInstallmentMin(nextInstallmentAmount(p).pesos),
   );
 }
 

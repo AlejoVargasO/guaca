@@ -8,7 +8,9 @@ import 'package:guaca/features/debts/data/credit_repository.dart';
 import 'package:guaca/features/debts/data/financial_parameters_repository.dart';
 import 'package:guaca/features/debts/data/informal_debt_repository.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/data/installment_repository.dart';
 import 'package:guaca/features/debts/domain/dti.dart';
+import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/settings/data/settings_repository.dart';
@@ -21,6 +23,24 @@ final creditRepositoryProvider = Provider<CreditRepository>((ref) {
 
 final informalDebtRepositoryProvider = Provider<InformalDebtRepository>((ref) {
   return InformalDebtRepository(ref.watch(databaseProvider));
+});
+
+final installmentRepositoryProvider = Provider<InstallmentRepository>((ref) {
+  return InstallmentRepository(ref.watch(databaseProvider));
+});
+
+/// Compras a cuotas activas (no saldadas) de todas las tarjetas. Reactivo. Las
+/// usa "Tu dinero" (restan del patrimonio), el cupo (lo ocupan) y el simulador.
+final installmentPurchasesProvider =
+    StreamProvider<List<InstallmentPurchase>>((ref) {
+  return ref.watch(installmentRepositoryProvider).watchActivePlans();
+});
+
+/// Compras a cuotas activas de UNA tarjeta. La usa el tile de la tarjeta para
+/// mostrar la sección "Compras a cuotas" y calcular el cupo ocupado por planes.
+final installmentPlansForCreditProvider =
+    StreamProvider.family<List<InstallmentPurchase>, int>((ref, creditId) {
+  return ref.watch(installmentRepositoryProvider).watchPlansForCredit(creditId);
 });
 
 final financialParametersRepositoryProvider =
@@ -255,17 +275,37 @@ final planSettingsProvider =
 /// punto de entrada al plan es DebtsScreen, que ya espera la carga (y muestra
 /// su propio error) antes de habilitar el botón "Plan".
 final planDebtsProvider = Provider<List<PlanDebt>>((ref) {
-  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
-  final informal =
-      ref.watch(informalDebtsProvider).value ?? const <InformalDebtView>[];
+  return buildPlanDebts(
+    credits: ref.watch(creditsProvider).value ?? const <Credit>[],
+    plans: ref.watch(installmentPurchasesProvider).value ??
+        const <InstallmentPurchase>[],
+    informal: ref.watch(informalDebtsProvider).value ??
+        const <InformalDebtView>[],
+  );
+});
+
+/// Construye las deudas del simulador (puro, para poder probarlo sin streams):
+/// el saldo **rotativo** de cada crédito (si debe algo), **una mini-deuda por cada
+/// compra a cuotas activa** (su cuota entra al DTI y su pendiente al total; el
+/// simulador la salda en su plazo) y las informales que YO debo.
+List<PlanDebt> buildPlanDebts({
+  required List<Credit> credits,
+  required List<InstallmentPurchase> plans,
+  required List<InformalDebtView> informal,
+}) {
+  // Nombre de cada tarjeta, para decorar el nombre de sus planes ("Visa · Nevera").
+  final cardName = {for (final c in credits) c.id: c.name};
   return [
     for (final c in credits)
       if (c.currentBalance > 0) planDebtFromCredit(c),
+    for (final p in plans)
+      if (!isInstallmentComplete(p))
+        planDebtFromInstallment(p, cardName: cardName[p.creditId]),
     for (final v in informal)
       if (v.debt.type == InformalDebtType.iOweThem && v.balance > 0)
         planDebtFromInformal(v),
   ];
-});
+}
 
 /// Estado del DTI (cuota/ingreso). `null` si no se conoce el ingreso: ahí la UI
 /// invita a registrar ingresos o a fijarlo a mano, en vez de mostrar un 0 falso.

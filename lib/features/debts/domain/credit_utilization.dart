@@ -13,18 +13,23 @@ CupoLevel cupoLevelFor(double fraction) => switch (fraction) {
       _ => CupoLevel.low,
     };
 
-/// Cupo disponible (cupo − saldo). `null` si no se capturó el cupo. Puede ser
-/// negativo (sobrecupo); se reporta tal cual.
-int? availableCupo(Credit c) {
+/// Cupo disponible (cupo − saldo rotativo − pendiente de compras a cuotas).
+/// `null` si no se capturó el cupo. Puede ser negativo (sobrecupo); se reporta tal
+/// cual. [installmentDebt] = Σ pendiente de los planes a cuotas de la tarjeta
+/// (N36/N37 Etapa 3): una compra a cuotas ocupa cupo por su pendiente, aunque no
+/// suma al saldo rotativo.
+int? availableCupo(Credit c, {int installmentDebt = 0}) {
   final limit = c.creditLimit;
   if (limit == null) return null;
-  return limit - c.currentBalance;
+  return limit - c.currentBalance - installmentDebt;
 }
 
 /// Fracción de utilización del cupo [0..∞). `null` si no hay cupo capturado (o es
-/// 0, para no dividir por cero).
-double? cupoUtilization(Credit c) {
+/// 0, para no dividir por cero). La deuda efectiva = saldo rotativo +
+/// [installmentDebt] (pendiente de compras a cuotas), para que el semáforo refleje
+/// el cupo realmente ocupado.
+double? cupoUtilization(Credit c, {int installmentDebt = 0}) {
   final limit = c.creditLimit;
   if (limit == null || limit <= 0) return null;
-  return c.currentBalance / limit;
+  return (c.currentBalance + installmentDebt) / limit;
 }

@@ -4,6 +4,7 @@ import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/data/account_repository.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
+import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
 /// Provee el repositorio de cuentas, conectado a la base de datos.
@@ -30,14 +31,32 @@ final allAccountsProvider = StreamProvider<List<Account>>((ref) {
 
 /// Saldo total ("Tu dinero"): un solo número honesto = activos − deudas. Suma el
 /// saldo de las cuentas y **resta** la deuda de las tarjetas y préstamos activos
-/// (`Credit.currentBalance`). Tras la unificación N36/N37 la deuda de tarjeta vive
-/// como `Credit`, no como cuenta-tarjeta, así que se cuenta aquí (no en
-/// `signedBalance`). Se recalcula cuando cambian las cuentas o los créditos.
+/// (`Credit.currentBalance` rotativo) **más el pendiente de las compras a cuotas**
+/// (N36/N37 Etapa 3: una compra a cuotas es deuda real, aunque viva aparte del
+/// rotativo). Tras la unificación N36/N37 la deuda de tarjeta vive como `Credit`,
+/// no como cuenta-tarjeta, así que se cuenta aquí (no en `signedBalance`). Se
+/// recalcula cuando cambian las cuentas, los créditos o los planes a cuotas.
 final totalBalanceProvider = Provider<Money>((ref) {
-  final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
+  return totalBalanceOf(
+    ref.watch(accountsProvider).value ?? const <Account>[],
+    ref.watch(creditsProvider).value ?? const <Credit>[],
+    ref.watch(installmentPurchasesProvider).value ??
+        const <InstallmentPurchase>[],
+  );
+});
+
+/// Cálculo **puro** de "Tu dinero" (activos − deudas): suma el saldo con signo de
+/// las cuentas y **resta** el saldo rotativo de los créditos y el **pendiente** de
+/// las compras a cuotas. Aislado del provider para poder probarlo sin streams.
+Money totalBalanceOf(
+  Iterable<Account> accounts,
+  Iterable<Credit> credits,
+  Iterable<InstallmentPurchase> plans,
+) {
   final assets =
       accounts.fold<int>(0, (sum, account) => sum + signedBalance(account));
-  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
   final debts = credits.fold<int>(0, (sum, c) => sum + c.currentBalance);
-  return Money(assets - debts);
-});
+  final installmentDebt =
+      plans.fold<int>(0, (sum, p) => sum + remainingBalance(p).pesos);
+  return Money(assets - debts - installmentDebt);
+}

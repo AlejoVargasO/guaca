@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 
 /// Acceso a datos de los movimientos (ingresos y gastos).
@@ -116,10 +117,12 @@ class TransactionRepository {
     required DateTime date,
     String? note,
     String? recipientName,
+    int? installmentPurchaseId,
   }) {
     assert(type != TransactionType.transfer, 'Usa createTransfer para transferencias');
     _requirePositive(amount);
     _requireExactlyOneSide(accountId, creditId);
+    _requireInstallmentShape(type, accountId, creditId, installmentPurchaseId);
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
             TransactionsCompanion.insert(
@@ -131,9 +134,11 @@ class TransactionRepository {
               date: date,
               note: Value(note),
               recipientName: Value(recipientName),
+              installmentPurchaseId: Value(installmentPurchaseId),
             ),
           );
-      await _applyMovement(1, type, amount, accountId, null, creditId, null);
+      await _applyMovement(
+          1, type, amount, accountId, null, creditId, null, installmentPurchaseId);
       return id;
     });
   }
@@ -166,7 +171,7 @@ class TransactionRepository {
             ),
           );
       await _applyMovement(1, TransactionType.transfer, amount, fromAccountId,
-          toAccountId, null, toCreditId);
+          toAccountId, null, toCreditId, null);
       return id;
     });
   }
@@ -188,6 +193,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
     String? recipientName,
+    int? installmentPurchaseId,
   }) {
     _requirePositive(amount);
     if (type == TransactionType.transfer) {
@@ -195,6 +201,7 @@ class TransactionRepository {
     } else {
       _requireExactlyOneSide(accountId, creditId);
     }
+    _requireInstallmentShape(type, accountId, creditId, installmentPurchaseId);
     return _db.transaction(() async {
       final old = await (_db.select(_db.transactions)
             ..where((t) => t.id.equals(id)))
@@ -202,9 +209,11 @@ class TransactionRepository {
       if (old == null) return;
 
       // Revierte el efecto anterior con TODOS sus lados viejos (cuenta o tarjeta,
-      // origen y destino): el tipo viejo decide a qué saldo(s)/deuda(s) afectó.
+      // origen y destino, y el avance del plan si era una cuota): el tipo viejo
+      // decide a qué saldo(s)/deuda(s)/plan(es) afectó.
       await _applyMovement(-1, old.type, old.amount, old.accountId,
-          old.toAccountId, old.creditId, old.toCreditId);
+          old.toAccountId, old.creditId, old.toCreditId,
+          old.installmentPurchaseId);
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
@@ -220,13 +229,14 @@ class TransactionRepository {
           date: Value(date),
           note: Value(note),
           recipientName: Value(recipientName),
+          installmentPurchaseId: Value(installmentPurchaseId),
           updatedAt: Value(DateTime.now()),
         ),
       );
 
       // Aplica el efecto nuevo.
-      await _applyMovement(
-          1, type, amount, accountId, toAccountId, creditId, toCreditId);
+      await _applyMovement(1, type, amount, accountId, toAccountId, creditId,
+          toCreditId, installmentPurchaseId);
     });
   }
 
@@ -241,7 +251,7 @@ class TransactionRepository {
       if (tx == null) return;
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
       await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId,
-          tx.creditId, tx.toCreditId);
+          tx.creditId, tx.toCreditId, tx.installmentPurchaseId);
     });
   }
 
@@ -282,6 +292,23 @@ class TransactionRepository {
     }
   }
 
+  /// La **cuota de una compra a cuotas** ([installmentPurchaseId]) solo es válida
+  /// sobre un **gasto desde una cuenta**: `expense` con `accountId` (paga la cuota)
+  /// y sin `creditId` (la cuota no es un gasto-con-tarjeta; el plan ya descontó el
+  /// cupo desde su pendiente). Ese gasto, además de bajar la cuenta, avanza el plan
+  /// (ver [_applyInstallmentDelta]). Defensa en datos. Nula = movimiento normal.
+  void _requireInstallmentShape(
+      TransactionType type, int? accountId, int? creditId,
+      int? installmentPurchaseId) {
+    if (installmentPurchaseId == null) return;
+    if (type != TransactionType.expense ||
+        accountId == null ||
+        creditId != null) {
+      throw ArgumentError(
+          'Una cuota debe ser un gasto desde una cuenta (sin tarjeta como lado)');
+    }
+  }
+
   /// Aplica (sign = 1) o revierte (sign = −1) el efecto de un movimiento sobre
   /// el/los saldo(s) de cuenta y/o la(s) deuda(s) de tarjeta, dentro de la
   /// transacción de BD que ya abrió quien llama. Cada extremo es una cuenta
@@ -292,6 +319,9 @@ class TransactionRepository {
   ///   (un gasto SUBE la deuda; un reembolso la baja).
   /// - Transferencia: el origen (cuenta) pierde [amount]; el destino lo recibe si
   ///   es cuenta, o —si es tarjeta— se abona y su deuda BAJA (pago de tarjeta).
+  /// - Cuota de un plan ([installmentPurchaseId]): un gasto desde cuenta que,
+  ///   además de bajar el banco, **avanza el plan** (+1 cuota al aplicar, −1 al
+  ///   revertir), bajando su pendiente.
   Future<void> _applyMovement(
     int sign,
     TransactionType type,
@@ -300,6 +330,7 @@ class TransactionRepository {
     int? toAccountId,
     int? creditId,
     int? toCreditId,
+    int? installmentPurchaseId,
   ) async {
     if (type == TransactionType.transfer) {
       // Origen: una cuenta (pierde el monto) o —caso raro de un avance de efectivo
@@ -323,6 +354,20 @@ class TransactionRepository {
         // En una tarjeta la deuda se mueve al revés del saldo de un activo: un
         // gasto (delta negativo) SUBE la deuda; un reembolso (positivo) la baja.
         await _applyCreditDelta(creditId, -delta);
+      }
+      // Doble efecto de la cuota: el plan avanza una cuota (sign=+1) o la revierte
+      // (sign=−1). Es ORTOGONAL al lado-cuenta de arriba: el banco ya bajó; aquí
+      // baja el pendiente del plan. El guard de [_requireInstallmentShape]
+      // garantiza que esto solo pasa en un `expense` con `accountId`.
+      if (installmentPurchaseId != null) {
+        // Al APLICAR (sign>0), el monto debe ser EXACTAMENTE la próxima cuota del
+        // calendario: si difiere, el banco y el pendiente del plan se
+        // desincronizarían sin un interés que lo respalde. Al revertir no se valida
+        // (se deshace lo que ya existía).
+        if (sign > 0) {
+          await _requireCuotaAmount(installmentPurchaseId, amount);
+        }
+        await _applyInstallmentDelta(installmentPurchaseId, sign);
       }
     }
   }
@@ -382,6 +427,58 @@ class TransactionRepository {
         currentBalance: Value(newBalance),
         isPaid: Value(paid),
         settledAt: Value(paid ? DateTime.now() : null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Una cuota debe cobrar **exactamente** la próxima cuota del calendario del plan
+  /// (`nextInstallmentAmount`; la última absorbe el residuo del redondeo). Si el
+  /// monto difiere, el banco bajaría una cosa y el pendiente del plan otra, sin un
+  /// interés que lo respalde → estado incoherente. **Rechaza** (rollback atómico
+  /// dentro de `_db.transaction`). Defensa en datos: la UI fija el monto.
+  Future<void> _requireCuotaAmount(int planId, int amount) async {
+    final plan = await (_db.select(_db.installmentPurchases)
+          ..where((p) => p.id.equals(planId)))
+        .getSingle();
+    final expected = nextInstallmentAmount(plan).pesos;
+    if (amount != expected) {
+      throw ArgumentError.value(amount, 'amount',
+          'La cuota debe ser exactamente $expected (la próxima cuota del plan)');
+    }
+  }
+
+  /// Avanza ([installmentsDelta] = +1) o revierte (−1) **una cuota** de una compra
+  /// a cuotas (`InstallmentPurchase.installmentsPaid`), dentro de la transacción de
+  /// BD que ya abrió quien llama. Bajar el pendiente del plan es el otro efecto de
+  /// pagar una cuota (el banco ya bajó en [_applyDelta]).
+  ///
+  /// **Rechaza** (no capa) un avance que dejaría las cuotas pagadas fuera de
+  /// `0..installments`: no se puede pagar una cuota de más (la N+1) ni revertir por
+  /// debajo de 0. Como va dentro de `_db.transaction`, el throw hace rollback
+  /// atómico (defensa en datos, como [_applyCreditDelta]). Al llegar a `installments`
+  /// marca el plan saldado (isSettled/settledAt); si baja, lo reactiva.
+  Future<void> _applyInstallmentDelta(
+      int planId, int installmentsDelta) async {
+    final plan = await (_db.select(_db.installmentPurchases)
+          ..where((p) => p.id.equals(planId)))
+        .getSingle();
+    final newPaid = plan.installmentsPaid + installmentsDelta;
+    if (newPaid < 0 || newPaid > plan.installments) {
+      throw ArgumentError.value(
+          installmentsDelta,
+          'installmentsDelta',
+          'El avance dejaría las cuotas pagadas fuera de 0..${plan.installments} '
+              '(pagadas: ${plan.installmentsPaid})');
+    }
+    final settled = newPaid == plan.installments;
+    await (_db.update(_db.installmentPurchases)
+          ..where((p) => p.id.equals(planId)))
+        .write(
+      InstallmentPurchasesCompanion(
+        installmentsPaid: Value(newPaid),
+        isSettled: Value(settled),
+        settledAt: Value(settled ? DateTime.now() : null),
         updatedAt: Value(DateTime.now()),
       ),
     );
