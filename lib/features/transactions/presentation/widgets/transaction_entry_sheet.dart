@@ -336,6 +336,18 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    // Una **cuota de una compra a cuotas** (installmentPurchaseId) no se edita
+    // desde aquí: el editor genérico no carga ese vínculo y, al guardar, revertiría
+    // el avance del plan sin reaplicarlo (corrompe el pendiente). Se muestra en
+    // solo lectura con la opción de eliminarla (eso sí revierte bien el plan); se
+    // gestiona desde la compra a cuotas en Deudas (N36/N37 Etapa 3).
+    if (widget.existing?.transaction.installmentPurchaseId != null) {
+      return _CuotaReadOnly(
+        view: widget.existing!,
+        bottomInset: bottomInset,
+        onDelete: _saving ? null : _delete,
+      );
+    }
     final activeAccounts =
         ref.watch(accountsProvider).value ?? const <Account>[];
     final activeCards = ref.watch(activeCreditCardsProvider);
@@ -574,6 +586,74 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Vista de solo lectura de una **cuota de una compra a cuotas**: muestra el
+/// movimiento e invita a gestionarlo desde la compra (en Deudas). Permite
+/// eliminarlo (eso revierte bien el plan), pero NO editarlo desde el editor
+/// genérico (lo corrompería). (N36/N37 Etapa 3.)
+class _CuotaReadOnly extends StatelessWidget {
+  final TransactionView view;
+  final double bottomInset;
+  final VoidCallback? onDelete;
+
+  const _CuotaReadOnly({
+    required this.view,
+    required this.bottomInset,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tx = view.transaction;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Cuota de una compra a cuotas',
+              style: theme.textTheme.titleLarge),
+          const SizedBox(height: 16),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_repeat),
+            title: Text(Money(tx.amount).format(),
+                style: theme.textTheme.headlineSmall),
+            subtitle: Text(
+              MaterialLocalizations.of(context).formatMediumDate(tx.date) +
+                  (view.category != null ? ' · ${view.category!.name}' : ''),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            color: theme.colorScheme.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Esta es la cuota de una compra a cuotas. Para registrar más '
+                'cuotas o editarla, ve a la tarjeta en Deudas. Aquí solo puedes '
+                'eliminar este registro.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Eliminar esta cuota'),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
       ),
     );
   }

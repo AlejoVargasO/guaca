@@ -292,7 +292,8 @@ abstract final class WelcomeTutorial {
         title: 'Deudas y la trampa del gota a gota',
         body: 'Convierte cualquier tasa a Efectiva Anual (¡un 20% mensual son '
             '791% al año!), te alerta si supera la usura, y arma un plan (bola de '
-            'nieve o avalancha) para salir.',
+            'nieve o avalancha) para salir. Aquí también registras tus compras a '
+            'cuotas y MSI: la cuota cuenta cada mes y ves cuánto te falta.',
       ),
       const _Step(
         navIndex: 3,

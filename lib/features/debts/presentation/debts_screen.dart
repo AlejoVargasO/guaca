@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
@@ -12,6 +13,7 @@ import 'package:guaca/features/debts/presentation/debt_plan_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/debts/presentation/widgets/credit_form_sheet.dart';
 import 'package:guaca/features/debts/presentation/widgets/credit_tile.dart';
+import 'package:guaca/features/debts/presentation/widgets/installment_purchase_form_sheet.dart';
 import 'package:guaca/features/debts/presentation/widgets/informal_debt_form_sheet.dart';
 import 'package:guaca/features/debts/presentation/widgets/informal_debt_tile.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -140,8 +142,11 @@ class DebtsScreen extends ConsumerWidget {
 
   Future<void> _creditActions(
       BuildContext context, WidgetRef ref, Credit credit) async {
+    final isCard = credit.type == CreditType.creditCard;
     final action = await _pickAction(context, [
       ('editar', Icons.edit_outlined, 'Editar'),
+      // Comprar a cuotas (MSI / diferido) solo aplica a tarjetas (N36/N37 E3).
+      if (isCard) ('cuotas', Icons.event_repeat, 'Comprar a cuotas'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
       ('saldo', Icons.tune, 'Editar saldo'),
       ('delete', Icons.delete_outline, 'Eliminar'),
@@ -150,6 +155,9 @@ class DebtsScreen extends ConsumerWidget {
     final repo = ref.read(creditRepositoryProvider);
     if (action == 'editar') {
       await CreditFormSheet.show(context, credit: credit);
+    } else if (action == 'cuotas') {
+      await InstallmentPurchaseFormSheet.show(context,
+          creditId: credit.id, cardName: credit.name);
     } else if (action == 'abono') {
       final accounts = ref.read(accountsProvider).value ?? const <Account>[];
       if (accounts.isEmpty) {

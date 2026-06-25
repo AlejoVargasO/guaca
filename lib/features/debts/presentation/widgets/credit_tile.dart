@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/domain/institution.dart';
 import 'package:guaca/features/debts/domain/credit_utilization.dart';
+import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/domain/payoff_time.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/debts/presentation/widgets/installment_plans_section.dart';
 
 /// Tarjeta de un crédito formal: saldo, tasa, chip de usura y —para tarjetas— el
-/// teaser de la "trampa del pago mínimo"; para préstamos, la cuota y los meses
-/// restantes. Tocar abre las acciones (abono / eliminar).
-class CreditTile extends StatelessWidget {
+/// teaser de la "trampa del pago mínimo" y sus **compras a cuotas**; para
+/// préstamos, la cuota y los meses restantes. Tocar abre las acciones.
+class CreditTile extends ConsumerWidget {
   final Credit credit;
   final double? usura;
   final VoidCallback onTap;
@@ -24,12 +28,22 @@ class CreditTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final institution = institutionByCode(credit.institutionCode);
     final accent = institution?.color ?? theme.colorScheme.primary;
     final isCard = credit.type == CreditType.creditCard;
     final level = usuraLevelFor(credit.tasaEa, usura);
+    // Compras a cuotas activas de esta tarjeta: ocupan cupo (su pendiente) y se
+    // listan en su propia sección. Solo aplica a tarjetas.
+    final plans = isCard
+        ? (ref.watch(installmentPlansForCreditProvider(credit.id)).value ??
+                const <InstallmentPurchase>[])
+            .where((p) => !p.isSettled)
+            .toList()
+        : const <InstallmentPurchase>[];
+    final installmentDebt =
+        plans.fold<int>(0, (sum, p) => sum + remainingBalance(p).pesos);
 
     return Card(
       child: InkWell(
@@ -84,9 +98,10 @@ class CreditTile extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
-              if (isCard) _CardExtras(credit: credit),
+              if (isCard) _CardExtras(credit: credit, installmentDebt: installmentDebt),
               const SizedBox(height: 12),
               if (isCard) _CardTrap(credit: credit) else _LoanInfo(credit: credit),
+              if (plans.isNotEmpty) InstallmentPlansSection(plans: plans),
             ],
           ),
         ),
@@ -100,7 +115,12 @@ class CreditTile extends StatelessWidget {
 /// utilización se derivan del cupo (no se guardan).
 class _CardExtras extends StatelessWidget {
   final Credit credit;
-  const _CardExtras({required this.credit});
+
+  /// Σ pendiente de las compras a cuotas de la tarjeta: ocupan cupo aunque no
+  /// estén en el saldo rotativo. Se descuenta del disponible y suma a la
+  /// utilización (N36/N37 Etapa 3).
+  final int installmentDebt;
+  const _CardExtras({required this.credit, this.installmentDebt = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +130,7 @@ class _CardExtras extends StatelessWidget {
     final children = <Widget>[];
 
     if (credit.creditLimit != null) {
-      final available = availableCupo(credit)!;
+      final available = availableCupo(credit, installmentDebt: installmentDebt)!;
       children.add(Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
@@ -121,7 +141,7 @@ class _CardExtras extends StatelessWidget {
       ));
     }
 
-    final util = cupoUtilization(credit);
+    final util = cupoUtilization(credit, installmentDebt: installmentDebt);
     if (util != null) {
       final level = cupoLevelFor(util);
       final color = level.colorFor(theme.brightness);
