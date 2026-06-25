@@ -11,6 +11,7 @@ import 'tables/goals_table.dart';
 import 'tables/financial_parameters.dart';
 import 'tables/informal_debts_table.dart';
 import 'tables/installment_purchases_table.dart';
+import 'tables/net_worth_snapshots_table.dart';
 import 'tables/recurring_rules_table.dart';
 import 'tables/transactions_table.dart';
 import 'tables/user_settings_table.dart';
@@ -38,6 +39,7 @@ part 'app_database.g.dart';
     RecurringRules,
     Goals,
     InstallmentPurchases,
+    NetWorthSnapshots,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -46,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -219,6 +221,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(installmentPurchases);
             await _addColumnIfMissing(m, transactions,
                 'installment_purchase_id', transactions.installmentPurchaseId);
+          }
+          // v13 → v14: patrimonio neto en el tiempo (N36/N37 Etapa 4). Tabla nueva:
+          // createTable es seguro (una instalación < v14 nunca la tiene).
+          if (from < 14) {
+            await m.createTable(netWorthSnapshots);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

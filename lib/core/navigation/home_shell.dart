@@ -7,6 +7,7 @@ import 'package:guaca/features/accounts/presentation/accounts_screen.dart';
 import 'package:guaca/features/budgets/presentation/budget_screen.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:guaca/features/debts/presentation/debts_screen.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/transactions/presentation/transactions_screen.dart';
 
 /// Contenedor principal con la barra de navegación inferior. Mantiene el estado
@@ -47,6 +48,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) WelcomeTutorial.replay(context, ref);
       });
+    });
+
+    // Graba el patrimonio neto del mes en curso cada vez que cambia y ya cargó
+    // (N36/N37 Etapa 4). Upsert idempotente por mes (el mes en curso queda vivo;
+    // los pasados, congelados). Va en el shell —siempre vivo— para no depender de
+    // abrir Reportes. La transición null→valor al cargar los streams (en cada
+    // arranque) dispara la primera grabación; sin grabar nulos evita un 0 transitorio.
+    ref.listen<int?>(recordableNetWorthProvider, (prev, next) {
+      if (next == null) return;
+      ref.read(netWorthRepositoryProvider).recordSnapshot(DateTime.now(), next);
     });
 
     // El botón Atrás de Android, estando en una sub-pestaña, vuelve a Inicio en

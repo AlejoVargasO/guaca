@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
+import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/debts/domain/payoff_strategy.dart';
+import 'package:guaca/features/reports/data/net_worth_repository.dart';
 import 'package:guaca/features/debts/domain/usura_status.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
@@ -155,6 +159,33 @@ final debtBurndownProvider = Provider<StrategyPlan?>((ref) {
 /// UVT vigente (pesos), para la tarjeta de tasas de referencia.
 final uvtProvider = StreamProvider<double?>((ref) {
   return ref.watch(financialParametersRepositoryProvider).watchValueFor('uvt');
+});
+
+// ---------------------------------------------------------------------------
+// Patrimonio neto en el tiempo (N36/N37 Etapa 4): snapshot mensual exacto.
+// ---------------------------------------------------------------------------
+
+final netWorthRepositoryProvider = Provider<NetWorthRepository>((ref) {
+  return NetWorthRepository(ref.watch(databaseProvider));
+});
+
+/// El patrimonio neto actual (en pesos) **solo cuando** las fuentes ya cargaron
+/// (cuentas + créditos + planes a cuotas); `null` mientras alguna carga, para que
+/// el grabador no escriba un 0 transitorio. Reusa `totalBalanceOf` (la misma cuenta
+/// honesta de "Tu dinero").
+final recordableNetWorthProvider = Provider<int?>((ref) {
+  final accounts = ref.watch(accountsProvider);
+  final credits = ref.watch(creditsProvider);
+  final plans = ref.watch(installmentPurchasesProvider);
+  if (!accounts.hasValue || !credits.hasValue || !plans.hasValue) return null;
+  return totalBalanceOf(accounts.value!, credits.value!, plans.value!).pesos;
+});
+
+/// Snapshots de patrimonio de los últimos 12 meses (cronológico), para el gráfico
+/// de tendencia de Reportes. Reactivo.
+final netWorthSnapshotsProvider =
+    StreamProvider<List<NetWorthSnapshot>>((ref) {
+  return ref.watch(netWorthRepositoryProvider).watchRecentSnapshots();
 });
 
 /// Cuántas de tus deudas superan la usura (créditos + gota a gota). Cada crédito

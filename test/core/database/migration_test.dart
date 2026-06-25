@@ -731,4 +731,39 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test('migración v13 → v14 crea net_worth_snapshots y conserva los datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig14_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+
+      // "Rebajar" a v13: soltar la tabla que introdujo la v14 y fijar versión.
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('DROP TABLE net_worth_snapshots');
+      await db.customStatement('PRAGMA user_version = 13');
+      await db.close();
+
+      // Reabrir: onUpgrade(13, 14) crea net_worth_snapshots.
+      db = AppDatabase(NativeDatabase(file));
+      expect((await db.select(db.categories).get()).length, seeded);
+
+      // La tabla existe y es usable, con su UNIQUE(month).
+      await db.into(db.netWorthSnapshots).insert(
+            NetWorthSnapshotsCompanion.insert(
+                month: DateTime(2026, 6), netWorth: 1430000),
+          );
+      final snaps = await db.select(db.netWorthSnapshots).get();
+      expect(snaps.length, 1);
+      expect(snaps.single.netWorth, 1430000);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }
