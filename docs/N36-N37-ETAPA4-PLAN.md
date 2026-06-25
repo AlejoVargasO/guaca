@@ -1,7 +1,16 @@
 # N36/N37 — Etapa 4: Patrimonio neto en el tiempo (plan)
 
-> **Estado:** 🚧 EN CURSO (2026-06-24). Desbloqueada por las etapas 1–3 (ahora "Tu
-> dinero" es un número honesto: activos − deudas − pendiente de cuotas). Cierra N36/N37.
+> **Estado:** ✅ **COMPLETA Y VERIFICADA** (2026-06-24), 3 sub-pasos en `main`
+> (`e6a726e` esquema v14+repo+grabación · `5f176cf` tarjeta+tutorial · `eb5322a`
+> review+demo+emulador). **CIERRA N36/N37 (4 etapas).** Esquema en **v14**. 278 tests,
+> analyze limpio, **emulador OK** (la app graba sola el patrimonio real $230.000, delta
+> +$50.000, curva de negativo a positivo con línea base en 0). **Review adversarial
+> multi-agente** (8 confirmados, arreglados): el HIGH = el rollover de mes no grababa el
+> mes nuevo sin cambios de patrimonio → cableado a `_refreshCurrentMonth`. Clave de mes
+> al **mediodía UTC** (robusta ante zona horaria). Diferido (preexistente): "Tu dinero"
+> puede pintar un parcial inflado en frío mientras cargan los streams. El texto que sigue
+> es el plan original.
+>
 > Decisión del fundador: **Opción A — snapshot mensual exacto** (no reconstrucción).
 
 ## La decisión (Opción A)
