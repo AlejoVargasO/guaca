@@ -12,6 +12,7 @@ import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/features/reports/data/net_worth_repository.dart';
 import 'package:guaca/features/transactions/data/transaction_repository.dart';
 import 'package:guaca/main.dart' show GuacaApp;
 
@@ -111,6 +112,22 @@ Future<AppDatabase> seededDemoDatabase() async {
         installments: 12,
         purchaseDate: DateTime(2026, 6, 6),
       ));
+  // Patrimonio de meses pasados (N36/N37 Etapa 4): una tendencia de recuperación
+  // (de deuda a positivo) para que el gráfico de Reportes no nazca vacío en el demo.
+  // El mes EN CURSO lo graba la app sola (HomeShell). Relativo a hoy para que caiga
+  // siempre dentro de la ventana del gráfico, sea cual sea el reloj del emulador.
+  final now = DateTime.now();
+  const pastValues = [-300000, -100000, 0, 100000, 180000]; // M-5 … M-1
+  for (var i = 0; i < pastValues.length; i++) {
+    // Misma clave de mes (mediodía UTC) que usa la app al grabar.
+    final m = NetWorthRepository.monthKey(
+        DateTime(now.year, now.month - (pastValues.length - i)));
+    await db.into(db.netWorthSnapshots).insert(NetWorthSnapshotsCompanion.insert(
+          month: m,
+          netWorth: pastValues[i],
+          capturedAt: drift.Value(m),
+        ));
+  }
 
   return db;
 }

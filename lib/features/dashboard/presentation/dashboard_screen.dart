@@ -128,6 +128,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ref.invalidate(usuraConsumoProvider);
       ref.invalidate(usuraBajoMontoProvider);
       ref.invalidate(uvtProvider);
+      // Graba el snapshot de patrimonio del MES NUEVO (N36/N37 Etapa 4). El
+      // listener de HomeShell solo dispara cuando el patrimonio CAMBIA, así que un
+      // rollover sin movimientos dejaría el mes nuevo sin punto; aquí lo creamos al
+      // cruzar el mes. Accesorio: si la escritura falla, no debe afectar la app.
+      final nw = ref.read(recordableNetWorthProvider);
+      if (nw != null) {
+        ref
+            .read(netWorthRepositoryProvider)
+            .recordSnapshot(DateTime.now(), nw)
+            .catchError((_) {});
+      }
     }
   }
 

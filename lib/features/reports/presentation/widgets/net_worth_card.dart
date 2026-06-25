@@ -11,6 +11,7 @@ import 'package:guaca/features/reports/presentation/reports_providers.dart';
 /// Tarjeta de **patrimonio neto en el tiempo** (N36/N37 Etapa 4): la curva de tu
 /// patrimonio (activos − deudas) mes a mes, a partir de los snapshots guardados.
 /// Con un solo punto invita a volver; con ≥ 2 pinta la tendencia (admite negativos).
+/// Es consciente de los huecos: si faltan meses, no rotula el cambio como "este mes".
 class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
 
@@ -21,7 +22,9 @@ class NetWorthCard extends ConsumerWidget {
         ref.watch(netWorthSnapshotsProvider).value ?? const <NetWorthSnapshot>[];
     if (snaps.isEmpty) return const SizedBox.shrink();
 
-    final trend = NetWorthTrend([for (final s in snaps) s.netWorth]);
+    final trend =
+        NetWorthTrend([for (final s in snaps) NetWorthPoint(s.month, s.netWorth)]);
+    final periodLabel = _periodLabel(trend);
 
     return Card(
       child: Padding(
@@ -39,8 +42,11 @@ class NetWorthCard extends ConsumerWidget {
                     style: theme.textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(width: 8),
-                if (trend.monthDelta != null)
-                  _DeltaChip(delta: trend.monthDelta!),
+                if (trend.lastDelta != null)
+                  Flexible(
+                    child: _DeltaChip(
+                        delta: trend.lastDelta!, periodLabel: periodLabel),
+                  ),
               ],
             ),
             if (!trend.hasTrend) ...[
@@ -54,10 +60,9 @@ class NetWorthCard extends ConsumerWidget {
             ] else ...[
               const SizedBox(height: 16),
               Semantics(
-                label: _semanticsLabel(snaps, trend),
+                label: _semanticsLabel(trend, periodLabel),
                 excludeSemantics: true,
-                child: SizedBox(
-                    height: 200, child: _NetWorthChart(snaps: snaps, trend: trend)),
+                child: SizedBox(height: 200, child: _NetWorthChart(trend: trend)),
               ),
             ],
           ],
@@ -66,21 +71,31 @@ class NetWorthCard extends ConsumerWidget {
     );
   }
 
-  String _semanticsLabel(List<NetWorthSnapshot> snaps, NetWorthTrend trend) {
-    final delta = trend.monthDelta ?? 0;
+  /// "este mes" si los dos últimos puntos son meses seguidos; si hay hueco, el
+  /// periodo real del cambio ("desde marzo").
+  String _periodLabel(NetWorthTrend trend) {
+    if (trend.lastTwoConsecutive) return 'este mes';
+    final prev = trend.previousMonth;
+    if (prev == null) return '';
+    return 'desde ${DateFormat('MMMM', 'es').format(prev)}';
+  }
+
+  String _semanticsLabel(NetWorthTrend trend, String periodLabel) {
+    final delta = trend.lastDelta ?? 0;
     final dir = delta > 0
         ? 'subió ${Money(delta).format()}'
         : delta < 0
             ? 'bajó ${Money(-delta).format()}'
             : 'sin cambio';
     return 'Patrimonio neto: hoy ${Money(trend.current).format()}, '
-        '$dir frente al mes pasado. Tendencia de ${snaps.length} meses.';
+        '$dir $periodLabel. Tendencia de ${trend.points.length} meses.';
   }
 }
 
 class _DeltaChip extends StatelessWidget {
   final int delta;
-  const _DeltaChip({required this.delta});
+  final String periodLabel; // "este mes" / "desde marzo"
+  const _DeltaChip({required this.delta, required this.periodLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -92,18 +107,18 @@ class _DeltaChip extends StatelessWidget {
         ? (
             dark ? const Color(0xFF81C784) : AppColors.income,
             Icons.arrow_upward,
-            '+${Money(delta).format()} este mes'
+            '+${Money(delta).format()} $periodLabel'
           )
         : delta < 0
             ? (
                 dark ? const Color(0xFFEF9A9A) : AppColors.expense,
                 Icons.arrow_downward,
-                '−${Money(-delta).format()} este mes'
+                '−${Money(-delta).format()} $periodLabel'
               )
             : (
                 theme.colorScheme.onSurfaceVariant,
                 Icons.remove,
-                'igual que el mes pasado'
+                'igual $periodLabel'
               );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -112,6 +127,8 @@ class _DeltaChip extends StatelessWidget {
         const SizedBox(width: 2),
         Flexible(
           child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium
                   ?.copyWith(color: color, fontWeight: FontWeight.w700)),
         ),
@@ -121,24 +138,30 @@ class _DeltaChip extends StatelessWidget {
 }
 
 class _NetWorthChart extends StatelessWidget {
-  final List<NetWorthSnapshot> snaps;
   final NetWorthTrend trend;
-  const _NetWorthChart({required this.snaps, required this.trend});
+  const _NetWorthChart({required this.trend});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = theme.colorScheme.primary;
     final fmt = DateFormat('MMM', 'es');
-    final maxX = (snaps.length - 1).toDouble();
-    // Una etiqueta cada ~1/4 del rango, para no amontonarlas.
-    final step = (snaps.length / 4).ceil().clamp(1, snaps.length);
+    final firstMonth = trend.points.first.month;
+    // El eje X va por la distancia REAL en meses (no por índice), así los huecos se
+    // ven como tramos más anchos en vez de pegar dos meses lejanos.
+    final span = trend.spanMonths;
+    final maxX = span.toDouble();
+    final step = (span / 4).ceil().clamp(1, span == 0 ? 1 : span);
     final hasNegative = trend.minValue < 0;
+
+    // Mes que cae en la posición x (offset desde el primero).
+    DateTime monthAt(int x) =>
+        DateTime(firstMonth.year, firstMonth.month + x);
 
     return LineChart(
       LineChartData(
         minX: 0,
-        maxX: maxX,
+        maxX: maxX == 0 ? 1 : maxX,
         minY: trend.chartMinY,
         maxY: trend.chartMaxY,
         lineTouchData: LineTouchData(
@@ -182,15 +205,15 @@ class _NetWorthChart extends StatelessWidget {
               interval: step.toDouble(),
               reservedSize: 24,
               getTitlesWidget: (value, meta) {
-                final i = value.round();
-                if (i % step != 0 && i != snaps.length - 1) {
-                  return const SizedBox();
-                }
-                if (i < 0 || i >= snaps.length) return const SizedBox();
+                final x = value.round();
+                // Una etiqueta cada `step` meses, más el último punto.
+                final isLast = x == span;
+                if (x % step != 0 && !isLast) return const SizedBox();
+                if (x < 0 || x > span) return const SizedBox();
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(fmt.format(snaps[i].month),
-                      style: theme.textTheme.bodySmall),
+                  child:
+                      Text(fmt.format(monthAt(x)), style: theme.textTheme.bodySmall),
                 );
               },
             ),
@@ -199,8 +222,7 @@ class _NetWorthChart extends StatelessWidget {
         lineBarsData: [
           LineChartBarData(
             spots: [
-              for (var i = 0; i < snaps.length; i++)
-                FlSpot(i.toDouble(), snaps[i].netWorth.toDouble()),
+              for (final p in trend.points) FlSpot(trend.xOf(p), p.value.toDouble()),
             ],
             isCurved: true,
             color: color,

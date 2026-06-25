@@ -43,7 +43,8 @@ void main() {
     expect(find.textContaining('se irá dibujando'), findsOneWidget);
   });
 
-  testWidgets('varios meses: muestra el delta del mes (subió)', (tester) async {
+  testWidgets('meses consecutivos: el delta se rotula "este mes"',
+      (tester) async {
     await _pump(tester, [
       _snap(DateTime(2026, 5), 1000000),
       _snap(DateTime(2026, 6), 1200000),
@@ -51,5 +52,15 @@ void main() {
     expect(find.text(r'$1.200.000'), findsOneWidget);
     expect(find.textContaining('este mes'), findsOneWidget);
     expect(find.textContaining('se irá dibujando'), findsNothing); // hay tendencia
+  });
+
+  testWidgets('hueco de meses: NO dice "este mes", dice "desde …"',
+      (tester) async {
+    await _pump(tester, [
+      _snap(DateTime(2026, 3), 1000000),
+      _snap(DateTime(2026, 6), 1430000), // saltó abril y mayo
+    ]);
+    expect(find.textContaining('este mes'), findsNothing);
+    expect(find.textContaining('desde'), findsOneWidget); // "desde marzo"
   });
 }

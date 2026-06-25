@@ -16,10 +16,14 @@ void main() {
 
   Future<List<NetWorthSnapshot>> all() => db.select(db.netWorthSnapshots).get();
 
-  test('recordSnapshot normaliza al primer día del mes', () async {
+  test('recordSnapshot normaliza al mes (clave estable, independiente de TZ)',
+      () async {
     await repo.recordSnapshot(DateTime(2026, 6, 17), 1000000);
     final snap = (await all()).single;
-    expect(snap.month, DateTime(2026, 6, 1));
+    // La clave es el mediodía UTC del día 1: leído de vuelta, el MES es junio
+    // sin importar la zona del runner (no se compara la hora exacta).
+    expect(snap.month.year, 2026);
+    expect(snap.month.month, 6);
     expect(snap.netWorth, 1000000);
   });
 

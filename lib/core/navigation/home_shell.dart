@@ -57,7 +57,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     // arranque) dispara la primera grabación; sin grabar nulos evita un 0 transitorio.
     ref.listen<int?>(recordableNetWorthProvider, (prev, next) {
       if (next == null) return;
-      ref.read(netWorthRepositoryProvider).recordSnapshot(DateTime.now(), next);
+      // Accesoria: un fallo de escritura no debe ensuciar el zone error handler ni
+      // afectar la pantalla (igual que el motor de recurrencias).
+      ref
+          .read(netWorthRepositoryProvider)
+          .recordSnapshot(DateTime.now(), next)
+          .catchError((_) {});
     });
 
     // El botón Atrás de Android, estando en una sub-pestaña, vuelve a Inicio en

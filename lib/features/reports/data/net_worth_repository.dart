@@ -12,8 +12,13 @@ class NetWorthRepository {
 
   NetWorthRepository(this._db);
 
-  /// Normaliza una fecha al **primer día de su mes** (la clave del snapshot).
-  static DateTime monthKey(DateTime d) => DateTime(d.year, d.month);
+  /// Normaliza una fecha a la **clave del mes**: el **mediodía UTC del día 1**.
+  /// Anclar a mediodía UTC (no a medianoche local) hace la clave **independiente de
+  /// la zona horaria**: Drift persiste el `DateTime` como epoch y lo relee en hora
+  /// local, así que un offset de ±14h sobre mediodía nunca cruza a otro mes (el día
+  /// puede moverse al 1 o al 2, pero el MES queda fijo). Sin esto, un cambio de
+  /// zona entre grabaciones podía desplazar el mes y romper el `UNIQUE(month)`.
+  static DateTime monthKey(DateTime d) => DateTime.utc(d.year, d.month, 1, 12);
 
   /// Registra (o actualiza) el patrimonio del mes de [month]. Idempotente por el
   /// `UNIQUE(month)`: llamarlo muchas veces en el mismo mes solo refresca el valor
@@ -40,7 +45,8 @@ class NetWorthRepository {
   /// viejo al más nuevo, para el gráfico de tendencia. Reactivo.
   Stream<List<NetWorthSnapshot>> watchRecentSnapshots({int months = 12}) {
     final now = DateTime.now();
-    final from = DateTime(now.year, now.month - (months - 1));
+    // Mismo anclaje (mediodía UTC) que la clave, para comparar manzanas con manzanas.
+    final from = monthKey(DateTime(now.year, now.month - (months - 1)));
     return (_db.select(_db.netWorthSnapshots)
           ..where((s) => s.month.isBiggerOrEqualValue(from))
           ..orderBy([(s) => OrderingTerm.asc(s.month)]))
