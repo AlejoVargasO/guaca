@@ -81,6 +81,21 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _gmfExemptMeta = const VerificationMeta(
+    'gmfExempt',
+  );
+  @override
+  late final GeneratedColumn<bool> gmfExempt = GeneratedColumn<bool>(
+    'gmf_exempt',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("gmf_exempt" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -113,6 +128,7 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     institutionCode,
     balance,
     archived,
+    gmfExempt,
     createdAt,
     updatedAt,
   ];
@@ -158,6 +174,12 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
       context.handle(
         _archivedMeta,
         archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
+    if (data.containsKey('gmf_exempt')) {
+      context.handle(
+        _gmfExemptMeta,
+        gmfExempt.isAcceptableOrUnknown(data['gmf_exempt']!, _gmfExemptMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -207,6 +229,10 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         DriftSqlType.bool,
         data['${effectivePrefix}archived'],
       )!,
+      gmfExempt: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}gmf_exempt'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -245,6 +271,11 @@ class Account extends DataClass implements Insertable<Account> {
 
   /// Cuenta archivada: se oculta sin borrar su historial.
   final bool archived;
+
+  /// Cuenta de ahorro **marcada** para la exención del 4×1000 (350 UVT/mes). Los
+  /// débitos desde ella no pagan 4×1000 hasta ese tope mensual acumulado. Solo
+  /// tiene sentido en cuentas de ahorro. Default false.
+  final bool gmfExempt;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Account({
@@ -254,6 +285,7 @@ class Account extends DataClass implements Insertable<Account> {
     this.institutionCode,
     required this.balance,
     required this.archived,
+    required this.gmfExempt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -270,6 +302,7 @@ class Account extends DataClass implements Insertable<Account> {
     }
     map['balance'] = Variable<int>(balance);
     map['archived'] = Variable<bool>(archived);
+    map['gmf_exempt'] = Variable<bool>(gmfExempt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -285,6 +318,7 @@ class Account extends DataClass implements Insertable<Account> {
           : Value(institutionCode),
       balance: Value(balance),
       archived: Value(archived),
+      gmfExempt: Value(gmfExempt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -304,6 +338,7 @@ class Account extends DataClass implements Insertable<Account> {
       institutionCode: serializer.fromJson<String?>(json['institutionCode']),
       balance: serializer.fromJson<int>(json['balance']),
       archived: serializer.fromJson<bool>(json['archived']),
+      gmfExempt: serializer.fromJson<bool>(json['gmfExempt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -320,6 +355,7 @@ class Account extends DataClass implements Insertable<Account> {
       'institutionCode': serializer.toJson<String?>(institutionCode),
       'balance': serializer.toJson<int>(balance),
       'archived': serializer.toJson<bool>(archived),
+      'gmfExempt': serializer.toJson<bool>(gmfExempt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -332,6 +368,7 @@ class Account extends DataClass implements Insertable<Account> {
     Value<String?> institutionCode = const Value.absent(),
     int? balance,
     bool? archived,
+    bool? gmfExempt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Account(
@@ -343,6 +380,7 @@ class Account extends DataClass implements Insertable<Account> {
         : this.institutionCode,
     balance: balance ?? this.balance,
     archived: archived ?? this.archived,
+    gmfExempt: gmfExempt ?? this.gmfExempt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -356,6 +394,7 @@ class Account extends DataClass implements Insertable<Account> {
           : this.institutionCode,
       balance: data.balance.present ? data.balance.value : this.balance,
       archived: data.archived.present ? data.archived.value : this.archived,
+      gmfExempt: data.gmfExempt.present ? data.gmfExempt.value : this.gmfExempt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -370,6 +409,7 @@ class Account extends DataClass implements Insertable<Account> {
           ..write('institutionCode: $institutionCode, ')
           ..write('balance: $balance, ')
           ..write('archived: $archived, ')
+          ..write('gmfExempt: $gmfExempt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -384,6 +424,7 @@ class Account extends DataClass implements Insertable<Account> {
     institutionCode,
     balance,
     archived,
+    gmfExempt,
     createdAt,
     updatedAt,
   );
@@ -397,6 +438,7 @@ class Account extends DataClass implements Insertable<Account> {
           other.institutionCode == this.institutionCode &&
           other.balance == this.balance &&
           other.archived == this.archived &&
+          other.gmfExempt == this.gmfExempt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -408,6 +450,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
   final Value<String?> institutionCode;
   final Value<int> balance;
   final Value<bool> archived;
+  final Value<bool> gmfExempt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   const AccountsCompanion({
@@ -417,6 +460,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     this.institutionCode = const Value.absent(),
     this.balance = const Value.absent(),
     this.archived = const Value.absent(),
+    this.gmfExempt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -427,6 +471,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     this.institutionCode = const Value.absent(),
     this.balance = const Value.absent(),
     this.archived = const Value.absent(),
+    this.gmfExempt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : name = Value(name),
@@ -438,6 +483,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Expression<String>? institutionCode,
     Expression<int>? balance,
     Expression<bool>? archived,
+    Expression<bool>? gmfExempt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -448,6 +494,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       if (institutionCode != null) 'institution_code': institutionCode,
       if (balance != null) 'balance': balance,
       if (archived != null) 'archived': archived,
+      if (gmfExempt != null) 'gmf_exempt': gmfExempt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -460,6 +507,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Value<String?>? institutionCode,
     Value<int>? balance,
     Value<bool>? archived,
+    Value<bool>? gmfExempt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
   }) {
@@ -470,6 +518,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       institutionCode: institutionCode ?? this.institutionCode,
       balance: balance ?? this.balance,
       archived: archived ?? this.archived,
+      gmfExempt: gmfExempt ?? this.gmfExempt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -498,6 +547,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     if (archived.present) {
       map['archived'] = Variable<bool>(archived.value);
     }
+    if (gmfExempt.present) {
+      map['gmf_exempt'] = Variable<bool>(gmfExempt.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -516,6 +568,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
           ..write('institutionCode: $institutionCode, ')
           ..write('balance: $balance, ')
           ..write('archived: $archived, ')
+          ..write('gmfExempt: $gmfExempt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3356,6 +3409,28 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _medioMeta = const VerificationMeta('medio');
+  @override
+  late final GeneratedColumn<String> medio = GeneratedColumn<String>(
+    'medio',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _linkedTransactionIdMeta =
+      const VerificationMeta('linkedTransactionId');
+  @override
+  late final GeneratedColumn<int> linkedTransactionId = GeneratedColumn<int>(
+    'linked_transaction_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3394,6 +3469,8 @@ class $TransactionsTable extends Transactions
     date,
     recipientName,
     note,
+    medio,
+    linkedTransactionId,
     createdAt,
     updatedAt,
   ];
@@ -3488,6 +3565,21 @@ class $TransactionsTable extends Transactions
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('medio')) {
+      context.handle(
+        _medioMeta,
+        medio.isAcceptableOrUnknown(data['medio']!, _medioMeta),
+      );
+    }
+    if (data.containsKey('linked_transaction_id')) {
+      context.handle(
+        _linkedTransactionIdMeta,
+        linkedTransactionId.isAcceptableOrUnknown(
+          data['linked_transaction_id']!,
+          _linkedTransactionIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3559,6 +3651,14 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      medio: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}medio'],
+      ),
+      linkedTransactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}linked_transaction_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3628,6 +3728,15 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   /// NO como transferencia (así no queda invisible en reportes). Nullable.
   final String? recipientName;
   final String? note;
+
+  /// Medio/canal del movimiento (Bre-B, PSE, débito, efectivo…). Informativo. Nullable.
+  final String? medio;
+
+  /// Si este movimiento es un **costo ligado** a otro (el 4×1000 o una comisión de
+  /// una transferencia/retiro): apunta al movimiento padre. El repo borra los
+  /// costos junto con el padre (cascada explícita); `SetNull` es la red de
+  /// seguridad si un costo sobrevive al padre. Nula en un movimiento normal.
+  final int? linkedTransactionId;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Transaction({
@@ -3643,6 +3752,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.date,
     this.recipientName,
     this.note,
+    this.medio,
+    this.linkedTransactionId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -3681,6 +3792,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    if (!nullToAbsent || medio != null) {
+      map['medio'] = Variable<String>(medio);
+    }
+    if (!nullToAbsent || linkedTransactionId != null) {
+      map['linked_transaction_id'] = Variable<int>(linkedTransactionId);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -3714,6 +3831,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ? const Value.absent()
           : Value(recipientName),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      medio: medio == null && nullToAbsent
+          ? const Value.absent()
+          : Value(medio),
+      linkedTransactionId: linkedTransactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(linkedTransactionId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -3741,6 +3864,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       date: serializer.fromJson<DateTime>(json['date']),
       recipientName: serializer.fromJson<String?>(json['recipientName']),
       note: serializer.fromJson<String?>(json['note']),
+      medio: serializer.fromJson<String?>(json['medio']),
+      linkedTransactionId: serializer.fromJson<int?>(
+        json['linkedTransactionId'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -3763,6 +3890,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'date': serializer.toJson<DateTime>(date),
       'recipientName': serializer.toJson<String?>(recipientName),
       'note': serializer.toJson<String?>(note),
+      'medio': serializer.toJson<String?>(medio),
+      'linkedTransactionId': serializer.toJson<int?>(linkedTransactionId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -3781,6 +3910,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     DateTime? date,
     Value<String?> recipientName = const Value.absent(),
     Value<String?> note = const Value.absent(),
+    Value<String?> medio = const Value.absent(),
+    Value<int?> linkedTransactionId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Transaction(
@@ -3800,6 +3931,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         ? recipientName.value
         : this.recipientName,
     note: note.present ? note.value : this.note,
+    medio: medio.present ? medio.value : this.medio,
+    linkedTransactionId: linkedTransactionId.present
+        ? linkedTransactionId.value
+        : this.linkedTransactionId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3827,6 +3962,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ? data.recipientName.value
           : this.recipientName,
       note: data.note.present ? data.note.value : this.note,
+      medio: data.medio.present ? data.medio.value : this.medio,
+      linkedTransactionId: data.linkedTransactionId.present
+          ? data.linkedTransactionId.value
+          : this.linkedTransactionId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3847,6 +3986,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('date: $date, ')
           ..write('recipientName: $recipientName, ')
           ..write('note: $note, ')
+          ..write('medio: $medio, ')
+          ..write('linkedTransactionId: $linkedTransactionId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3867,6 +4008,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     date,
     recipientName,
     note,
+    medio,
+    linkedTransactionId,
     createdAt,
     updatedAt,
   );
@@ -3886,6 +4029,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.date == this.date &&
           other.recipientName == this.recipientName &&
           other.note == this.note &&
+          other.medio == this.medio &&
+          other.linkedTransactionId == this.linkedTransactionId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -3903,6 +4048,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<DateTime> date;
   final Value<String?> recipientName;
   final Value<String?> note;
+  final Value<String?> medio;
+  final Value<int?> linkedTransactionId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   const TransactionsCompanion({
@@ -3918,6 +4065,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.date = const Value.absent(),
     this.recipientName = const Value.absent(),
     this.note = const Value.absent(),
+    this.medio = const Value.absent(),
+    this.linkedTransactionId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -3934,6 +4083,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required DateTime date,
     this.recipientName = const Value.absent(),
     this.note = const Value.absent(),
+    this.medio = const Value.absent(),
+    this.linkedTransactionId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : type = Value(type),
@@ -3952,6 +4103,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<DateTime>? date,
     Expression<String>? recipientName,
     Expression<String>? note,
+    Expression<String>? medio,
+    Expression<int>? linkedTransactionId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -3969,6 +4122,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (date != null) 'date': date,
       if (recipientName != null) 'recipient_name': recipientName,
       if (note != null) 'note': note,
+      if (medio != null) 'medio': medio,
+      if (linkedTransactionId != null)
+        'linked_transaction_id': linkedTransactionId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -3987,6 +4143,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<DateTime>? date,
     Value<String?>? recipientName,
     Value<String?>? note,
+    Value<String?>? medio,
+    Value<int?>? linkedTransactionId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
   }) {
@@ -4004,6 +4162,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       date: date ?? this.date,
       recipientName: recipientName ?? this.recipientName,
       note: note ?? this.note,
+      medio: medio ?? this.medio,
+      linkedTransactionId: linkedTransactionId ?? this.linkedTransactionId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -4052,6 +4212,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (medio.present) {
+      map['medio'] = Variable<String>(medio.value);
+    }
+    if (linkedTransactionId.present) {
+      map['linked_transaction_id'] = Variable<int>(linkedTransactionId.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -4076,6 +4242,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('date: $date, ')
           ..write('recipientName: $recipientName, ')
           ..write('note: $note, ')
+          ..write('medio: $medio, ')
+          ..write('linkedTransactionId: $linkedTransactionId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -8005,6 +8173,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('transactions', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'informal_debts',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -8028,6 +8203,7 @@ typedef $$AccountsTableCreateCompanionBuilder =
       Value<String?> institutionCode,
       Value<int> balance,
       Value<bool> archived,
+      Value<bool> gmfExempt,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -8039,6 +8215,7 @@ typedef $$AccountsTableUpdateCompanionBuilder =
       Value<String?> institutionCode,
       Value<int> balance,
       Value<bool> archived,
+      Value<bool> gmfExempt,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -8158,6 +8335,11 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<bool> get archived => $composableBuilder(
     column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get gmfExempt => $composableBuilder(
+    column: $table.gmfExempt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8311,6 +8493,11 @@ class $$AccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get gmfExempt => $composableBuilder(
+    column: $table.gmfExempt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -8350,6 +8537,9 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<bool> get archived =>
       $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<bool> get gmfExempt =>
+      $composableBuilder(column: $table.gmfExempt, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -8497,6 +8687,7 @@ class $$AccountsTableTableManager
                 Value<String?> institutionCode = const Value.absent(),
                 Value<int> balance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
+                Value<bool> gmfExempt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => AccountsCompanion(
@@ -8506,6 +8697,7 @@ class $$AccountsTableTableManager
                 institutionCode: institutionCode,
                 balance: balance,
                 archived: archived,
+                gmfExempt: gmfExempt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -8517,6 +8709,7 @@ class $$AccountsTableTableManager
                 Value<String?> institutionCode = const Value.absent(),
                 Value<int> balance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
+                Value<bool> gmfExempt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => AccountsCompanion.insert(
@@ -8526,6 +8719,7 @@ class $$AccountsTableTableManager
                 institutionCode: institutionCode,
                 balance: balance,
                 archived: archived,
+                gmfExempt: gmfExempt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -10884,6 +11078,8 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required DateTime date,
       Value<String?> recipientName,
       Value<String?> note,
+      Value<String?> medio,
+      Value<int?> linkedTransactionId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -10901,6 +11097,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<DateTime> date,
       Value<String?> recipientName,
       Value<String?> note,
+      Value<String?> medio,
+      Value<int?> linkedTransactionId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -11015,6 +11213,24 @@ final class $$TransactionsTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static $TransactionsTable _linkedTransactionIdTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('transactions__linked_transaction_id__transactions__id');
+
+  $$TransactionsTableProcessedTableManager? get linkedTransactionId {
+    final $_column = $_itemColumn<int>('linked_transaction_id');
+    if ($_column == null) return null;
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_linkedTransactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 }
 
 class $$TransactionsTableFilterComposer
@@ -11054,6 +11270,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get medio => $composableBuilder(
+    column: $table.medio,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11204,6 +11425,29 @@ class $$TransactionsTableFilterComposer
     );
     return composer;
   }
+
+  $$TransactionsTableFilterComposer get linkedTransactionId {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.linkedTransactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TransactionsTableOrderingComposer
@@ -11242,6 +11486,11 @@ class $$TransactionsTableOrderingComposer
 
   ColumnOrderings<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get medio => $composableBuilder(
+    column: $table.medio,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -11393,6 +11642,29 @@ class $$TransactionsTableOrderingComposer
         );
     return composer;
   }
+
+  $$TransactionsTableOrderingComposer get linkedTransactionId {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.linkedTransactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TransactionsTableAnnotationComposer
@@ -11423,6 +11695,9 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get medio =>
+      $composableBuilder(column: $table.medio, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -11568,6 +11843,29 @@ class $$TransactionsTableAnnotationComposer
         );
     return composer;
   }
+
+  $$TransactionsTableAnnotationComposer get linkedTransactionId {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.linkedTransactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TransactionsTableTableManager
@@ -11590,6 +11888,7 @@ class $$TransactionsTableTableManager
             bool toCreditId,
             bool categoryId,
             bool installmentPurchaseId,
+            bool linkedTransactionId,
           })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
@@ -11617,6 +11916,8 @@ class $$TransactionsTableTableManager
                 Value<DateTime> date = const Value.absent(),
                 Value<String?> recipientName = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<String?> medio = const Value.absent(),
+                Value<int?> linkedTransactionId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => TransactionsCompanion(
@@ -11632,6 +11933,8 @@ class $$TransactionsTableTableManager
                 date: date,
                 recipientName: recipientName,
                 note: note,
+                medio: medio,
+                linkedTransactionId: linkedTransactionId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -11649,6 +11952,8 @@ class $$TransactionsTableTableManager
                 required DateTime date,
                 Value<String?> recipientName = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<String?> medio = const Value.absent(),
+                Value<int?> linkedTransactionId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => TransactionsCompanion.insert(
@@ -11664,6 +11969,8 @@ class $$TransactionsTableTableManager
                 date: date,
                 recipientName: recipientName,
                 note: note,
+                medio: medio,
+                linkedTransactionId: linkedTransactionId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -11683,6 +11990,7 @@ class $$TransactionsTableTableManager
                 toCreditId = false,
                 categoryId = false,
                 installmentPurchaseId = false,
+                linkedTransactionId = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -11793,6 +12101,21 @@ class $$TransactionsTableTableManager
                                   )
                                   as T;
                         }
+                        if (linkedTransactionId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.linkedTransactionId,
+                                    referencedTable:
+                                        $$TransactionsTableReferences
+                                            ._linkedTransactionIdTable(db),
+                                    referencedColumn:
+                                        $$TransactionsTableReferences
+                                            ._linkedTransactionIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
                         return state;
                       },
@@ -11824,6 +12147,7 @@ typedef $$TransactionsTableProcessedTableManager =
         bool toCreditId,
         bool categoryId,
         bool installmentPurchaseId,
+        bool linkedTransactionId,
       })
     >;
 typedef $$FinancialParametersTableCreateCompanionBuilder =

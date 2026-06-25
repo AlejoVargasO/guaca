@@ -43,6 +43,7 @@ class AccountRepository {
     required AccountType type,
     String? institutionCode,
     required int balance,
+    bool gmfExempt = false,
   }) {
     return _db.into(_db.accounts).insert(
           AccountsCompanion.insert(
@@ -50,6 +51,7 @@ class AccountRepository {
             type: type,
             institutionCode: Value(institutionCode),
             balance: Value(balance),
+            gmfExempt: Value(gmfExempt),
           ),
         );
   }
@@ -69,6 +71,7 @@ class AccountRepository {
     required AccountType type,
     String? institutionCode,
     required int balance,
+    bool gmfExempt = false,
   }) async {
     await (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(
       AccountsCompanion(
@@ -76,6 +79,7 @@ class AccountRepository {
         type: Value(type),
         institutionCode: Value(institutionCode),
         balance: Value(balance),
+        gmfExempt: Value(gmfExempt),
         updatedAt: Value(DateTime.now()),
       ),
     );

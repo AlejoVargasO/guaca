@@ -48,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -260,6 +260,37 @@ class AppDatabase extends _$AppDatabase {
               );
             }
           }
+          // v15 → v16: comisiones y 4×1000 (Oleada 2). `gmf_exempt` en cuentas
+          // (marca de exención del 4×1000), `medio` y `linked_transaction_id` en
+          // movimientos (canal + costo ligado). Columnas idempotentes. Y se siembra
+          // la tasa del 4×1000 (`gmf.rate`) para quien actualiza.
+          if (from < 16) {
+            await _addColumnIfMissing(
+                m, accounts, 'gmf_exempt', accounts.gmfExempt);
+            await _addColumnIfMissing(m, transactions, 'medio', transactions.medio);
+            await _addColumnIfMissing(m, transactions, 'linked_transaction_id',
+                transactions.linkedTransactionId);
+            final hasGmf = await customSelect(
+              "SELECT key FROM financial_parameters WHERE key = 'gmf.rate'",
+            ).get();
+            if (hasGmf.isNotEmpty) {
+              // ya está
+            } else {
+              final anyParams =
+                  await customSelect('SELECT 1 FROM financial_parameters LIMIT 1')
+                      .get();
+              if (anyParams.isNotEmpty) {
+                await into(financialParameters).insert(
+                  FinancialParametersCompanion.insert(
+                    key: 'gmf.rate',
+                    effectiveFrom: DateTime(2026, 1, 1),
+                    value: 0.004, // 0,4% = 4×1000
+                    label: const Value('4×1000 (GMF)'),
+                  ),
+                );
+              }
+            }
+          }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.
         beforeOpen: (details) async {
@@ -319,6 +350,12 @@ class AppDatabase extends _$AppDatabase {
                   effectiveFrom: DateTime(2026, 1, 1), // la UVT rige por año
                   value: 52374, // pesos
                   label: const Value('UVT 2026'),
+                ),
+                FinancialParametersCompanion.insert(
+                  key: 'gmf.rate',
+                  effectiveFrom: DateTime(2026, 1, 1),
+                  value: 0.004, // 0,4% = 4×1000 (GMF)
+                  label: const Value('4×1000 (GMF)'),
                 ),
               ]);
             });

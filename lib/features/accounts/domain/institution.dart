@@ -68,6 +68,16 @@ const List<Institution> kColombianInstitutions = [
   Institution(code: 'otra', name: 'Otra entidad', type: InstitutionType.banco, color: Color(0xFF607D8B)),
 ];
 
+/// Código comodín "Otra entidad". Dos cuentas con este código NO son del mismo
+/// banco (pueden ser entidades distintas no listadas), así que la lógica del
+/// 4×1000 lo trata como "desconocido": no aplica la exención de mismo banco.
+const String kUnlistedInstitutionCode = 'otra';
+
+/// Código de institución a efectos del 4×1000: el comodín "otra" se vuelve null
+/// (desconocido), para no exentar como "mismo banco" dos entidades distintas.
+String? gmfInstitutionOf(String? code) =>
+    code == kUnlistedInstitutionCode ? null : code;
+
 /// Busca una institución por su código. Devuelve null si no existe.
 Institution? institutionByCode(String? code) {
   if (code == null) return null;

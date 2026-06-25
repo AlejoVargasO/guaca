@@ -78,6 +78,14 @@ final usuraBajoMontoProvider = StreamProvider<double?>((ref) {
       .watchValueFor('usura.bajo_monto');
 });
 
+/// Tasa del 4×1000 (GMF) vigente hoy (fracción, 0.004 = 0,4%). Para el cálculo
+/// del 4×1000 en transferencias/retiros y su edición en Ajustes.
+final gmfRateProvider = StreamProvider<double?>((ref) {
+  return ref
+      .watch(financialParametersRepositoryProvider)
+      .watchValueFor('gmf.rate');
+});
+
 /// Créditos saldados (historial).
 final settledCreditsProvider = StreamProvider<List<Credit>>((ref) {
   return ref.watch(creditRepositoryProvider).watchSettledCredits();

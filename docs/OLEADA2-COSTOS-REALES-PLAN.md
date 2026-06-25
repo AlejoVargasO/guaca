@@ -85,6 +85,21 @@ marcador visual de "auto-generado" en la fila del movimiento (la nota lo dice).
   configurable en Ajustes (`settings_screen.dart:71-104`, patrón `_RateTile`).
   Reusar la categoría "Comisiones y cargos" de la Slice 2.
 
+**Slice 3 — estado:** ✅ implementada (modelo **"Fiel y completo"** elegido por el
+fundador). Esquema **v16**. El 4×1000 y la comisión = micro-gastos ligados
+(`linkedTransactionId`) a "Comisiones y cargos"; `computeGmf` puro con exención de
+350 UVT/mes (cuenta de ahorro marcada `gmfExempt`), mismo-banco y pago-de-tarjeta;
+`medio` (Bre-B/PSE/…). Tasa `gmf.rate` editable en Ajustes. Review adversarial
+(workflow, 4 dim, 13 hallazgos). **Atendidos:** (HIGH) editar una transferencia con
+costos dejaba el 4×1000 obsoleto → transferencia-con-costos y costo-hijo **solo
+lectura** (eliminar y recrear); el cupo de 350 UVT ya **no** lo consumen mismo-banco
+ni pagos de tarjeta (`monthlyDebitsFromAccount` los excluye); el origen exento por
+defecto recalcula `monthlyDebits` **fresco en `_save`** (no subcobra al abrir-y-
+guardar); el comodín "otra" se trata como banco desconocido (`gmfInstitutionOf`).
+**Diferido (low):** medio custom mostraría "—" (latente: hoy nadie escribe medios
+fuera del catálogo). 323 tests, emulador OK (app bootea en v16). UI del 4×1000
+verificada por widget test determinista (más fiable que conducir el form).
+
 ### Slice 4 — CreditPayments: desglose capital/interés + fuente  *(esquema v16→v17)*
 - **Qué:** trazabilidad "¿cuánto capital/interés pagué este año?" + "pagué la Visa desde Nequi".
 - **BIFURCACIÓN DE MODELO (consultar al fundador, con previews):**

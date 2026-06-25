@@ -265,7 +265,8 @@ abstract final class WelcomeTutorial {
         title: 'Registrar es de un toque',
         body: 'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta o '
             'tarjeta, categoría), o una transferencia: un retiro de efectivo o el '
-            'pago de la tarjeta, sin inflar tus gastos.',
+            'pago de la tarjeta, sin inflar tus gastos. En una transferencia puedes '
+            'sumar su 4×1000 y la comisión, y ver cuánto te costó.',
       ),
       _Step(
         key: k.reportsButton,

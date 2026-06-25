@@ -563,6 +563,148 @@ void main() {
     expect(c.settledAt, isNull);
   });
 
+  group('comisión y 4×1000 (costos ligados)', () {
+    Future<int> feeCategoryId() async {
+      final c = await (db.select(db.categories)
+            ..where((x) => x.name.equals('Comisiones y cargos')))
+          .getSingle();
+      return c.id;
+    }
+
+    Future<int> makeBank({int balance = 1000000}) =>
+        db.into(db.accounts).insert(AccountsCompanion.insert(
+              name: 'Banco',
+              type: AccountType.cuentaBancaria,
+              balance: Value(balance),
+            ));
+
+    test('createTransfer con 4×1000 y comisión crea micro-gastos ligados y '
+        'descuenta del origen', () async {
+      final origin = await makeBank(balance: 1000000);
+      final dest = await makeBank(balance: 0);
+      final catId = await feeCategoryId();
+      final id = await repo.createTransfer(
+        amount: 500000,
+        fromAccountId: origin,
+        toAccountId: dest,
+        date: DateTime(2026, 6, 1),
+        medio: 'Bre-B',
+        gmf: 2000,
+        fee: 6301,
+        feeCategoryId: catId,
+      );
+      // Origen: −500.000 (transfer) −2.000 (4×1000) −6.301 (comisión).
+      expect(await balanceOf(origin), 1000000 - 500000 - 2000 - 6301);
+      expect(await balanceOf(dest), 500000);
+
+      final children = await (db.select(db.transactions)
+            ..where((t) => t.linkedTransactionId.equals(id)))
+          .get();
+      expect(children.length, 2);
+      expect(children.every((c) => c.type == TransactionType.expense), isTrue);
+      expect(children.every((c) => c.accountId == origin), isTrue);
+      expect(children.every((c) => c.categoryId == catId), isTrue);
+      expect(children.map((c) => c.note).toSet(), {'4×1000', 'Comisión'});
+      expect(children.map((c) => c.amount).toSet(), {2000, 6301});
+
+      final parent = await (db.select(db.transactions)
+            ..where((t) => t.id.equals(id)))
+          .getSingle();
+      expect(parent.medio, 'Bre-B');
+    });
+
+    test('borrar la transferencia borra sus costos ligados y restaura el origen',
+        () async {
+      final origin = await makeBank(balance: 1000000);
+      final dest = await makeBank(balance: 0);
+      final catId = await feeCategoryId();
+      final id = await repo.createTransfer(
+        amount: 500000,
+        fromAccountId: origin,
+        toAccountId: dest,
+        date: DateTime(2026, 6, 1),
+        gmf: 2000,
+        fee: 6301,
+        feeCategoryId: catId,
+      );
+      await repo.deleteTransaction(id);
+      expect(await balanceOf(origin), 1000000); // todo revertido
+      expect(await balanceOf(dest), 0);
+      expect(await db.select(db.transactions).get(), isEmpty);
+    });
+
+    test('monthlyDebitsFromAccount suma débitos del mes, sin los costos ligados',
+        () async {
+      final origin = await makeBank(balance: 2000000);
+      final dest = await makeBank(balance: 0);
+      final catId = await feeCategoryId();
+      await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 100000,
+        accountId: origin,
+        date: DateTime(2026, 6, 2),
+      );
+      await repo.createTransfer(
+        amount: 300000,
+        fromAccountId: origin,
+        toAccountId: dest,
+        date: DateTime(2026, 6, 3),
+        gmf: 1200,
+        feeCategoryId: catId,
+      );
+      // 100.000 (gasto) + 300.000 (transfer). El 1.200 del 4×1000 NO cuenta.
+      expect(await repo.monthlyDebitsFromAccount(origin, DateTime(2026, 6, 1)),
+          400000);
+      // Otro mes no cuenta.
+      expect(await repo.monthlyDebitsFromAccount(origin, DateTime(2026, 7, 1)),
+          0);
+    });
+
+    test('monthlyDebitsFromAccount excluye mismo-banco y pagos de tarjeta del cupo',
+        () async {
+      Future<int> bank(String code) => db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+              name: code,
+              type: AccountType.cuentaBancaria,
+              institutionCode: Value(code),
+              balance: const Value(9000000),
+            ),
+          );
+      final origin = await bank('bancolombia');
+      final sameBank = await bank('bancolombia');
+      final otherBank = await bank('nequi');
+      final card = await makeCard(debt: 50000); // deuda para recibir el pago
+
+      await repo.createTransaction(
+          type: TransactionType.expense,
+          amount: 100000,
+          accountId: origin,
+          date: DateTime(2026, 6, 2));
+      await repo.createTransfer(
+          amount: 500000,
+          fromAccountId: origin,
+          toAccountId: sameBank, // mismo banco: exento, no consume cupo
+          date: DateTime(2026, 6, 3));
+      await repo.createTransfer(
+          amount: 200000,
+          fromAccountId: origin,
+          toAccountId: otherBank, // otro banco: gravable, consume cupo
+          date: DateTime(2026, 6, 4));
+      await repo.createTransfer(
+          amount: 50000,
+          fromAccountId: origin,
+          toCreditId: card, // pago de tarjeta: exento, no consume cupo
+          date: DateTime(2026, 6, 5));
+
+      // Solo gasto (100.000) + transfer a otro banco (200.000) = 300.000.
+      expect(
+        await repo.monthlyDebitsFromAccount(origin, DateTime(2026, 6, 1),
+            sameInstitutionCode: 'bancolombia'),
+        300000,
+      );
+    });
+  });
+
   test('un ingreso/gasto debe tener exactamente un lado (cuenta o tarjeta)',
       () async {
     final cardId = await makeCard(debt: 0);

@@ -35,6 +35,7 @@ class SettingsScreen extends ConsumerWidget {
     final usuraConsumo = ref.watch(usuraConsumoProvider).value;
     final usuraBajo = ref.watch(usuraBajoMontoProvider).value;
     final uvt = ref.watch(uvtProvider).value;
+    final gmfRate = ref.watch(gmfRateProvider).value;
     final bucketPreset =
         ref.watch(bucketPresetProvider).value ?? BucketPreset.fiftyThirtyTwenty;
 
@@ -101,6 +102,16 @@ class SettingsScreen extends ConsumerWidget {
             valueText: uvt != null ? Money(uvt.round()).format() : '—',
             onTap: () => _editRate(context, ref,
                 key: 'uvt', label: 'UVT', current: uvt, isRate: false),
+          ),
+          _RateTile(
+            label: '4×1000 (GMF)',
+            valueText: gmfRate != null ? _formatPct(gmfRate) : '—',
+            onTap: () => _editRate(context, ref,
+                key: 'gmf.rate',
+                label: '4×1000 (GMF)',
+                current: gmfRate,
+                isRate: true,
+                rateSuffix: '%'),
           ),
 
           const Divider(),
@@ -192,11 +203,15 @@ class SettingsScreen extends ConsumerWidget {
     required String label,
     required double? current,
     required bool isRate,
+    String rateSuffix = '% E.A.',
   }) async {
     final result = await showDialog<({double value, DateTime from})>(
       context: context,
-      builder: (_) =>
-          _RateEditorDialog(label: label, current: current, isRate: isRate),
+      builder: (_) => _RateEditorDialog(
+          label: label,
+          current: current,
+          isRate: isRate,
+          rateSuffix: rateSuffix),
     );
     if (result == null) return;
     await ref.read(financialParametersRepositoryProvider).setParameter(
@@ -246,6 +261,16 @@ class SettingsScreen extends ConsumerWidget {
       );
     }
   }
+}
+
+/// Formatea una fracción (0.004) como porcentaje legible ("0,4%"). Para tasas que
+/// NO son E.A. (el 4×1000).
+String _formatPct(double fraction) {
+  var s = (fraction * 100).toStringAsFixed(2);
+  if (s.contains('.')) {
+    s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  }
+  return '${s.replaceAll('.', ',')}%';
 }
 
 Future<int?> _promptMoney(BuildContext context, String title, int? initial) {
@@ -413,10 +438,12 @@ class _RateEditorDialog extends StatefulWidget {
   final String label;
   final double? current;
   final bool isRate;
+  final String rateSuffix;
   const _RateEditorDialog({
     required this.label,
     required this.current,
     required this.isRate,
+    this.rateSuffix = '% E.A.',
   });
 
   @override
@@ -466,7 +493,7 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
             autofocus: true,
             decoration: InputDecoration(
               labelText: 'Valor',
-              suffixText: widget.isRate ? '% E.A.' : null,
+              suffixText: widget.isRate ? widget.rateSuffix : null,
               prefixText: widget.isRate ? null : r'$ ',
               errorText: _error,
             ),

@@ -831,4 +831,93 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test(
+      'migración v15 → v16 agrega gmf_exempt/medio/linked y siembra gmf.rate',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig16_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      await db.select(db.categories).get(); // onCreate/seed
+      // Una instalación nueva ya trae la tasa del 4×1000.
+      expect(
+        (await (db.select(db.financialParameters)
+                  ..where((p) => p.key.equals('gmf.rate')))
+                .get())
+            .length,
+        1,
+      );
+
+      // "Rebajar" a v15: soltar las columnas de la v16, borrar el parámetro nuevo
+      // y fijar la versión (FKs apagadas, igual que en una migración real).
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('ALTER TABLE accounts DROP COLUMN gmf_exempt');
+      await db.customStatement('ALTER TABLE transactions DROP COLUMN medio');
+      await db.customStatement(
+          'ALTER TABLE transactions DROP COLUMN linked_transaction_id');
+      await db.customStatement(
+          "DELETE FROM financial_parameters WHERE key = 'gmf.rate'");
+      await db.customStatement('PRAGMA user_version = 15');
+      await db.close();
+
+      // Reabrir: onUpgrade(15, 16) añade las columnas y siembra gmf.rate.
+      db = AppDatabase(NativeDatabase(file));
+
+      final gmf = await (db.select(db.financialParameters)
+            ..where((p) => p.key.equals('gmf.rate')))
+          .getSingle();
+      expect(gmf.value, 0.004);
+
+      // Una cuenta de ahorro puede marcarse exenta.
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+              name: 'Ahorros',
+              type: AccountType.ahorro,
+              gmfExempt: const Value(true),
+            ),
+          );
+      final a = await (db.select(db.accounts)..where((x) => x.id.equals(accId)))
+          .getSingle();
+      expect(a.gmfExempt, isTrue);
+
+      // Un movimiento puede llevar medio y un costo ligado puede apuntar a otro.
+      final parentId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 100000,
+              accountId: Value(accId),
+              date: DateTime(2026, 6, 1),
+              medio: const Value('Bre-B'),
+            ),
+          );
+      final costId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.expense,
+              amount: 400,
+              accountId: Value(accId),
+              date: DateTime(2026, 6, 1),
+              note: const Value('4×1000'),
+              linkedTransactionId: Value(parentId),
+            ),
+          );
+      final cost = await (db.select(db.transactions)
+            ..where((x) => x.id.equals(costId)))
+          .getSingle();
+      expect(cost.linkedTransactionId, parentId);
+
+      // El SetNull del FK quedó persistido: borrar el padre deja el costo huérfano
+      // (link en NULL) en vez de fallar (la cascada real la hace el repo).
+      await db.customStatement('DELETE FROM transactions WHERE id = $parentId');
+      final orphan = await (db.select(db.transactions)
+            ..where((x) => x.id.equals(costId)))
+          .getSingle();
+      expect(orphan.linkedTransactionId, isNull);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

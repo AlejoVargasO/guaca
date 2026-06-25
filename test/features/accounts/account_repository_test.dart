@@ -171,6 +171,7 @@ void main() {
           type: type,
           balance: balance,
           archived: false,
+          gmfExempt: false,
           createdAt: DateTime(2026),
           updatedAt: DateTime(2026),
         );

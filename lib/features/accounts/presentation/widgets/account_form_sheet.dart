@@ -37,6 +37,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
   late final TextEditingController _balanceController;
   late AccountType _type;
   String? _institutionCode;
+  late bool _gmfExempt;
   bool _saving = false;
 
   @override
@@ -49,6 +50,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     );
     _type = a?.type ?? AccountType.efectivo;
     _institutionCode = a?.institutionCode;
+    _gmfExempt = a?.gmfExempt ?? false;
   }
 
   /// Estos tipos sí pertenecen a una institución; el efectivo y "otro", no.
@@ -92,6 +94,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     final repo = ref.read(accountRepositoryProvider);
 
     try {
+      final gmfExempt = _type == AccountType.ahorro && _gmfExempt;
       if (widget.isEditing) {
         await repo.updateAccountFields(
           id: widget.account!.id,
@@ -99,6 +102,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
           type: _type,
           institutionCode: institutionCode,
           balance: balance,
+          gmfExempt: gmfExempt,
         );
       } else {
         await repo.createAccount(
@@ -106,6 +110,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
           type: _type,
           institutionCode: institutionCode,
           balance: balance,
+          gmfExempt: gmfExempt,
         );
       }
     } catch (e) {
@@ -238,6 +243,17 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
                 return null;
               },
             ),
+            if (_type == AccountType.ahorro) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Marcada para la exención del 4×1000'),
+                subtitle: const Text(
+                    'Sus débitos no pagan 4×1000 hasta 350 UVT al mes.'),
+                value: _gmfExempt,
+                onChanged: (v) => setState(() => _gmfExempt = v),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _saving ? null : _save,

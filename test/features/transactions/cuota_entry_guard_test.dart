@@ -28,6 +28,7 @@ Account _account() => Account(
       institutionCode: null,
       balance: 500000,
       archived: false,
+      gmfExempt: false,
       createdAt: DateTime(2026, 1, 1),
       updatedAt: DateTime(2026, 1, 1),
     );
@@ -64,7 +65,7 @@ void main() {
 
     // Muestra la vista de cuota y NO el formulario de edición.
     expect(find.text('Cuota de una compra a cuotas'), findsOneWidget);
-    expect(find.text('Eliminar esta cuota'), findsOneWidget);
+    expect(find.text('Eliminar'), findsOneWidget);
     expect(find.text('Guardar movimiento'), findsNothing);
     // No hay selector de "Pagar con" (que sí reasignaría el lado y rompería el plan).
     expect(find.text('Pagar con'), findsNothing);

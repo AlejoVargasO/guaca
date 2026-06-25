@@ -117,6 +117,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
     String? recipientName,
+    String? medio,
     int? installmentPurchaseId,
   }) {
     assert(type != TransactionType.transfer, 'Usa createTransfer para transferencias');
@@ -134,6 +135,7 @@ class TransactionRepository {
               date: date,
               note: Value(note),
               recipientName: Value(recipientName),
+              medio: Value(medio),
               installmentPurchaseId: Value(installmentPurchaseId),
             ),
           );
@@ -155,9 +157,16 @@ class TransactionRepository {
     int? toCreditId,
     required DateTime date,
     String? note,
+    String? medio,
+    int fee = 0, // comisión (p. ej. cajero), micro-gasto ligado
+    int gmf = 0, // 4×1000, micro-gasto ligado
+    int? feeCategoryId, // "Comisiones y cargos" (lo resuelve quien llama)
   }) {
     _requirePositive(amount);
     _requireTransferDestination(fromAccountId, toAccountId, toCreditId);
+    if (fee < 0 || gmf < 0) {
+      throw ArgumentError('La comisión y el 4×1000 no pueden ser negativos');
+    }
     return _db.transaction(() async {
       final id = await _db.into(_db.transactions).insert(
             TransactionsCompanion.insert(
@@ -168,12 +177,102 @@ class TransactionRepository {
               toCreditId: Value(toCreditId),
               date: date,
               note: Value(note),
+              medio: Value(medio),
             ),
           );
       await _applyMovement(1, TransactionType.transfer, amount, fromAccountId,
           toAccountId, null, toCreditId, null);
+      // El 4×1000 y la comisión se registran como GASTOS ligados desde el origen
+      // (cuentan en reportes/cubos como "Comisiones y cargos"). Una sola vía de
+      // descuento: cada micro-gasto mueve su dinero con _applyMovement; no se suma
+      // además un _applyDelta de la comisión (evita el doble descuento).
+      if (gmf > 0) {
+        await _createLinkedCost(
+            parentId: id,
+            accountId: fromAccountId,
+            amount: gmf,
+            note: '4×1000',
+            categoryId: feeCategoryId,
+            date: date);
+      }
+      if (fee > 0) {
+        await _createLinkedCost(
+            parentId: id,
+            accountId: fromAccountId,
+            amount: fee,
+            note: 'Comisión',
+            categoryId: feeCategoryId,
+            date: date);
+      }
       return id;
     });
+  }
+
+  /// Inserta un **costo ligado** (4×1000 / comisión) como gasto desde la cuenta
+  /// origen, apuntando a su transferencia padre, y aplica su efecto. Va dentro de
+  /// la `_db.transaction` que ya abrió quien llama.
+  Future<void> _createLinkedCost({
+    required int parentId,
+    required int accountId,
+    required int amount,
+    required String note,
+    int? categoryId,
+    required DateTime date,
+  }) async {
+    await _db.into(_db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: TransactionType.expense,
+            amount: amount,
+            accountId: Value(accountId),
+            categoryId: Value(categoryId),
+            date: date,
+            note: Value(note),
+            linkedTransactionId: Value(parentId),
+          ),
+        );
+    await _applyMovement(
+        1, TransactionType.expense, amount, accountId, null, null, null, null);
+  }
+
+  /// Suma de los **débitos gravables** de [accountId] en el mes de [month] (los
+  /// que consumen el tope de exención del 4×1000 de una cuenta marcada): gastos +
+  /// transferencias de salida, EXCLUYENDO los que NO pagarían 4×1000 igual —los
+  /// costos ligados (4×1000/comisión), los **pagos de tarjeta** (`toCreditId`) y
+  /// las transferencias al **mismo banco** ([sameInstitutionCode]==destino)—,
+  /// porque esas operaciones exentas no deben gastar el cupo de 350 UVT.
+  Future<int> monthlyDebitsFromAccount(int accountId, DateTime month,
+      {String? sameInstitutionCode}) async {
+    final start = DateTime(month.year, month.month, 1);
+    final end = DateTime(month.year, month.month + 1, 1);
+    final toAcc = _db.accounts.createAlias('mdfa_to');
+    final rows = await (_db.select(_db.transactions).join([
+      leftOuterJoin(toAcc, toAcc.id.equalsExp(_db.transactions.toAccountId)),
+    ])
+          ..where(_db.transactions.accountId.equals(accountId) &
+              (_db.transactions.type.equalsValue(TransactionType.expense) |
+                  _db.transactions.type.equalsValue(TransactionType.transfer)) &
+              _db.transactions.linkedTransactionId.isNull() &
+              _db.transactions.toCreditId.isNull() & // pago de tarjeta: exento
+              _db.transactions.date.isBiggerOrEqualValue(start) &
+              _db.transactions.date.isSmallerThanValue(end)))
+        .get();
+    var sum = 0;
+    for (final r in rows) {
+      final destInst = r.readTableOrNull(toAcc)?.institutionCode;
+      // Transferencia al mismo banco: exenta, no consume el cupo.
+      if (sameInstitutionCode != null && destInst == sameInstitutionCode) {
+        continue;
+      }
+      sum += r.readTable(_db.transactions).amount;
+    }
+    return sum;
+  }
+
+  /// Los **costos ligados** (4×1000/comisión) de la transferencia [parentId].
+  Future<List<Transaction>> linkedCostsFor(int parentId) {
+    return (_db.select(_db.transactions)
+          ..where((t) => t.linkedTransactionId.equals(parentId)))
+        .get();
   }
 
   /// Edita un movimiento: revierte el efecto anterior (con su tipo y lados viejos,
@@ -193,6 +292,7 @@ class TransactionRepository {
     required DateTime date,
     String? note,
     String? recipientName,
+    String? medio,
     int? installmentPurchaseId,
   }) {
     _requirePositive(amount);
@@ -229,6 +329,7 @@ class TransactionRepository {
           date: Value(date),
           note: Value(note),
           recipientName: Value(recipientName),
+          medio: Value(medio),
           installmentPurchaseId: Value(installmentPurchaseId),
           updatedAt: Value(DateTime.now()),
         ),
@@ -249,6 +350,20 @@ class TransactionRepository {
             ..where((t) => t.id.equals(id)))
           .getSingleOrNull();
       if (tx == null) return;
+      // Borra primero los COSTOS LIGADOS (4×1000 / comisión): el costo se incurrió
+      // por esta transferencia, así que se va con ella. Cada uno revierte su gasto.
+      // (El SetNull del FK los dejaría huérfanos como gastos sueltos; aquí los
+      // eliminamos a propósito.)
+      final children = await (_db.select(_db.transactions)
+            ..where((t) => t.linkedTransactionId.equals(id)))
+          .get();
+      for (final child in children) {
+        await (_db.delete(_db.transactions)..where((t) => t.id.equals(child.id)))
+            .go();
+        await _applyMovement(-1, child.type, child.amount, child.accountId,
+            child.toAccountId, child.creditId, child.toCreditId,
+            child.installmentPurchaseId);
+      }
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
       await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId,
           tx.creditId, tx.toCreditId, tx.installmentPurchaseId);

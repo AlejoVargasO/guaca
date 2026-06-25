@@ -95,6 +95,18 @@ class Transactions extends Table {
 
   TextColumn get note => text().nullable()();
 
+  /// Medio/canal del movimiento (Bre-B, PSE, débito, efectivo…). Informativo. Nullable.
+  TextColumn get medio => text().nullable()();
+
+  /// Si este movimiento es un **costo ligado** a otro (el 4×1000 o una comisión de
+  /// una transferencia/retiro): apunta al movimiento padre. El repo borra los
+  /// costos junto con el padre (cascada explícita); `SetNull` es la red de
+  /// seguridad si un costo sobrevive al padre. Nula en un movimiento normal.
+  @ReferenceName('linkedCosts')
+  IntColumn get linkedTransactionId => integer()
+      .nullable()
+      .references(Transactions, #id, onDelete: KeyAction.setNull)();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }

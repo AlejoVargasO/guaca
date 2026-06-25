@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/default_categories.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/money/money_input.dart';
+import 'package:guaca/features/accounts/domain/institution.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
+import 'package:guaca/features/transactions/domain/gmf.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
+
+/// Canales de pago comunes en Colombia (informativo, opcional).
+const List<String> kMedios = ['Bre-B', 'PSE', 'Débito', 'Efectivo', 'Transferencia'];
 
 /// El "lado" de un movimiento elegido en un selector: una **cuenta** propia o una
 /// **tarjeta** de crédito. Elegir una tarjeta en un gasto lo vuelve un gasto con
@@ -58,10 +65,15 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   late final TextEditingController _recipientController;
+  late final TextEditingController _feeController; // comisión (transferencia/retiro)
   late TransactionType _type;
   _Side? _source; // lado del gasto/ingreso, u origen de una transferencia
   _Side? _destination; // destino de una transferencia (cuenta o tarjeta)
   int? _categoryId;
+  String? _medio; // canal de una transferencia (Bre-B, PSE…)
+  bool _chargeGmf = true; // cobrar el 4×1000 en una transferencia gravable
+  int _monthlyDebits = 0; // débitos del mes del origen (para la exención, solo si marcado)
+  bool _hasLinkedChildren = false; // esta transferencia tiene costos ligados (4×1000/comisión)
   late DateTime _date;
   bool _saving = false;
 
@@ -77,7 +89,11 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     );
     _noteController = TextEditingController(text: tx?.note ?? '');
     _recipientController = TextEditingController(text: tx?.recipientName ?? '');
+    _feeController = TextEditingController();
+    // El monto del 4×1000 mostrado depende del monto: redibuja al teclear.
+    _amountController.addListener(_onAmountChanged);
     _type = tx?.type ?? defaults.type;
+    _medio = tx?.medio;
     // El lado del movimiento existente (cuenta o tarjeta); o la cuenta recordada
     // para uno nuevo.
     _source = tx != null
@@ -88,17 +104,80 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     _destination = _sideFrom(tx?.toAccountId, tx?.toCreditId);
     _categoryId = tx?.categoryId ?? (tx == null ? defaults.categoryId : null);
     _date = tx?.date ?? DateTime.now();
+    // Al editar una transferencia, detecta si tiene costos ligados (4×1000/
+    // comisión): si los tiene, se abre en solo lectura (cambiarla dejaría los
+    // costos obsoletos; se elimina y se vuelve a registrar).
+    if (tx != null && tx.type == TransactionType.transfer) {
+      ref.read(transactionRepositoryProvider).linkedCostsFor(tx.id).then((c) {
+        if (mounted && c.isNotEmpty) setState(() => _hasLinkedChildren = true);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     _noteController.dispose();
     _recipientController.dispose();
+    _feeController.dispose();
     super.dispose();
   }
 
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
   int _parseAmount() => Money.tryParse(_amountController.text)?.pesos ?? 0;
+
+  Account? _accountById(int id, List<Account> accounts) {
+    for (final a in accounts) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  /// Refresca los débitos del mes del origen (solo importa si la cuenta está
+  /// marcada para la exención del 4×1000; para las demás el 4×1000 es monto×tasa).
+  Future<void> _refreshMonthlyDebits(_Side? source, List<Account> accounts) async {
+    final origin = (source == null || source.isCard)
+        ? null
+        : _accountById(source.id, accounts);
+    if (origin == null || !origin.gmfExempt) {
+      if (_monthlyDebits != 0 && mounted) setState(() => _monthlyDebits = 0);
+      return;
+    }
+    final debits = await ref
+        .read(transactionRepositoryProvider)
+        .monthlyDebitsFromAccount(origin.id, DateTime.now(),
+            sameInstitutionCode: gmfInstitutionOf(origin.institutionCode));
+    if (mounted) setState(() => _monthlyDebits = debits);
+  }
+
+  /// El 4×1000 sugerido (en pesos) para la transferencia en curso, con exenciones.
+  /// 0 si no aplica (no es transferencia a cuenta, o exento). Puro salvo lecturas.
+  int _suggestedGmf(
+    _Side? source,
+    _Side? dest,
+    List<Account> accounts, {
+    required int uvt,
+    required double rate,
+  }) {
+    if (source == null || source.isCard || dest == null || dest.isCard) return 0;
+    final origin = _accountById(source.id, accounts);
+    if (origin == null) return 0;
+    final destAcc = _accountById(dest.id, accounts);
+    return computeGmf(
+      amount: _parseAmount(),
+      fromInstitutionCode: gmfInstitutionOf(origin.institutionCode),
+      toInstitutionCode: gmfInstitutionOf(destAcc?.institutionCode),
+      isCardPayment: false,
+      originExempt: origin.gmfExempt,
+      monthlyDebitsSoFar: _monthlyDebits,
+      uvt: uvt,
+      rate: rate,
+    );
+  }
 
   /// El lado a partir de un par (cuentaId, tarjetaId): el que no sea nulo (una
   /// cuenta o una tarjeta). Nulo si ambos lo son.
@@ -213,8 +292,35 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           date: _date,
           note: note,
           recipientName: recipientName,
+          medio: _medio,
         );
       } else if (isTransfer) {
+        // Comisión y 4×1000 (micro-gastos ligados). El 4×1000 solo en transferencia
+        // a CUENTA (un pago de tarjeta no lo paga) y si está activado.
+        final fee = moneyOrZero(_feeController.text);
+        final isCardPayment = dest != null && dest.isCard;
+        final uvt = (ref.read(uvtProvider).value ?? 0).round();
+        final gmfRate = ref.read(gmfRateProvider).value ?? 0.004;
+        // Recalcula los débitos del mes del origen marcado AQUÍ (no solo al cambiar
+        // el desplegable): si el usuario abrió y guardó con el origen por defecto,
+        // _monthlyDebits seguiría en 0 y el 4×1000 quedaría subcobrado.
+        final origin = _accountById(source.id, accounts);
+        if (origin != null && origin.gmfExempt) {
+          _monthlyDebits = await repo.monthlyDebitsFromAccount(
+              origin.id, DateTime.now(),
+              sameInstitutionCode: gmfInstitutionOf(origin.institutionCode));
+        }
+        final gmf = (!isCardPayment && _chargeGmf)
+            ? _suggestedGmf(source, dest, accounts, uvt: uvt, rate: gmfRate)
+            : 0;
+        int? feeCategoryId;
+        for (final c
+            in (ref.read(expenseCategoriesProvider).value ?? const <Category>[])) {
+          if (c.name == kFeeCategoryName) {
+            feeCategoryId = c.id;
+            break;
+          }
+        }
         await repo.createTransfer(
           amount: amount,
           fromAccountId: source.id, // el origen siempre es una cuenta
@@ -222,6 +328,10 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           toCreditId: toCreditId,
           date: _date,
           note: note,
+          medio: _medio,
+          fee: fee,
+          gmf: gmf,
+          feeCategoryId: feeCategoryId,
         );
       } else {
         await repo.createTransaction(
@@ -355,6 +465,25 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
         onDelete: _saving ? null : _delete,
       );
     }
+    // Una transferencia con costos ligados (4×1000/comisión), o un costo ligado en
+    // sí mismo, se abren en SOLO LECTURA: editarlos dejaría el costo incoherente
+    // con su transferencia (revisión Slice 3). Se eliminan (revierte bien) y se
+    // vuelven a registrar.
+    final isLinkedCost = widget.existing?.transaction.linkedTransactionId != null;
+    if (isLinkedCost || _hasLinkedChildren) {
+      return _CuotaReadOnly(
+        view: widget.existing!,
+        bottomInset: bottomInset,
+        onDelete: _saving ? null : _delete,
+        title: isLinkedCost ? 'Costo ligado' : 'Transferencia con costos',
+        message: isLinkedCost
+            ? 'Este es un costo (4×1000 o comisión) de una transferencia. Para '
+                'cambiarlo, edita o elimina su transferencia. Aquí solo puedes '
+                'eliminarlo.'
+            : 'Esta transferencia tiene costos registrados (4×1000 o comisión). '
+                'Para cambiarla, elimínala y vuelve a registrarla.',
+      );
+    }
     final activeAccounts =
         ref.watch(accountsProvider).value ?? const <Account>[];
     final activeCards = ref.watch(activeCreditCardsProvider);
@@ -395,6 +524,24 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     // cuenta o una tarjeta).
     final transferNeedsMore = isTransfer && destOptions.isEmpty;
     final canSave = !noSides && !transferNeedsMore;
+
+    // 4×1000 sugerido para la transferencia: solo en transferencias a CUENTA (un
+    // pago de tarjeta no lo paga) y al crear. El monto se calcula con la exención.
+    // Las tasas (uvt/gmf.rate) solo se observan en transferencias: un gasto/ingreso
+    // no las necesita y, sin override, leerían el DB real en un widget test.
+    var showGmfToggle = false;
+    var suggestedGmf = 0;
+    if (isTransfer) {
+      showGmfToggle = !widget.isEditing &&
+          selectedDest != null &&
+          !selectedDest.isCard;
+      if (showGmfToggle) {
+        final uvt = (ref.watch(uvtProvider).value ?? 0).round();
+        final gmfRate = ref.watch(gmfRateProvider).value ?? 0.004;
+        suggestedGmf = _suggestedGmf(selectedSource, selectedDest, accounts,
+            uvt: uvt, rate: gmfRate);
+      }
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -490,7 +637,10 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   items: [
                     for (final s in sourceOptions) _sideItem(s, accounts, cards),
                   ],
-                  onChanged: (v) => setState(() => _source = v),
+                  onChanged: (v) {
+                    setState(() => _source = v);
+                    _refreshMonthlyDebits(v, accounts);
+                  },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<_Side>(
@@ -509,6 +659,45 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.error),
                   ),
+                ],
+                if (!transferNeedsMore) ...[
+                  const SizedBox(height: 12),
+                  // Medio/canal (crear y editar; es solo una etiqueta).
+                  DropdownButtonFormField<String?>(
+                    initialValue: kMedios.contains(_medio) ? _medio : null,
+                    decoration: const InputDecoration(labelText: 'Medio (opcional)'),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('—')),
+                      for (final m in kMedios)
+                        DropdownMenuItem<String?>(value: m, child: Text(m)),
+                    ],
+                    onChanged: (v) => setState(() => _medio = v),
+                  ),
+                  // Comisión y 4×1000 solo al CREAR: al editar, los costos son
+                  // movimientos aparte que se ajustan/borran por su cuenta.
+                  if (!widget.isEditing) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _feeController,
+                      decoration: const InputDecoration(
+                        labelText: 'Comisión (opcional)',
+                        prefixText: r'$ ',
+                        helperText: 'P. ej. el costo de un retiro de otra red.',
+                      ),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsSeparatorInputFormatter()],
+                    ),
+                    if (showGmfToggle)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Cobrar 4×1000'),
+                        subtitle: Text(suggestedGmf > 0
+                            ? 'Se registra ${Money(suggestedGmf).format()} como gasto en "Comisiones y cargos".'
+                            : 'Exento este movimiento (mismo banco o dentro del tope).'),
+                        value: _chargeGmf,
+                        onChanged: (v) => setState(() => _chargeGmf = v),
+                      ),
+                  ],
                 ],
               ] else
                 // Gasto/ingreso: el lado es una cuenta o —en un gasto— una
@@ -606,11 +795,17 @@ class _CuotaReadOnly extends StatelessWidget {
   final TransactionView view;
   final double bottomInset;
   final VoidCallback? onDelete;
+  final String title;
+  final String message;
 
   const _CuotaReadOnly({
     required this.view,
     required this.bottomInset,
     required this.onDelete,
+    this.title = 'Cuota de una compra a cuotas',
+    this.message = 'Esta es la cuota de una compra a cuotas. Para registrar más '
+        'cuotas o editarla, ve a la tarjeta en Deudas. Aquí solo puedes '
+        'eliminar este registro.',
   });
 
   @override
@@ -623,8 +818,7 @@ class _CuotaReadOnly extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Cuota de una compra a cuotas',
-              style: theme.textTheme.titleLarge),
+          Text(title, style: theme.textTheme.titleLarge),
           const SizedBox(height: 16),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -641,19 +835,14 @@ class _CuotaReadOnly extends StatelessWidget {
             color: theme.colorScheme.surfaceContainerHighest,
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
-                'Esta es la cuota de una compra a cuotas. Para registrar más '
-                'cuotas o editarla, ve a la tarjeta en Deudas. Aquí solo puedes '
-                'eliminar este registro.',
-                style: theme.textTheme.bodyMedium,
-              ),
+              child: Text(message, style: theme.textTheme.bodyMedium),
             ),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline),
-            label: const Text('Eliminar esta cuota'),
+            label: const Text('Eliminar'),
           ),
           const SizedBox(height: 4),
           TextButton(

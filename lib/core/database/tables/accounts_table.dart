@@ -33,6 +33,11 @@ class Accounts extends Table {
   /// Cuenta archivada: se oculta sin borrar su historial.
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
 
+  /// Cuenta de ahorro **marcada** para la exención del 4×1000 (350 UVT/mes). Los
+  /// débitos desde ella no pagan 4×1000 hasta ese tope mensual acumulado. Solo
+  /// tiene sentido en cuentas de ahorro. Default false.
+  BoolColumn get gmfExempt => boolean().withDefault(const Constant(false))();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }

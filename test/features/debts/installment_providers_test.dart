@@ -52,6 +52,7 @@ Account _account(int balance) => Account(
       institutionCode: null,
       balance: balance,
       archived: false,
+      gmfExempt: false,
       createdAt: DateTime(2026, 1, 1),
       updatedAt: DateTime(2026, 1, 1),
     );
