@@ -3,10 +3,11 @@ import 'package:guaca/features/reports/presentation/widgets/buckets_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/category_pie_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/debt_burndown_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/monthly_bars_card.dart';
+import 'package:guaca/features/reports/presentation/widgets/net_worth_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/reference_rates_card.dart';
 
-/// Pantalla de Reportes (Fase 6): gastos por categoría, flujo de 6 meses,
-/// burndown de deuda y tasas de referencia (usura/UVT). Se abre desde Inicio.
+/// Pantalla de Reportes (Fase 6 + N36/N37 E4): patrimonio en el tiempo, gastos por
+/// categoría, flujo de 6 meses, burndown de deuda y tasas de referencia. Desde Inicio.
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
 
@@ -17,6 +18,8 @@ class ReportsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: const [
+          NetWorthCard(),
+          SizedBox(height: 12),
           CategoryPieCard(),
           SizedBox(height: 12),
           BucketsCard(),

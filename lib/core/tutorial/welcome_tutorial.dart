@@ -270,8 +270,9 @@ abstract final class WelcomeTutorial {
         key: k.reportsButton,
         align: ContentAlign.bottom,
         title: 'Reportes',
-        body: 'Gráficos: en qué se va tu plata, tu flujo de varios meses y el '
-            'avance de tus deudas.',
+        body: 'Gráficos: tu **patrimonio mes a mes** (si vas subiendo o bajando), '
+            'en qué se va tu plata, tu flujo de varios meses y el avance de tus '
+            'deudas.',
       ),
       const _Step(
         navIndex: 0,
