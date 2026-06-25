@@ -153,4 +153,126 @@ void main() {
     expect(
         usuraCeilingFor(bajoCard, consumo: 0.2879, bajoMonto: 0.4140), 0.4140);
   });
+
+  group('ciclo de vida de la cuota de manejo', () {
+    Future<Credit> read(int id) =>
+        (db.select(db.credits)..where((c) => c.id.equals(id))).getSingle();
+
+    test('crear con cuota agenda el primer cobro a futuro', () async {
+      final id = await repo.createCard(
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 15,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: 35000,
+      );
+      final c = await read(id);
+      expect(c.cuotaManejo, 35000);
+      // Estrictamente futuro y en el día de corte (15).
+      expect(c.cuotaManejoNextCharge, isNotNull);
+      expect(c.cuotaManejoNextCharge!.isAfter(DateTime.now()), isTrue);
+      expect(c.cuotaManejoNextCharge!.day, 15);
+    });
+
+    test('crear sin cuota no agenda cobro', () async {
+      final id = await repo.createCard(
+        name: 'Nu',
+        currentBalance: 0,
+        tasaEa: 0.28,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+      );
+      final c = await read(id);
+      expect(c.cuotaManejo, isNull);
+      expect(c.cuotaManejoNextCharge, isNull);
+    });
+
+    test('activar la cuota al editar agenda el cobro; desactivar lo borra',
+        () async {
+      final id = await repo.createCard(
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 10,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+      );
+      expect((await read(id)).cuotaManejoNextCharge, isNull);
+
+      // Activar.
+      await repo.updateCard(
+        id: id,
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 10,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: 35000,
+      );
+      final activated = await read(id);
+      expect(activated.cuotaManejo, 35000);
+      expect(activated.cuotaManejoNextCharge, isNotNull);
+
+      // Desactivar (cuota 0/null) borra el calendario.
+      await repo.updateCard(
+        id: id,
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 10,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: null,
+      );
+      final deactivated = await read(id);
+      expect(deactivated.cuotaManejo, isNull);
+      expect(deactivated.cuotaManejoNextCharge, isNull);
+    });
+
+    test('registerPayment NO salda una tarjeta con cuota de manejo', () async {
+      final id = await repo.createCard(
+        name: 'Visa',
+        currentBalance: 100000,
+        tasaEa: 0.28,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: 35000,
+      );
+      await repo.registerPayment(id, 100000); // paga todo el rotativo
+      final active = await repo.watchActiveCredits().first;
+      expect(active.length, 1); // sigue activa (el banco la sigue cobrando)
+      expect(active.single.currentBalance, 0);
+      expect(active.single.isPaid, isFalse);
+    });
+
+    test('cambiar solo el monto conserva el calendario en curso', () async {
+      final id = await repo.createCard(
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 15,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: 35000,
+      );
+      // Fijamos un calendario conocido para detectar si se reinicia.
+      await repo.setCuotaManejoNextCharge(id, DateTime(2026, 9, 15));
+      await repo.updateCard(
+        id: id,
+        name: 'Visa',
+        currentBalance: 800000,
+        tasaEa: 0.28,
+        cutDay: 15,
+        minPaymentType: MinPaymentType.percentOfBalance,
+        minPaymentValue: 0.04,
+        cuotaManejo: 40000, // solo cambia el monto
+      );
+      final c = await read(id);
+      expect(c.cuotaManejo, 40000);
+      expect(c.cuotaManejoNextCharge, DateTime(2026, 9, 15)); // intacto
+    });
+  });
 }

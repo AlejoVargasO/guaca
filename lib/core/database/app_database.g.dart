@@ -1212,6 +1212,28 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cuotaManejoMeta = const VerificationMeta(
+    'cuotaManejo',
+  );
+  @override
+  late final GeneratedColumn<int> cuotaManejo = GeneratedColumn<int>(
+    'cuota_manejo',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cuotaManejoNextChargeMeta =
+      const VerificationMeta('cuotaManejoNextCharge');
+  @override
+  late final GeneratedColumn<DateTime> cuotaManejoNextCharge =
+      GeneratedColumn<DateTime>(
+        'cuota_manejo_next_charge',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   late final GeneratedColumnWithTypeConverter<MinPaymentType?, String>
   minPaymentType = GeneratedColumn<String>(
@@ -1334,6 +1356,8 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
     creditLimit,
     cutDay,
     paymentDueDay,
+    cuotaManejo,
+    cuotaManejoNextCharge,
     minPaymentType,
     minPaymentValue,
     minPaymentFloor,
@@ -1426,6 +1450,24 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
         paymentDueDay.isAcceptableOrUnknown(
           data['payment_due_day']!,
           _paymentDueDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cuota_manejo')) {
+      context.handle(
+        _cuotaManejoMeta,
+        cuotaManejo.isAcceptableOrUnknown(
+          data['cuota_manejo']!,
+          _cuotaManejoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cuota_manejo_next_charge')) {
+      context.handle(
+        _cuotaManejoNextChargeMeta,
+        cuotaManejoNextCharge.isAcceptableOrUnknown(
+          data['cuota_manejo_next_charge']!,
+          _cuotaManejoNextChargeMeta,
         ),
       );
     }
@@ -1534,6 +1576,14 @@ class $CreditsTable extends Credits with TableInfo<$CreditsTable, Credit> {
         DriftSqlType.int,
         data['${effectivePrefix}payment_due_day'],
       ),
+      cuotaManejo: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cuota_manejo'],
+      ),
+      cuotaManejoNextCharge: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cuota_manejo_next_charge'],
+      ),
       minPaymentType: $CreditsTable.$converterminPaymentTypen.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -1631,6 +1681,16 @@ class Credit extends DataClass implements Insertable<Credit> {
 
   /// Día límite de pago, 1–31. También lo usa el préstamo.
   final int? paymentDueDay;
+
+  /// Cuota de manejo mensual fija, en pesos (Nu/RappiCard = $0/null). La app la
+  /// cobra sola cada mes como un gasto en la tarjeta (sube la deuda) y la suma al
+  /// DTI. Nullable: la mayoría de captura sin ella.
+  final int? cuotaManejo;
+
+  /// Próximo mes en que toca cobrar la cuota de manejo (día de cargo = `cutDay`
+  /// o el 1). Idempotencia del cobro automático: el barrido cobra todo lo
+  /// pendiente hasta hoy y avanza esta fecha. Nullable: sin cuota o sin agendar.
+  final DateTime? cuotaManejoNextCharge;
   final MinPaymentType? minPaymentType;
 
   /// Valor del pago mínimo: pesos si fixedAmount; fracción (0.05) si
@@ -1668,6 +1728,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     this.creditLimit,
     this.cutDay,
     this.paymentDueDay,
+    this.cuotaManejo,
+    this.cuotaManejoNextCharge,
     this.minPaymentType,
     this.minPaymentValue,
     this.minPaymentFloor,
@@ -1703,6 +1765,14 @@ class Credit extends DataClass implements Insertable<Credit> {
     }
     if (!nullToAbsent || paymentDueDay != null) {
       map['payment_due_day'] = Variable<int>(paymentDueDay);
+    }
+    if (!nullToAbsent || cuotaManejo != null) {
+      map['cuota_manejo'] = Variable<int>(cuotaManejo);
+    }
+    if (!nullToAbsent || cuotaManejoNextCharge != null) {
+      map['cuota_manejo_next_charge'] = Variable<DateTime>(
+        cuotaManejoNextCharge,
+      );
     }
     if (!nullToAbsent || minPaymentType != null) {
       map['min_payment_type'] = Variable<String>(
@@ -1757,6 +1827,12 @@ class Credit extends DataClass implements Insertable<Credit> {
       paymentDueDay: paymentDueDay == null && nullToAbsent
           ? const Value.absent()
           : Value(paymentDueDay),
+      cuotaManejo: cuotaManejo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cuotaManejo),
+      cuotaManejoNextCharge: cuotaManejoNextCharge == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cuotaManejoNextCharge),
       minPaymentType: minPaymentType == null && nullToAbsent
           ? const Value.absent()
           : Value(minPaymentType),
@@ -1802,6 +1878,10 @@ class Credit extends DataClass implements Insertable<Credit> {
       creditLimit: serializer.fromJson<int?>(json['creditLimit']),
       cutDay: serializer.fromJson<int?>(json['cutDay']),
       paymentDueDay: serializer.fromJson<int?>(json['paymentDueDay']),
+      cuotaManejo: serializer.fromJson<int?>(json['cuotaManejo']),
+      cuotaManejoNextCharge: serializer.fromJson<DateTime?>(
+        json['cuotaManejoNextCharge'],
+      ),
       minPaymentType: $CreditsTable.$converterminPaymentTypen.fromJson(
         serializer.fromJson<String?>(json['minPaymentType']),
       ),
@@ -1834,6 +1914,10 @@ class Credit extends DataClass implements Insertable<Credit> {
       'creditLimit': serializer.toJson<int?>(creditLimit),
       'cutDay': serializer.toJson<int?>(cutDay),
       'paymentDueDay': serializer.toJson<int?>(paymentDueDay),
+      'cuotaManejo': serializer.toJson<int?>(cuotaManejo),
+      'cuotaManejoNextCharge': serializer.toJson<DateTime?>(
+        cuotaManejoNextCharge,
+      ),
       'minPaymentType': serializer.toJson<String?>(
         $CreditsTable.$converterminPaymentTypen.toJson(minPaymentType),
       ),
@@ -1862,6 +1946,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     Value<int?> creditLimit = const Value.absent(),
     Value<int?> cutDay = const Value.absent(),
     Value<int?> paymentDueDay = const Value.absent(),
+    Value<int?> cuotaManejo = const Value.absent(),
+    Value<DateTime?> cuotaManejoNextCharge = const Value.absent(),
     Value<MinPaymentType?> minPaymentType = const Value.absent(),
     Value<double?> minPaymentValue = const Value.absent(),
     Value<int?> minPaymentFloor = const Value.absent(),
@@ -1889,6 +1975,10 @@ class Credit extends DataClass implements Insertable<Credit> {
     paymentDueDay: paymentDueDay.present
         ? paymentDueDay.value
         : this.paymentDueDay,
+    cuotaManejo: cuotaManejo.present ? cuotaManejo.value : this.cuotaManejo,
+    cuotaManejoNextCharge: cuotaManejoNextCharge.present
+        ? cuotaManejoNextCharge.value
+        : this.cuotaManejoNextCharge,
     minPaymentType: minPaymentType.present
         ? minPaymentType.value
         : this.minPaymentType,
@@ -1928,6 +2018,12 @@ class Credit extends DataClass implements Insertable<Credit> {
       paymentDueDay: data.paymentDueDay.present
           ? data.paymentDueDay.value
           : this.paymentDueDay,
+      cuotaManejo: data.cuotaManejo.present
+          ? data.cuotaManejo.value
+          : this.cuotaManejo,
+      cuotaManejoNextCharge: data.cuotaManejoNextCharge.present
+          ? data.cuotaManejoNextCharge.value
+          : this.cuotaManejoNextCharge,
       minPaymentType: data.minPaymentType.present
           ? data.minPaymentType.value
           : this.minPaymentType,
@@ -1962,6 +2058,8 @@ class Credit extends DataClass implements Insertable<Credit> {
           ..write('creditLimit: $creditLimit, ')
           ..write('cutDay: $cutDay, ')
           ..write('paymentDueDay: $paymentDueDay, ')
+          ..write('cuotaManejo: $cuotaManejo, ')
+          ..write('cuotaManejoNextCharge: $cuotaManejoNextCharge, ')
           ..write('minPaymentType: $minPaymentType, ')
           ..write('minPaymentValue: $minPaymentValue, ')
           ..write('minPaymentFloor: $minPaymentFloor, ')
@@ -1977,7 +2075,7 @@ class Credit extends DataClass implements Insertable<Credit> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     type,
     name,
@@ -1988,6 +2086,8 @@ class Credit extends DataClass implements Insertable<Credit> {
     creditLimit,
     cutDay,
     paymentDueDay,
+    cuotaManejo,
+    cuotaManejoNextCharge,
     minPaymentType,
     minPaymentValue,
     minPaymentFloor,
@@ -1998,7 +2098,7 @@ class Credit extends DataClass implements Insertable<Credit> {
     settledAt,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2013,6 +2113,8 @@ class Credit extends DataClass implements Insertable<Credit> {
           other.creditLimit == this.creditLimit &&
           other.cutDay == this.cutDay &&
           other.paymentDueDay == this.paymentDueDay &&
+          other.cuotaManejo == this.cuotaManejo &&
+          other.cuotaManejoNextCharge == this.cuotaManejoNextCharge &&
           other.minPaymentType == this.minPaymentType &&
           other.minPaymentValue == this.minPaymentValue &&
           other.minPaymentFloor == this.minPaymentFloor &&
@@ -2036,6 +2138,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
   final Value<int?> creditLimit;
   final Value<int?> cutDay;
   final Value<int?> paymentDueDay;
+  final Value<int?> cuotaManejo;
+  final Value<DateTime?> cuotaManejoNextCharge;
   final Value<MinPaymentType?> minPaymentType;
   final Value<double?> minPaymentValue;
   final Value<int?> minPaymentFloor;
@@ -2057,6 +2161,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     this.creditLimit = const Value.absent(),
     this.cutDay = const Value.absent(),
     this.paymentDueDay = const Value.absent(),
+    this.cuotaManejo = const Value.absent(),
+    this.cuotaManejoNextCharge = const Value.absent(),
     this.minPaymentType = const Value.absent(),
     this.minPaymentValue = const Value.absent(),
     this.minPaymentFloor = const Value.absent(),
@@ -2079,6 +2185,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     this.creditLimit = const Value.absent(),
     this.cutDay = const Value.absent(),
     this.paymentDueDay = const Value.absent(),
+    this.cuotaManejo = const Value.absent(),
+    this.cuotaManejoNextCharge = const Value.absent(),
     this.minPaymentType = const Value.absent(),
     this.minPaymentValue = const Value.absent(),
     this.minPaymentFloor = const Value.absent(),
@@ -2104,6 +2212,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     Expression<int>? creditLimit,
     Expression<int>? cutDay,
     Expression<int>? paymentDueDay,
+    Expression<int>? cuotaManejo,
+    Expression<DateTime>? cuotaManejoNextCharge,
     Expression<String>? minPaymentType,
     Expression<double>? minPaymentValue,
     Expression<int>? minPaymentFloor,
@@ -2126,6 +2236,9 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
       if (creditLimit != null) 'credit_limit': creditLimit,
       if (cutDay != null) 'cut_day': cutDay,
       if (paymentDueDay != null) 'payment_due_day': paymentDueDay,
+      if (cuotaManejo != null) 'cuota_manejo': cuotaManejo,
+      if (cuotaManejoNextCharge != null)
+        'cuota_manejo_next_charge': cuotaManejoNextCharge,
       if (minPaymentType != null) 'min_payment_type': minPaymentType,
       if (minPaymentValue != null) 'min_payment_value': minPaymentValue,
       if (minPaymentFloor != null) 'min_payment_floor': minPaymentFloor,
@@ -2150,6 +2263,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     Value<int?>? creditLimit,
     Value<int?>? cutDay,
     Value<int?>? paymentDueDay,
+    Value<int?>? cuotaManejo,
+    Value<DateTime?>? cuotaManejoNextCharge,
     Value<MinPaymentType?>? minPaymentType,
     Value<double?>? minPaymentValue,
     Value<int?>? minPaymentFloor,
@@ -2172,6 +2287,9 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
       creditLimit: creditLimit ?? this.creditLimit,
       cutDay: cutDay ?? this.cutDay,
       paymentDueDay: paymentDueDay ?? this.paymentDueDay,
+      cuotaManejo: cuotaManejo ?? this.cuotaManejo,
+      cuotaManejoNextCharge:
+          cuotaManejoNextCharge ?? this.cuotaManejoNextCharge,
       minPaymentType: minPaymentType ?? this.minPaymentType,
       minPaymentValue: minPaymentValue ?? this.minPaymentValue,
       minPaymentFloor: minPaymentFloor ?? this.minPaymentFloor,
@@ -2219,6 +2337,14 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
     }
     if (paymentDueDay.present) {
       map['payment_due_day'] = Variable<int>(paymentDueDay.value);
+    }
+    if (cuotaManejo.present) {
+      map['cuota_manejo'] = Variable<int>(cuotaManejo.value);
+    }
+    if (cuotaManejoNextCharge.present) {
+      map['cuota_manejo_next_charge'] = Variable<DateTime>(
+        cuotaManejoNextCharge.value,
+      );
     }
     if (minPaymentType.present) {
       map['min_payment_type'] = Variable<String>(
@@ -2270,6 +2396,8 @@ class CreditsCompanion extends UpdateCompanion<Credit> {
           ..write('creditLimit: $creditLimit, ')
           ..write('cutDay: $cutDay, ')
           ..write('paymentDueDay: $paymentDueDay, ')
+          ..write('cuotaManejo: $cuotaManejo, ')
+          ..write('cuotaManejoNextCharge: $cuotaManejoNextCharge, ')
           ..write('minPaymentType: $minPaymentType, ')
           ..write('minPaymentValue: $minPaymentValue, ')
           ..write('minPaymentFloor: $minPaymentFloor, ')
@@ -9218,6 +9346,8 @@ typedef $$CreditsTableCreateCompanionBuilder =
       Value<int?> creditLimit,
       Value<int?> cutDay,
       Value<int?> paymentDueDay,
+      Value<int?> cuotaManejo,
+      Value<DateTime?> cuotaManejoNextCharge,
       Value<MinPaymentType?> minPaymentType,
       Value<double?> minPaymentValue,
       Value<int?> minPaymentFloor,
@@ -9241,6 +9371,8 @@ typedef $$CreditsTableUpdateCompanionBuilder =
       Value<int?> creditLimit,
       Value<int?> cutDay,
       Value<int?> paymentDueDay,
+      Value<int?> cuotaManejo,
+      Value<DateTime?> cuotaManejoNextCharge,
       Value<MinPaymentType?> minPaymentType,
       Value<double?> minPaymentValue,
       Value<int?> minPaymentFloor,
@@ -9377,6 +9509,16 @@ class $$CreditsTableFilterComposer
 
   ColumnFilters<int> get paymentDueDay => $composableBuilder(
     column: $table.paymentDueDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cuotaManejo => $composableBuilder(
+    column: $table.cuotaManejo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cuotaManejoNextCharge => $composableBuilder(
+    column: $table.cuotaManejoNextCharge,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9567,6 +9709,16 @@ class $$CreditsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get cuotaManejo => $composableBuilder(
+    column: $table.cuotaManejo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get cuotaManejoNextCharge => $composableBuilder(
+    column: $table.cuotaManejoNextCharge,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get minPaymentType => $composableBuilder(
     column: $table.minPaymentType,
     builder: (column) => ColumnOrderings(column),
@@ -9664,6 +9816,16 @@ class $$CreditsTableAnnotationComposer
 
   GeneratedColumn<int> get paymentDueDay => $composableBuilder(
     column: $table.paymentDueDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cuotaManejo => $composableBuilder(
+    column: $table.cuotaManejo,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cuotaManejoNextCharge => $composableBuilder(
+    column: $table.cuotaManejoNextCharge,
     builder: (column) => column,
   );
 
@@ -9825,6 +9987,8 @@ class $$CreditsTableTableManager
                 Value<int?> creditLimit = const Value.absent(),
                 Value<int?> cutDay = const Value.absent(),
                 Value<int?> paymentDueDay = const Value.absent(),
+                Value<int?> cuotaManejo = const Value.absent(),
+                Value<DateTime?> cuotaManejoNextCharge = const Value.absent(),
                 Value<MinPaymentType?> minPaymentType = const Value.absent(),
                 Value<double?> minPaymentValue = const Value.absent(),
                 Value<int?> minPaymentFloor = const Value.absent(),
@@ -9846,6 +10010,8 @@ class $$CreditsTableTableManager
                 creditLimit: creditLimit,
                 cutDay: cutDay,
                 paymentDueDay: paymentDueDay,
+                cuotaManejo: cuotaManejo,
+                cuotaManejoNextCharge: cuotaManejoNextCharge,
                 minPaymentType: minPaymentType,
                 minPaymentValue: minPaymentValue,
                 minPaymentFloor: minPaymentFloor,
@@ -9869,6 +10035,8 @@ class $$CreditsTableTableManager
                 Value<int?> creditLimit = const Value.absent(),
                 Value<int?> cutDay = const Value.absent(),
                 Value<int?> paymentDueDay = const Value.absent(),
+                Value<int?> cuotaManejo = const Value.absent(),
+                Value<DateTime?> cuotaManejoNextCharge = const Value.absent(),
                 Value<MinPaymentType?> minPaymentType = const Value.absent(),
                 Value<double?> minPaymentValue = const Value.absent(),
                 Value<int?> minPaymentFloor = const Value.absent(),
@@ -9890,6 +10058,8 @@ class $$CreditsTableTableManager
                 creditLimit: creditLimit,
                 cutDay: cutDay,
                 paymentDueDay: paymentDueDay,
+                cuotaManejo: cuotaManejo,
+                cuotaManejoNextCharge: cuotaManejoNextCharge,
                 minPaymentType: minPaymentType,
                 minPaymentValue: minPaymentValue,
                 minPaymentFloor: minPaymentFloor,

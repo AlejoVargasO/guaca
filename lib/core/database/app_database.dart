@@ -48,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -226,6 +226,39 @@ class AppDatabase extends _$AppDatabase {
           // createTable es seguro (una instalación < v14 nunca la tiene).
           if (from < 14) {
             await m.createTable(netWorthSnapshots);
+          }
+          // v14 → v15: cuota de manejo de la tarjeta (Oleada 2, costos reales).
+          // Dos columnas nullable en `credits` → ADD COLUMN idempotente. Y se
+          // siembra la categoría "Comisiones y cargos" para quien actualiza (el
+          // seed solo corre con la tabla vacía); idempotente por nombre+kind,
+          // mismo estilo raw-SQL del backfill de cubos (v10).
+          if (from < 15) {
+            await _addColumnIfMissing(
+                m, credits, 'cuota_manejo', credits.cuotaManejo);
+            await _addColumnIfMissing(m, credits, 'cuota_manejo_next_charge',
+                credits.cuotaManejoNextCharge);
+            final fee =
+                kDefaultCategories.firstWhere((c) => c.name == kFeeCategoryName);
+            final feeRows = await customSelect(
+              'SELECT id FROM categories WHERE name = ? AND kind = ?',
+              variables: [Variable(fee.name), Variable(fee.kind.name)],
+            ).get();
+            // Solo si ya hay categorías de una versión anterior. En una
+            // instalación nueva (o un upgrade desde antes de v3) la tabla está
+            // vacía aquí y `beforeOpen` siembra TODO el catálogo al abrir —incluida
+            // ésta—; insertarla ahora dejaría la tabla "no vacía" y el seed se
+            // saltaría el resto.
+            final anyCats =
+                await customSelect('SELECT 1 FROM categories LIMIT 1').get();
+            if (feeRows.isEmpty && anyCats.isNotEmpty) {
+              await customStatement(
+                'INSERT INTO categories '
+                '(name, kind, icon, color, bucket, is_default, archived, sort_order) '
+                'VALUES (?, ?, ?, ?, ?, 1, 0, '
+                '(SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))',
+                [fee.name, fee.kind.name, fee.icon, fee.color, fee.bucket?.name],
+              );
+            }
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

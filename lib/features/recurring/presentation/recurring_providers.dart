@@ -6,6 +6,7 @@ import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/notifications/notification_providers.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
+import 'package:guaca/features/debts/data/card_fee_service.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/recurring/data/payment_reminder_service.dart';
 import 'package:guaca/features/recurring/data/recurring_engine_service.dart';
@@ -24,6 +25,15 @@ final recurringEngineServiceProvider = Provider<RecurringEngineService>((ref) {
   return RecurringEngineService(
     ref.watch(recurringRuleRepositoryProvider),
     ref.watch(transactionRepositoryProvider),
+  );
+});
+
+/// Servicio que cobra la cuota de manejo mensual de las tarjetas (Oleada 2).
+final cardFeeServiceProvider = Provider<CardFeeService>((ref) {
+  return CardFeeService(
+    ref.watch(creditRepositoryProvider),
+    ref.watch(transactionRepositoryProvider),
+    ref.watch(databaseProvider),
   );
 });
 

@@ -314,7 +314,15 @@ final dtiStatusProvider = Provider<DtiStatus?>((ref) {
   final amount = income.amount;
   if (amount == null || amount <= 0) return null;
   final debts = ref.watch(planDebtsProvider);
-  final payments = debts.fold<int>(0, (a, d) => a + d.minimumNow);
+  // El mínimo de cada deuda + la cuota de manejo de cada tarjeta (obligación
+  // mensual fija, aunque la tarjeta esté en $0). No se mete en `minimumNow`/
+  // `PlanDebt` para no contaminar el simulador de pago de deudas (la cuota no es
+  // capital a amortizar, es un costo recurrente). Nota: el mes que la cuota se
+  // cobra, sube el rotativo y por ende su %-mínimo en ~`%·cuota` (un eco pequeño,
+  // acotado); es aceptable —ya cobrada, la cuota ES rotativo y su mínimo se debe—.
+  final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
+  final payments = debts.fold<int>(0, (a, d) => a + d.minimumNow) +
+      totalMonthlyCardFees(credits);
   return DtiStatus(
     monthlyDebtPayments: Money(payments),
     monthlyIncome: Money(amount),

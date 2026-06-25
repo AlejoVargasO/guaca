@@ -16,6 +16,11 @@ class DefaultCategory {
       {this.bucket});
 }
 
+/// Nombre de la categoría de gasto donde caen los cargos automáticos del banco
+/// (cuota de manejo, 4×1000, comisiones). Constante para que el cobro automático
+/// y la migración la encuentren por nombre sin depender del orden del catálogo.
+const String kFeeCategoryName = 'Comisiones y cargos';
+
 /// Catálogo de categorías sembradas al primer arranque: 12 de gasto + 8 de
 /// ingreso, pensadas para el día a día en Colombia. El `bucket` de los gastos
 /// es una sugerencia 50/30/20 (necesidad/deseo); "Otros" queda sin clasificar
@@ -46,6 +51,8 @@ const List<DefaultCategory> kDefaultCategories = [
       bucket: CategoryBucket.want),
   DefaultCategory('Mascotas', CategoryKind.expense, 'mascotas', 0xFFFFB300,
       bucket: CategoryBucket.want),
+  DefaultCategory(kFeeCategoryName, CategoryKind.expense, 'comisiones', 0xFF78909C,
+      bucket: CategoryBucket.need),
   DefaultCategory('Otros', CategoryKind.expense, 'otros', 0xFF546E7A),
   // --- Ingresos ---
   DefaultCategory('Salario', CategoryKind.income, 'salario', 0xFF2E7D32),

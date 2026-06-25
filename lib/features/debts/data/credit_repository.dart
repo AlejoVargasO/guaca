@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/features/debts/domain/card_fee.dart';
 
 /// Acceso a datos de los **créditos formales** (tarjetas y préstamos).
 class CreditRepository {
@@ -25,12 +26,33 @@ class CreditRepository {
   }
 
   /// Reabre un crédito saldado (vuelve a activos). Si quedó en saldo 0, se deja
-  /// en 0 para que el usuario lo corrija con "Editar saldo".
-  Future<void> reopen(int id) {
-    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+  /// en 0 para que el usuario lo corrija con "Editar saldo". Si tenía cuota de
+  /// manejo, **reagenda** el próximo cobro al siguiente ciclo: así no se dispara
+  /// una ráfaga de cargos retroactivos por los meses que estuvo archivada.
+  Future<void> reopen(int id) async {
+    final c =
+        await (_db.select(_db.credits)..where((x) => x.id.equals(id)))
+            .getSingleOrNull();
+    if (c == null) return;
+    final hasFee = c.type == CreditType.creditCard && (c.cuotaManejo ?? 0) > 0;
+    await (_db.update(_db.credits)..where((x) => x.id.equals(id))).write(
       CreditsCompanion(
         isPaid: const Value(false),
         settledAt: const Value(null),
+        cuotaManejoNextCharge: hasFee
+            ? Value(firstCuotaManejoCharge(
+                DateTime.now(), cuotaManejoChargeDay(c.cutDay)))
+            : const Value.absent(),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Avanza el próximo cobro de cuota de manejo (lo usa el barrido tras cobrar).
+  Future<void> setCuotaManejoNextCharge(int id, DateTime next) {
+    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+      CreditsCompanion(
+        cuotaManejoNextCharge: Value(next),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -49,7 +71,11 @@ class CreditRepository {
     required double minPaymentValue,
     int? minPaymentFloor,
     CreditModality? modality,
+    int? cuotaManejo,
   }) {
+    final nextCharge = (cuotaManejo != null && cuotaManejo > 0)
+        ? firstCuotaManejoCharge(DateTime.now(), cuotaManejoChargeDay(cutDay))
+        : null;
     return _db.into(_db.credits).insert(
           CreditsCompanion.insert(
             type: CreditType.creditCard,
@@ -64,6 +90,8 @@ class CreditRepository {
             minPaymentValue: Value(minPaymentValue),
             minPaymentFloor: Value(minPaymentFloor),
             modality: Value(modality),
+            cuotaManejo: Value(cuotaManejo),
+            cuotaManejoNextCharge: Value(nextCharge),
           ),
         );
   }
@@ -83,23 +111,46 @@ class CreditRepository {
     required double minPaymentValue,
     int? minPaymentFloor,
     CreditModality? modality,
-  }) {
-    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
-      CreditsCompanion(
-        name: Value(name),
-        institutionCode: Value(institutionCode),
-        currentBalance: Value(currentBalance),
-        tasaEa: Value(tasaEa),
-        creditLimit: Value(creditLimit),
-        cutDay: Value(cutDay),
-        paymentDueDay: Value(paymentDueDay),
-        minPaymentType: Value(minPaymentType),
-        minPaymentValue: Value(minPaymentValue),
-        minPaymentFloor: Value(minPaymentFloor),
-        modality: Value(modality),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+    int? cuotaManejo,
+  }) async {
+    await _db.transaction(() async {
+      final existing =
+          await (_db.select(_db.credits)..where((c) => c.id.equals(id)))
+              .getSingleOrNull();
+      if (existing == null) return;
+      // Lifecycle del cobro automático: al ACTIVAR la cuota (antes 0/null) se
+      // agenda el primer cobro; al DESACTIVAR se borra; si solo cambia el monto,
+      // se conserva el calendario en curso.
+      final oldFee = existing.cuotaManejo ?? 0;
+      final newFee = cuotaManejo ?? 0;
+      final DateTime? nextCharge;
+      if (newFee <= 0) {
+        nextCharge = null;
+      } else if (oldFee > 0 && existing.cuotaManejoNextCharge != null) {
+        nextCharge = existing.cuotaManejoNextCharge;
+      } else {
+        nextCharge =
+            firstCuotaManejoCharge(DateTime.now(), cuotaManejoChargeDay(cutDay));
+      }
+      await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+        CreditsCompanion(
+          name: Value(name),
+          institutionCode: Value(institutionCode),
+          currentBalance: Value(currentBalance),
+          tasaEa: Value(tasaEa),
+          creditLimit: Value(creditLimit),
+          cutDay: Value(cutDay),
+          paymentDueDay: Value(paymentDueDay),
+          minPaymentType: Value(minPaymentType),
+          minPaymentValue: Value(minPaymentValue),
+          minPaymentFloor: Value(minPaymentFloor),
+          modality: Value(modality),
+          cuotaManejo: Value(cuotaManejo),
+          cuotaManejoNextCharge: Value(nextCharge),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+    });
   }
 
   /// Crea un préstamo de sistema francés.
@@ -154,9 +205,9 @@ class CreditRepository {
   }
 
   /// Registra un abono al crédito: baja el saldo de forma atómica y, si llega a
-  /// 0 o menos, lo marca como saldado **salvo que tenga compras a cuotas activas**
-  /// (su pendiente sigue siendo deuda real, aparte del rotativo; saldarla dejaría
-  /// el plan huérfano).
+  /// 0 o menos, lo marca como saldado **salvo que tenga compras a cuotas activas o
+  /// cobre cuota de manejo** (su pendiente / su cobro mensual siguen siendo deuda
+  /// viva; saldarla dejaría el plan huérfano o cortaría la cuota en silencio).
   Future<void> registerPayment(int id, int amount) {
     return _db.transaction(() async {
       final credit = await (_db.select(_db.credits)
@@ -168,7 +219,8 @@ class CreditRepository {
             ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
             ..limit(1))
           .get();
-      final paid = newBalance <= 0 && hasPlans.isEmpty;
+      final paid =
+          newBalance <= 0 && hasPlans.isEmpty && (credit.cuotaManejo ?? 0) == 0;
       await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
         CreditsCompanion(
           currentBalance: Value(paid ? 0 : newBalance),

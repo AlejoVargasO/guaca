@@ -134,6 +134,19 @@ Money creditMonthlyPayment(Credit c) {
   return Money(rule?.forBalance(c.currentBalance) ?? 0);
 }
 
+/// Suma de las **cuotas de manejo** mensuales de las tarjetas activas. Es una
+/// obligación mensual fija (el banco la cobra tengas o no saldo), así que entra
+/// al numerador del DTI ADEMÁS del mínimo de cada deuda. A propósito NO toca el
+/// saldo adeudado ni "Tu dinero": la cuota solo se vuelve deuda real cuando se
+/// cobra como gasto (entonces sube el rotativo por su cuenta). Pura.
+int totalMonthlyCardFees(Iterable<Credit> credits) {
+  var sum = 0;
+  for (final c in credits) {
+    if (c.type == CreditType.creditCard) sum += c.cuotaManejo ?? 0;
+  }
+  return sum;
+}
+
 /// Para una tarjeta: simula pagar solo el mínimo (la "trampa"). null si no es
 /// tarjeta o faltan datos.
 PayoffOutcome? cardMinimumPayoff(Credit c) {

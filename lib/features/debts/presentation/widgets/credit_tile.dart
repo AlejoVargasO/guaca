@@ -200,6 +200,15 @@ class _CardExtras extends StatelessWidget {
       children.add(Text(dateLine, style: muted));
     }
 
+    final fee = credit.cuotaManejo ?? 0;
+    if (fee > 0) {
+      children.add(const SizedBox(height: 6));
+      children.add(Text(
+        'Cuota de manejo ${Money(fee).format()}/mes — te cuesta solo por tenerla.',
+        style: muted,
+      ));
+    }
+
     if (children.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

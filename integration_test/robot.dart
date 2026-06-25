@@ -12,6 +12,7 @@ import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/features/debts/domain/card_fee.dart';
 import 'package:guaca/features/reports/data/net_worth_repository.dart';
 import 'package:guaca/features/transactions/data/transaction_repository.dart';
 import 'package:guaca/main.dart' show GuacaApp;
@@ -42,6 +43,7 @@ Future<AppDatabase> seededDemoDatabase() async {
       );
 
   final repo = TransactionRepository(db);
+  final now = DateTime.now();
 
   final banco = await db.into(db.accounts).insert(AccountsCompanion.insert(
         name: 'Bancolombia',
@@ -59,6 +61,14 @@ Future<AppDatabase> seededDemoDatabase() async {
         currentBalance: 800000, // deuda inicial
         tasaEa: 0.2879,
         creditLimit: const drift.Value(3000000),
+        cutDay: const drift.Value(15),
+        paymentDueDay: const drift.Value(5),
+        // Cuota de manejo con próximo cobro a futuro (el próximo día de corte, como
+        // lo calcularía la app): muestra la línea en el tile y suma al DTI, sin
+        // auto-cobrar durante las capturas (estable).
+        cuotaManejo: const drift.Value(35000),
+        cuotaManejoNextCharge:
+            drift.Value(firstCuotaManejoCharge(now, cuotaManejoChargeDay(15))),
       ));
 
   final cats = await db.select(db.categories).get();
@@ -116,7 +126,6 @@ Future<AppDatabase> seededDemoDatabase() async {
   // (de deuda a positivo) para que el gráfico de Reportes no nazca vacío en el demo.
   // El mes EN CURSO lo graba la app sola (HomeShell). Relativo a hoy para que caiga
   // siempre dentro de la ventana del gráfico, sea cual sea el reloj del emulador.
-  final now = DateTime.now();
   const pastValues = [-300000, -100000, 0, 100000, 180000]; // M-5 … M-1
   for (var i = 0; i < pastValues.length; i++) {
     // Misma clave de mes (mediodía UTC) que usa la app al grabar.

@@ -56,6 +56,18 @@ aditivas: columna nullable o tabla nueva; ninguna requiere `TableMigration`).
   "esta tarjeta te cuesta $X/mes solo por tenerla" en `credit_tile.dart` (`_CardExtras`).
 - **Tutorial:** paso/copy.
 
+**Slice 2 — estado:** ✅ implementada. Review adversarial (workflow, 4 dimensiones):
+14 hallazgos confirmados. **Atendidos:** doble cobro por concurrencia (guard
+`_inFlight`) + ventana de crash (cobro+avance en una `_db.transaction`); auto-saldado
+que cortaba la cuota (no auto-saldar una tarjeta con `cuotaManejo>0`, como con planes
+activos); demo cosmético. **Por diseño / aceptados (documentados):** el catch-up postea
+fechado en meses pasados (igual que `_materializeAll` del auto-registro); el eco del
+%-mínimo de la cuota el mes que se cobra (acotado por `%·cuota`); borrar un cargo de
+cuota no rebobina `cuotaManejoNextCharge` (igual que el auto-registro). **Diferidos
+(low):** la categoría "Comisiones y cargos" se busca por **nombre** → si el usuario la
+renombra/archiva, los cargos futuros caen "sin clasificar" (fail-soft, no rompe); sin
+marcador visual de "auto-generado" en la fila del movimiento (la nota lo dice).
+
 ### Slice 3 — Comisiones y 4×1000 + medio/canal  *(esquema v15→v16)*
 - **Qué:** costo opcional y **automático** del 4×1000 (0,4%) y comisiones en
   transferencias/retiros; campo `medio` (Bre-B/PSE/débito/efectivo).

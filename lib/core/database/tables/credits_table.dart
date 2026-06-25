@@ -57,6 +57,16 @@ class Credits extends Table {
   /// Día límite de pago, 1–31. También lo usa el préstamo.
   IntColumn get paymentDueDay => integer().nullable()();
 
+  /// Cuota de manejo mensual fija, en pesos (Nu/RappiCard = $0/null). La app la
+  /// cobra sola cada mes como un gasto en la tarjeta (sube la deuda) y la suma al
+  /// DTI. Nullable: la mayoría de captura sin ella.
+  IntColumn get cuotaManejo => integer().nullable()();
+
+  /// Próximo mes en que toca cobrar la cuota de manejo (día de cargo = `cutDay`
+  /// o el 1). Idempotencia del cobro automático: el barrido cobra todo lo
+  /// pendiente hasta hoy y avanza esta fecha. Nullable: sin cuota o sin agendar.
+  DateTimeColumn get cuotaManejoNextCharge => dateTime().nullable()();
+
   TextColumn get minPaymentType => textEnum<MinPaymentType>().nullable()();
 
   /// Valor del pago mínimo: pesos si fixedAmount; fracción (0.05) si

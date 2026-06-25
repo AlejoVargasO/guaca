@@ -15,6 +15,7 @@ const Map<String, IconData> kCategoryIcons = {
   'ropa': Icons.checkroom_outlined,
   'suscripciones': Icons.subscriptions_outlined,
   'mascotas': Icons.pets_outlined,
+  'comisiones': Icons.receipt_long_outlined,
   // Ingresos
   'salario': Icons.payments_outlined,
   'negocio': Icons.storefront_outlined,

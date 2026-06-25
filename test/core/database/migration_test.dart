@@ -766,4 +766,69 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test(
+      'migración v14 → v15 agrega la cuota de manejo y siembra "Comisiones y cargos"',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig15_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length; // onCreate/seed
+      expect(seeded, greaterThan(0));
+      // Una instalación nueva ya trae la categoría de cargos en el catálogo.
+      expect(
+        (await (db.select(db.categories)
+                  ..where((c) => c.name.equals('Comisiones y cargos')))
+                .get())
+            .length,
+        1,
+      );
+
+      // "Rebajar" a v14: soltar las columnas de la v15 y BORRAR la categoría nueva
+      // (simula una instalación vieja que no la tenía), y fijar versión.
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('ALTER TABLE credits DROP COLUMN cuota_manejo');
+      await db.customStatement(
+          'ALTER TABLE credits DROP COLUMN cuota_manejo_next_charge');
+      await db.customStatement(
+          "DELETE FROM categories WHERE name = 'Comisiones y cargos'");
+      await db.customStatement('PRAGMA user_version = 14');
+      await db.close();
+
+      // Reabrir: onUpgrade(14, 15) añade las columnas y siembra la categoría.
+      db = AppDatabase(NativeDatabase(file));
+
+      // El resto de categorías sigue ahí (no se duplicó el catálogo).
+      expect((await db.select(db.categories).get()).length, seeded);
+      // La categoría "Comisiones y cargos" se sembró para quien actualiza.
+      final fee = await (db.select(db.categories)
+            ..where((c) => c.name.equals('Comisiones y cargos')))
+          .get();
+      expect(fee.length, 1);
+      expect(fee.single.bucket, CategoryBucket.need);
+      expect(fee.single.isDefault, isTrue);
+
+      // Una tarjeta puede guardar y leer su cuota de manejo + próximo cobro.
+      final cardId = await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Visa',
+              currentBalance: 800000,
+              tasaEa: 0.28,
+              cuotaManejo: const Value(35000),
+              cuotaManejoNextCharge: Value(DateTime(2026, 7, 15)),
+            ),
+          );
+      final c = await (db.select(db.credits)..where((x) => x.id.equals(cardId)))
+          .getSingle();
+      expect(c.cuotaManejo, 35000);
+      expect(c.cuotaManejoNextCharge, DateTime(2026, 7, 15));
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

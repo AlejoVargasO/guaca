@@ -41,6 +41,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   late final TextEditingController _limit;
   late final TextEditingController _cutDay;
   late final TextEditingController _dueDay;
+  late final TextEditingController _cuotaManejo;
   late CreditType _type;
   late MinPaymentType _minType;
   late CreditModality _modality;
@@ -81,6 +82,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     );
     _cutDay = TextEditingController(text: c?.cutDay?.toString() ?? '');
     _dueDay = TextEditingController(text: c?.paymentDueDay?.toString() ?? '');
+    _cuotaManejo = TextEditingController(
+      text: c?.cuotaManejo != null ? groupThousands(c!.cuotaManejo!) : '',
+    );
   }
 
   /// Formatea una fracción E.A. (0.2879) como porcentaje legible ("28,79").
@@ -106,6 +110,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
     _limit.dispose();
     _cutDay.dispose();
     _dueDay.dispose();
+    _cuotaManejo.dispose();
     super.dispose();
   }
 
@@ -155,6 +160,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             minPaymentValue: minValue,
             minPaymentFloor: floor,
             modality: _modality,
+            cuotaManejo: _money(_cuotaManejo) > 0 ? _money(_cuotaManejo) : null,
           );
         } else {
           await repo.createCard(
@@ -168,6 +174,7 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             minPaymentValue: minValue,
             minPaymentFloor: floor,
             modality: _modality,
+            cuotaManejo: _money(_cuotaManejo) > 0 ? _money(_cuotaManejo) : null,
           );
         }
       } else {
@@ -377,6 +384,19 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _cuotaManejo,
+                  decoration: const InputDecoration(
+                    labelText: 'Cuota de manejo (opcional)',
+                    prefixText: r'$ ',
+                    suffixText: '/ mes',
+                    helperText:
+                        'La cobramos sola cada mes como gasto en la tarjeta.',
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                 ),
               ] else ...[
                 // El monto original del préstamo define la cuota francesa. En

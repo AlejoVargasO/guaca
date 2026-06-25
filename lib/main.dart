@@ -71,9 +71,11 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
       // recordatorios. Accesorio: un fallo aquí NO debe romper el arranque.
       try {
         final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
         await ref
             .read(recurringEngineServiceProvider)
-            .runDueAutoRegistrations(today: DateTime(now.year, now.month, now.day));
+            .runDueAutoRegistrations(today: today);
+        await ref.read(cardFeeServiceProvider).chargeDueCardFees(today: today);
         await ref
             .read(paymentReminderServiceProvider)
             .refreshSchedule(now: DateTime.now());

@@ -540,6 +540,29 @@ void main() {
     expect(c.settledAt, isNull);
   });
 
+  test('una tarjeta con cuota de manejo NO se salda al pagar todo el rotativo',
+      () async {
+    final cardId = await db.into(db.credits).insert(CreditsCompanion.insert(
+          type: CreditType.creditCard,
+          name: 'Visa',
+          currentBalance: 50000,
+          tasaEa: 0.28,
+          cuotaManejo: const Value(35000),
+        ));
+    await repo.createTransfer(
+      amount: 50000,
+      fromAccountId: accountId,
+      toCreditId: cardId,
+      date: DateTime(2026, 6, 1),
+    );
+    final c = await creditOf(cardId);
+    expect(c.currentBalance, 0);
+    // Sigue ACTIVA: el banco sigue cobrando la cuota cada mes; el barrido y el DTI
+    // deben seguir viéndola (si se archivara, la cuota desaparecería en silencio).
+    expect(c.isPaid, isFalse);
+    expect(c.settledAt, isNull);
+  });
+
   test('un ingreso/gasto debe tener exactamente un lado (cuenta o tarjeta)',
       () async {
     final cardId = await makeCard(debt: 0);

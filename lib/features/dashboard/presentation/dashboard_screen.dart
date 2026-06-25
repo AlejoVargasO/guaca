@@ -69,9 +69,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ref.invalidate(todayProvider);
     try {
       final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
       await ref
           .read(recurringEngineServiceProvider)
-          .runDueAutoRegistrations(today: DateTime(now.year, now.month, now.day));
+          .runDueAutoRegistrations(today: today);
+      await ref.read(cardFeeServiceProvider).chargeDueCardFees(today: today);
       await ref
           .read(paymentReminderServiceProvider)
           .refreshSchedule(now: DateTime.now());

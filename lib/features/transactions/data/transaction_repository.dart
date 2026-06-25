@@ -421,11 +421,15 @@ class TransactionRepository {
           'La operación bajaría la deuda de la tarjeta por debajo de 0 '
               '(deuda actual: ${credit.currentBalance})');
     }
-    // La tarjeta NO se salda mientras tenga compras a cuotas activas, aunque el
-    // saldo ROTATIVO llegue a 0: su deuda real incluye el pendiente de los planes,
-    // que vive aparte. Saldarla la sacaría de la lista activa y el plan quedaría
-    // huérfano (sigue restando de "Tu dinero" pero ya no se ve ni se puede pagar).
-    final paid = newBalance == 0 && !await _hasActivePlans(creditId);
+    // La tarjeta NO se salda mientras tenga compras a cuotas activas NI mientras
+    // cobre cuota de manejo, aunque el saldo ROTATIVO llegue a 0. Las cuotas: su
+    // pendiente es deuda real que vive aparte (saldarla dejaría el plan huérfano).
+    // La cuota de manejo: es un producto vivo que el banco sigue cobrando cada mes;
+    // saldarla la sacaría de la lista activa y el barrido —y el DTI— dejarían de
+    // verla, así que la cuota desaparecería en silencio (revisión Slice 2).
+    final paid = newBalance == 0 &&
+        (credit.cuotaManejo ?? 0) == 0 &&
+        !await _hasActivePlans(creditId);
     await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
       CreditsCompanion(
         currentBalance: Value(newBalance),
