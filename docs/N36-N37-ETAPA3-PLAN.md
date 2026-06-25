@@ -1,6 +1,17 @@
 # N36/N37 — Etapa 3: MSI / compra diferida (plan de ejecución)
 
-> **Estado:** 🚧 EN CURSO (2026-06-24). Decisión del fundador: **Modelo C** (la cuota
+> **Estado:** ✅ **COMPLETA Y VERIFICADA** (2026-06-24), 6 sub-pasos commiteados a `main`
+> (`bcacab7` esquema v13 · `0ad6fad` dominio · `4723c92` repo+lecturas+fixes review-1 ·
+> `5ba975f` UI · `ea24daf` fixes review-2 UI + demo + emulador). Esquema en **v13**.
+> **261 tests**, analyze limpio, **emulador OK** (flutter drive: registrar cuota → 1/12;
+> cupo y "Tu dinero" descuentan el pendiente; al pagar, el cupo se libera).
+> **Dos reviews adversariales multi-agente** (repo y UI, 24 agentes c/u, doble verificación):
+> 12 hallazgos confirmados, todos arreglados. El recordatorio por plan (notificación OS) se
+> dejó como mejora futura: el avance es manual al pagar y la UI muestra la "próxima cuota"
+> (recordatorio in-app). **Decisión de diseño:** la captura vive en Deudas (flujo dedicado),
+> no como toggle en la hoja genérica de movimientos. El texto que sigue es el plan original.
+>
+> Decisión del fundador: **Modelo C** (la cuota
 > cuenta cada mes como flujo de caja, con recordatorios). Cuota de manejo → etapa aparte.
 > Lee `docs/N36-N37-UNIFICACION.md` (la decisión y el modelo de la unificación) y
 > `docs/N36-N37-ETAPA2-PLAN.md` (el corazón ya implementado: `creditId`/`toCreditId`,
