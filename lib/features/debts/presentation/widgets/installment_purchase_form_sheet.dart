@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/finance/amortization.dart';
@@ -153,6 +154,10 @@ class _InstallmentPurchaseFormSheetState
                   hintText: 'Nevera, computador…',
                 ),
                 textCapitalization: TextCapitalization.sentences,
+                // La columna `description` admite máx. 60: capar al teclear evita
+                // que createPlan falle con un error genérico (igual que las demás
+                // hojas con columnas withLength).
+                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Escribe qué compraste' : null,
               ),
@@ -209,6 +214,11 @@ class _InstallmentPurchaseFormSheetState
                     final raw = (v ?? '').trim().replaceAll(',', '.');
                     final pct = double.tryParse(raw);
                     if (pct == null || pct <= 0) return 'Escribe la tasa anual';
+                    // Tope para no guardar una tasa absurda (la app la considera
+                    // inválida en otros lados), como en la hoja de crédito.
+                    if (pct / 100 >= maxAnnualEffectiveRate) {
+                      return 'La tasa es demasiado alta';
+                    }
                     return null;
                   },
                 ),

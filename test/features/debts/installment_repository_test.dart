@@ -301,6 +301,69 @@ void main() {
     });
   });
 
+  group('saldar la tarjeta vs. planes activos', () {
+    Future<int> cardWithRotativo(int balance) => db.into(db.credits).insert(
+          CreditsCompanion.insert(
+            type: CreditType.creditCard,
+            name: 'Otra',
+            currentBalance: balance,
+            tasaEa: 0.28,
+          ),
+        );
+
+    Future<Credit> creditOf(int id) =>
+        (db.select(db.credits)..where((c) => c.id.equals(id))).getSingle();
+
+    test('pagar el rotativo a 0 NO salda la tarjeta si tiene un plan activo',
+        () async {
+      final id = await cardWithRotativo(200000);
+      await planRepo.createPlan(
+        creditId: id,
+        description: 'TV',
+        principal: 600000,
+        installments: 6,
+        purchaseDate: DateTime(2026, 6, 10),
+      );
+      // Pago del rotativo (transfer banco → tarjeta) que lo lleva a 0.
+      await txRepo.createTransfer(
+        amount: 200000,
+        fromAccountId: bankId,
+        toCreditId: id,
+        date: DateTime(2026, 7, 1),
+      );
+      final c = await creditOf(id);
+      expect(c.currentBalance, 0);
+      expect(c.isPaid, isFalse); // sigue activa: aún debe el plan
+    });
+
+    test('pagar el rotativo a 0 SÍ salda la tarjeta si no tiene planes', () async {
+      final id = await cardWithRotativo(200000);
+      await txRepo.createTransfer(
+        amount: 200000,
+        fromAccountId: bankId,
+        toCreditId: id,
+        date: DateTime(2026, 7, 1),
+      );
+      final c = await creditOf(id);
+      expect(c.isPaid, isTrue); // comportamiento normal de Etapa 2
+    });
+
+    test('registerPayment respeta la misma regla (no salda con plan activo)',
+        () async {
+      final id = await cardWithRotativo(200000);
+      await planRepo.createPlan(
+        creditId: id,
+        description: 'TV',
+        principal: 600000,
+        installments: 6,
+        purchaseDate: DateTime(2026, 6, 10),
+      );
+      await creditRepo.registerPayment(id, 200000);
+      final c = await creditOf(id);
+      expect(c.isPaid, isFalse);
+    });
+  });
+
   group('createPlan: solo sobre tarjeta activa', () {
     test('rechaza colgar un plan de un préstamo', () async {
       final loanId = await db.into(db.credits).insert(CreditsCompanion.insert(

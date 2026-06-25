@@ -46,6 +46,10 @@ class _PlanRow extends ConsumerWidget {
     final total = plan.installments;
     final cuota = installmentAmount(plan);
     final pendiente = remainingBalance(plan);
+    // El monto EXACTO de la próxima cuota (la última difiere por el residuo): es lo
+    // que se cobra al "Registrar cuota", así que la fila lo muestra para no
+    // contradecir el diálogo.
+    final proxima = nextInstallmentAmount(plan);
     final due = nextDueDate(plan);
 
     return Padding(
@@ -84,7 +88,8 @@ class _PlanRow extends ConsumerWidget {
           const SizedBox(height: 4),
           Text(
             'Cuota ${cuota.format()}/mes · pendiente ${pendiente.format()} · '
-            'próxima ${MaterialLocalizations.of(context).formatMediumDate(due)}',
+            'próxima ${proxima.format()} el '
+            '${MaterialLocalizations.of(context).formatMediumDate(due)}',
             style: muted,
           ),
         ],

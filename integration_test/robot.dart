@@ -101,6 +101,16 @@ Future<AppDatabase> seededDemoDatabase() async {
       toCreditId: visa,
       date: DateTime(2026, 6, 8),
       note: 'Pago Visa');
+  // Una **compra a cuotas** (MSI) sobre la Visa (N36/N37 Etapa 3): resta del cupo y
+  // de "Tu dinero" por su pendiente, aparte del saldo rotativo. Cuota $100.000 × 12.
+  await db.into(db.installmentPurchases).insert(InstallmentPurchasesCompanion.insert(
+        creditId: visa,
+        description: 'Nevera',
+        categoryId: drift.Value(foodCat),
+        principal: 1200000,
+        installments: 12,
+        purchaseDate: DateTime(2026, 6, 6),
+      ));
 
   return db;
 }

@@ -154,7 +154,9 @@ class CreditRepository {
   }
 
   /// Registra un abono al crédito: baja el saldo de forma atómica y, si llega a
-  /// 0 o menos, lo marca como saldado.
+  /// 0 o menos, lo marca como saldado **salvo que tenga compras a cuotas activas**
+  /// (su pendiente sigue siendo deuda real, aparte del rotativo; saldarla dejaría
+  /// el plan huérfano).
   Future<void> registerPayment(int id, int amount) {
     return _db.transaction(() async {
       final credit = await (_db.select(_db.credits)
@@ -162,7 +164,11 @@ class CreditRepository {
           .getSingleOrNull();
       if (credit == null) return;
       final newBalance = credit.currentBalance - amount;
-      final paid = newBalance <= 0;
+      final hasPlans = await (_db.select(_db.installmentPurchases)
+            ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
+            ..limit(1))
+          .get();
+      final paid = newBalance <= 0 && hasPlans.isEmpty;
       await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
         CreditsCompanion(
           currentBalance: Value(paid ? 0 : newBalance),

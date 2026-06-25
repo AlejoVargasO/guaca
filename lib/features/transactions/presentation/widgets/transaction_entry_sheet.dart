@@ -282,7 +282,14 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
 
   Future<void> _delete() async {
     final tx = widget.existing!.transaction;
-    await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
+    try {
+      await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No se pudo eliminar el movimiento. Inténtalo de nuevo.')));
+      return; // no cerramos la hoja: el usuario puede reintentar
+    }
     // Recalcula el aviso de presupuesto de esa categoría: al bajar el gasto,
     // limpia las claves de dedup para que volver a cruzar el umbral re-avise
     // (hallazgo N15). Accesorio: no debe tumbar el borrado ya hecho.

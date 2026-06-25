@@ -421,7 +421,11 @@ class TransactionRepository {
           'La operación bajaría la deuda de la tarjeta por debajo de 0 '
               '(deuda actual: ${credit.currentBalance})');
     }
-    final paid = newBalance == 0;
+    // La tarjeta NO se salda mientras tenga compras a cuotas activas, aunque el
+    // saldo ROTATIVO llegue a 0: su deuda real incluye el pendiente de los planes,
+    // que vive aparte. Saldarla la sacaría de la lista activa y el plan quedaría
+    // huérfano (sigue restando de "Tu dinero" pero ya no se ve ni se puede pagar).
+    final paid = newBalance == 0 && !await _hasActivePlans(creditId);
     await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
       CreditsCompanion(
         currentBalance: Value(newBalance),
@@ -446,6 +450,17 @@ class TransactionRepository {
       throw ArgumentError.value(amount, 'amount',
           'La cuota debe ser exactamente $expected (la próxima cuota del plan)');
     }
+  }
+
+  /// ¿La tarjeta [creditId] tiene compras a cuotas **activas** (no saldadas)? Su
+  /// pendiente es deuda real aunque no esté en el saldo rotativo, así que la
+  /// tarjeta no debe marcarse saldada mientras existan.
+  Future<bool> _hasActivePlans(int creditId) async {
+    final rows = await (_db.select(_db.installmentPurchases)
+          ..where((p) => p.creditId.equals(creditId) & p.isSettled.equals(false))
+          ..limit(1))
+        .get();
+    return rows.isNotEmpty;
   }
 
   /// Avanza ([installmentsDelta] = +1) o revierte (−1) **una cuota** de una compra

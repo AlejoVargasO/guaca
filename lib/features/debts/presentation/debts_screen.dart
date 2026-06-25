@@ -203,13 +203,15 @@ class DebtsScreen extends ConsumerWidget {
       if (await _confirmDelete(context, credit.name)) {
         try {
           await repo.deleteCredit(credit.id);
-        } on StateError {
-          // Una tarjeta con movimientos no se borra (FK RESTRICT): avisamos en
-          // vez de dejar caer la excepción cruda y crashear la app.
+        } on StateError catch (e) {
+          // Una tarjeta con movimientos o con compras a cuotas no se borra (FK
+          // RESTRICT): avisamos con el motivo real (el mensaje del StateError
+          // distingue "tiene movimientos" de "tiene compras a cuotas") en vez de
+          // dejar caer la excepción cruda y crashear la app.
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('No se puede eliminar: tiene movimientos. Salda la '
-                  'deuda para archivarla.'),
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('No se puede eliminar: ${e.message}. Salda o termina '
+                  'la deuda para archivarla.'),
             ));
           }
         }
