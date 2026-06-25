@@ -256,7 +256,8 @@ abstract final class WelcomeTutorial {
         title: 'Pagos que se repiten',
         body: 'Programa tus pagos e ingresos fijos (arriendo, nómina, '
             'suscripciones): te recordamos la fecha —o los anotamos solos— y te '
-            'avisamos antes del límite de tus tarjetas para no pagar intereses.',
+            'avisamos del corte y del límite de tus tarjetas para que pagues el '
+            'total a tiempo y no pagues intereses.',
       ),
       _Step(
         key: k.addMovimiento,

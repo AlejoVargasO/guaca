@@ -21,7 +21,8 @@ class NotificationService {
   static const _reminderChannelId = 'payment_reminders';
   static const _reminderChannelName = 'Recordatorios de pago';
   static const _reminderChannelDescription =
-      'Te recordamos la fecha límite de tus tarjetas y tus pagos recurrentes.';
+      'Te avisamos del corte y la fecha límite de tus tarjetas, y de tus pagos '
+      'recurrentes.';
 
   /// Hook opcional para el toque de un recordatorio (payload = id de la regla o
   /// del crédito). Hoy el toque solo abre la app; este gancho deja listo el
