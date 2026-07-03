@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/widgets/friendly_error_view.dart';
+import 'package:guaca/features/accounts/presentation/account_format.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/archived_accounts_screen.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_card.dart';
@@ -36,18 +38,21 @@ class AccountsScreen extends ConsumerWidget {
       ),
       body: accountsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error: (error, _) => const FriendlyErrorView(),
         data: (accounts) {
           if (accounts.isEmpty) return const _EmptyState();
+          // El header suma LO LISTADO (las cuentas de abajo), no "Tu dinero"
+          // (activos − deudas): con cualquier deuda de tarjeta el total global
+          // no cuadraba con las tarjetas visibles y parecía que faltaba plata
+          // (auditoría final M16). "Tu dinero" vive en el Inicio. Al depender
+          // solo de la lista ya cargada, no necesita el gate anti-parcial (E4).
+          final totalEnCuentas = accounts.fold<int>(
+              0, (sum, account) => sum + signedBalance(account));
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              // Solo con las TRES fuentes cargadas: un parcial (cuentas sin
-              // deudas) inflaría el total un instante en frío (diferido E4).
-              if (ref.watch(totalBalanceReadyProvider)) ...[
-                _TotalHeader(total: ref.watch(totalBalanceProvider)),
-                const SizedBox(height: 12),
-              ],
+              _TotalHeader(total: Money(totalEnCuentas)),
+              const SizedBox(height: 12),
               for (final account in accounts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
@@ -65,7 +70,8 @@ class AccountsScreen extends ConsumerWidget {
   }
 }
 
-/// Encabezado con el saldo total de todas las cuentas.
+/// Encabezado con la suma de las cuentas listadas (solo activos; las deudas
+/// de tarjeta viven en Deudas y "Tu dinero" —activos − deudas— en el Inicio).
 class _TotalHeader extends StatelessWidget {
   final Money total;
   const _TotalHeader({required this.total});
@@ -81,7 +87,7 @@ class _TotalHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Saldo total',
+              'Total en cuentas',
               style: theme.textTheme.labelLarge?.copyWith(
                 color: theme.colorScheme.onPrimaryContainer,
               ),

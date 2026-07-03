@@ -206,7 +206,7 @@ class DebtsScreen extends ConsumerWidget {
     } else if (action == 'delete') {
       if (await _confirmDelete(context, credit.name)) {
         try {
-          await repo.deleteCredit(credit.id);
+          await repo.deleteCredit(credit);
         } on StateError catch (e) {
           // Una tarjeta con movimientos o con compras a cuotas no se borra (FK
           // RESTRICT): avisamos con el motivo real (el mensaje del StateError

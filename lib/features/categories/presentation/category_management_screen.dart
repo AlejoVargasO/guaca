@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/categories_table.dart';
+import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/categories/presentation/widgets/category_avatar.dart';
 import 'package:guaca/features/categories/presentation/widgets/category_form_sheet.dart';
@@ -56,7 +57,7 @@ class _CategoryList extends ConsumerWidget {
       ),
       body: categoriesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => const FriendlyErrorView(),
         data: (categories) {
           final active = categories.where((c) => !c.archived).toList();
           final archived = categories.where((c) => c.archived).toList();

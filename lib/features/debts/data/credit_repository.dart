@@ -98,11 +98,16 @@ class CreditRepository {
 
   /// Edita una tarjeta existente (corrige saldo, tasa, mínimo, cupo, etc.) sin
   /// perder su historial (createdAt). H10: antes no se podía editar un crédito.
+  ///
+  /// [currentBalance] null = NO tocar el saldo: el valor vivo pudo moverse
+  /// mientras la hoja estaba abierta (un cobro de cuota de manejo en el
+  /// onResume) y reescribirlo con el precargado descuadraba deuda y
+  /// movimientos (auditoría final L18).
   Future<void> updateCard({
     required int id,
     required String name,
     String? institutionCode,
-    required int currentBalance,
+    int? currentBalance,
     required double tasaEa,
     int? creditLimit,
     int? cutDay,
@@ -136,7 +141,9 @@ class CreditRepository {
         CreditsCompanion(
           name: Value(name),
           institutionCode: Value(institutionCode),
-          currentBalance: Value(currentBalance),
+          currentBalance: currentBalance == null
+              ? const Value.absent()
+              : Value(currentBalance),
           tasaEa: Value(tasaEa),
           creditLimit: Value(creditLimit),
           cutDay: Value(cutDay),
@@ -208,11 +215,12 @@ class CreditRepository {
 
   /// Edita un préstamo. La cuota se RECALCULA desde saldo/tasa/plazo, así que
   /// editar esos campos actualiza la cuota mostrada sin guardar un dato redundante.
+  /// [currentBalance] null = no tocar el saldo (mismo dirty-check que updateCard).
   Future<void> updateLoan({
     required int id,
     required String name,
     String? institutionCode,
-    required int currentBalance,
+    int? currentBalance,
     required int principal,
     required double tasaEa,
     required int termMonths,
@@ -222,7 +230,9 @@ class CreditRepository {
       CreditsCompanion(
         name: Value(name),
         institutionCode: Value(institutionCode),
-        currentBalance: Value(currentBalance),
+        currentBalance: currentBalance == null
+            ? const Value.absent()
+            : Value(currentBalance),
         principalOriginal: Value(principal),
         tasaEa: Value(tasaEa),
         termMonths: Value(termMonths),
@@ -275,23 +285,28 @@ class CreditRepository {
   /// (gastos cargados con `credit_id` o pagos recibidos con `to_credit_id`) ni si
   /// tiene **compras a cuotas** (`installment_purchases`): borraría su historial y
   /// el FK RESTRICT lo impediría con una SqliteException cruda. En esos casos lanza
-  /// un [StateError] claro para que la UI avise; una tarjeta con movimientos o
-  /// planes se salda/archiva, no se borra.
-  Future<void> deleteCredit(int id) async {
+  /// un [StateError] claro para que la UI avise; un crédito con movimientos o
+  /// planes se salda/archiva, no se borra. El mensaje nombra el tipo real
+  /// (tarjeta o préstamo): "La tarjeta tiene movimientos" desconcertaba al
+  /// dueño de un préstamo (auditoría final L31).
+  Future<void> deleteCredit(Credit credit) async {
+    final noun =
+        credit.type == CreditType.creditCard ? 'La tarjeta' : 'El préstamo';
     final hasTx = await (_db.select(_db.transactions)
-          ..where((t) => t.creditId.equals(id) | t.toCreditId.equals(id))
+          ..where(
+              (t) => t.creditId.equals(credit.id) | t.toCreditId.equals(credit.id))
           ..limit(1))
         .get();
     if (hasTx.isNotEmpty) {
-      throw StateError('La tarjeta tiene movimientos registrados');
+      throw StateError('$noun tiene movimientos registrados');
     }
     final hasPlans = await (_db.select(_db.installmentPurchases)
-          ..where((p) => p.creditId.equals(id))
+          ..where((p) => p.creditId.equals(credit.id))
           ..limit(1))
         .get();
     if (hasPlans.isNotEmpty) {
-      throw StateError('La tarjeta tiene compras a cuotas registradas');
+      throw StateError('$noun tiene compras a cuotas registradas');
     }
-    await (_db.delete(_db.credits)..where((c) => c.id.equals(id))).go();
+    await (_db.delete(_db.credits)..where((c) => c.id.equals(credit.id))).go();
   }
 }

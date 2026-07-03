@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/debts/domain/dti.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
@@ -170,8 +170,11 @@ class _IncomeEditorDialogState extends ConsumerState<_IncomeEditorDialog> {
     super.initState();
     final income = ref.read(monthlyIncomeProvider);
     _hasManual = income.isManual;
+    // Con puntos de miles, como TODO campo de dinero de la app (era el único
+    // sin el formatter central; 7 dígitos sin separar invitan a errores de
+    // orden de magnitud — auditoría final M17).
     _controller = TextEditingController(
-      text: income.amount == null ? '' : income.amount.toString(),
+      text: income.amount == null ? '' : groupThousands(income.amount!),
     );
   }
 
@@ -201,7 +204,7 @@ class _IncomeEditorDialogState extends ConsumerState<_IncomeEditorDialog> {
               labelText: 'Ingreso mensual',
             ),
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [ThousandsSeparatorInputFormatter()],
           ),
         ],
       ),

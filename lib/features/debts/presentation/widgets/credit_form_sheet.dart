@@ -47,10 +47,17 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   late CreditModality _modality;
   bool _saving = false;
 
+  /// Saldo con el que se precargó el campo: si el usuario NO lo toca, el
+  /// guardado no lo reescribe. Sin esto, un cobro de cuota de manejo que
+  /// aterrizara con la hoja abierta (onResume) se borraba de la deuda al
+  /// guardar, dejando su gasto huérfano en los reportes (auditoría final L18).
+  int? _initialBalance;
+
   @override
   void initState() {
     super.initState();
     final c = widget.credit;
+    _initialBalance = c?.currentBalance;
     _type = c?.type ?? CreditType.creditCard;
     _minType = c?.minPaymentType ?? MinPaymentType.percentOfBalance;
     _modality = c?.modality ?? CreditModality.consumo;
@@ -151,7 +158,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
           await repo.updateCard(
             id: widget.credit!.id,
             name: _name.text.trim(),
-            currentBalance: _money(_amount),
+            // null = el usuario no tocó el saldo: no pisar el valor vivo (L18).
+            currentBalance:
+                _money(_amount) == _initialBalance ? null : _money(_amount),
             tasaEa: _rateFraction(),
             creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
             cutDay: _day(_cutDay),
@@ -182,7 +191,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
           await repo.updateLoan(
             id: widget.credit!.id,
             name: _name.text.trim(),
-            currentBalance: _money(_amount),
+            // null = el usuario no tocó el saldo: no pisar el valor vivo (L18).
+            currentBalance:
+                _money(_amount) == _initialBalance ? null : _money(_amount),
             // Monto original editable (N12): cae al saldo actual si quedó vacío.
             principal:
                 _money(_principal) > 0 ? _money(_principal) : _money(_amount),
@@ -262,12 +273,22 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
               TextFormField(
                 controller: _amount,
                 decoration: InputDecoration(
-                  labelText: isCard ? 'Saldo actual' : 'Saldo actual',
+                  labelText: 'Saldo actual',
                   prefixText: r'$ ',
+                  // Una tarjeta nueva sin deuda es un caso NORMAL (debe existir
+                  // como Credit para anotar compras con tarjeta).
+                  helperText:
+                      isCard ? 'Si la tarjeta es nueva, deja 0.' : null,
                 ),
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsSeparatorInputFormatter()],
-                validator: (v) => validateMoney(v, emptyMessage: 'Escribe el monto'),
+                // La tarjeta admite $0 (nueva sin deuda, o rotativo en 0 con
+                // planes/cuota activos — estado que el propio modelo produce);
+                // el préstamo exige >0 porque en creación este campo define la
+                // cuota francesa (auditoría final M13).
+                validator: (v) => validateMoney(v,
+                    requirePositive: _type != CreditType.creditCard,
+                    emptyMessage: 'Escribe el monto'),
               ),
               const SizedBox(height: 12),
               TextFormField(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
+import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -106,7 +107,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           Expanded(
             child: txAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              error: (e, _) => const FriendlyErrorView(),
               data: (views) {
                 if (views.isEmpty) return const _EmptyState();
                 final filtered = _filter(views);

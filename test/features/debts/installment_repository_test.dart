@@ -296,8 +296,11 @@ void main() {
 
     test('no se puede borrar una tarjeta con planes a cuotas', () async {
       await makeMsiPlan();
+      final card = await (db.select(db.credits)
+            ..where((c) => c.id.equals(cardId)))
+          .getSingle();
       await expectLater(
-          creditRepo.deleteCredit(cardId), throwsA(isA<StateError>()));
+          creditRepo.deleteCredit(card), throwsA(isA<StateError>()));
     });
   });
 

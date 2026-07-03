@@ -43,6 +43,7 @@ class InstallmentPurchaseFormSheet extends ConsumerStatefulWidget {
 class _InstallmentPurchaseFormSheetState
     extends ConsumerState<InstallmentPurchaseFormSheet> {
   final _formKey = GlobalKey<FormState>();
+  bool _saving = false;
   late final TextEditingController _descController;
   late final TextEditingController _amountController;
   late final TextEditingController _rateController;
@@ -105,6 +106,10 @@ class _InstallmentPurchaseFormSheetState
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    // Guard de doble-tap (patrón _saving de todos los form sheets): sin él,
+    // dos taps creaban dos planes idénticos que restaban doble de "Tu dinero"
+    // y del cupo (auditoría final M12).
+    setState(() => _saving = true);
     try {
       await ref.read(installmentRepositoryProvider).createPlan(
             creditId: widget.creditId,
@@ -117,6 +122,7 @@ class _InstallmentPurchaseFormSheetState
           );
     } catch (_) {
       if (!mounted) return;
+      setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('No se pudo registrar la compra. Inténtalo de nuevo.')));
       return;
@@ -275,8 +281,8 @@ class _InstallmentPurchaseFormSheetState
               ],
               const SizedBox(height: 20),
               FilledButton(
-                onPressed: _save,
-                child: const Text('Registrar compra'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Guardando…' : 'Registrar compra'),
               ),
             ],
           ),

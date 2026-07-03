@@ -122,6 +122,19 @@ class AccountRepository {
     return row.read(count) ?? 0;
   }
 
+  /// Cuántos pagos fijos (reglas recurrentes) apuntan a una cuenta. Espejo de
+  /// [transactionCount]: el diálogo de eliminar debe declarar TODO lo que se
+  /// borra — las reglas se van con la cuenta por la FK NOT NULL (auditoría
+  /// final L24).
+  Future<int> recurringRuleCount(int id) async {
+    final count = _db.recurringRules.id.count();
+    final query = _db.selectOnly(_db.recurringRules)
+      ..addColumns([count])
+      ..where(_db.recurringRules.accountId.equals(id));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
   /// Borra una cuenta de forma permanente **junto con todos sus movimientos**
   /// —donde es origen o DESTINO de una transferencia—, dentro de una transacción
   /// de BD.
