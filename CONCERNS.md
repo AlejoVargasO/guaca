@@ -90,6 +90,13 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
 - El `ListView` del Inicio lleva `cacheExtent: 3000` (todas sus tarjetas se montan siempre): lo
   exigen el tour Completo (los pasos de tarjetas bajo el fold se omitían en pantallas cortas —
   auditoría final L25) y de paso los widget tests con viewport corto. No lo quites.
+- **NUNCA correr `flutter build appbundle --release` y `flutter drive` (o cualquier build debug) a la
+  vez**: cada build regenera `GeneratedPluginRegistrant.java` para SU modo, y el debug mete el plugin
+  de `integration_test` (dev_dependency que no existe en release) → el release revienta con "package
+  dev.flutter.plugins.integration_test does not exist". En serie: E2E primero, AAB de último. (Y la
+  doble carga de Gradle deja al emulador sin CPU: ANR del System UI.)
+- En Riverpod 3 el tipo `Override` (para tiparlo en firmas) vive en `flutter_riverpod/misc.dart`; el
+  paquete principal no lo re-exporta.
 
 ## Entorno
 - Emulador `Pixel_8` a **4 GB RAM** (con 2 GB el Low Memory Killer mataba la app en la pestaña Deudas).

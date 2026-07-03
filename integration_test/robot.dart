@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// Override (el tipo de los overrides de ProviderScope) vive en misc.dart en
+// Riverpod 3; el paquete principal no lo re-exporta.
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -155,12 +158,14 @@ Future<AppDatabase> seededDemoDatabase() async {
 
 /// Lanza la app real (GuacaApp) con la BD [db] inyectada (por defecto, la de
 /// demo) y espera a que asiente. No usa `main()` para no arrastrar el zone de
-/// errores ni el pedido de permiso de notificaciones.
-Future<void> pumpGuaca(WidgetTester tester, {AppDatabase? db}) async {
+/// errores ni el pedido de permiso de notificaciones. [overrides] permite
+/// inyectar otros providers del escenario (p. ej. el informe de diagnóstico).
+Future<void> pumpGuaca(WidgetTester tester,
+    {AppDatabase? db, List<Override> overrides = const []}) async {
   final database = db ?? await seededDemoDatabase();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(database)],
+      overrides: [databaseProvider.overrideWithValue(database), ...overrides],
       child: const GuacaApp(),
     ),
   );
