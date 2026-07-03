@@ -20,21 +20,41 @@ class _FakeSettings extends SettingsRepository {
 }
 
 /// Doble del servicio: controla soporte y resultado sin tocar local_auth.
+/// `supported` es tri-estado como el real: null = la consulta falló (M15).
 class _FakeAuth extends AppLockService {
-  bool supported;
+  bool? supported;
   bool result;
   int authCalls = 0;
 
   _FakeAuth({this.supported = true, this.result = true});
 
   @override
-  Future<bool> isSupported() async => supported;
+  Future<bool?> isSupported() async => supported;
 
   @override
   Future<bool> authenticate() async {
     authCalls++;
     return result;
   }
+}
+
+/// Contenido con estado: si el gate lo desmonta al bloquear, el contador
+/// vuelve a 0 (el bug H6: perder rutas/formularios en cada bloqueo).
+class _Counter extends StatefulWidget {
+  const _Counter();
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  int n = 0;
+  @override
+  Widget build(BuildContext context) => Material(
+        child: TextButton(
+          onPressed: () => setState(() => n++),
+          child: Text('n=$n'),
+        ),
+      );
 }
 
 void main() {
@@ -54,7 +74,9 @@ void main() {
           settingsRepositoryProvider.overrideWithValue(settings),
         ],
         child: const MaterialApp(
-          home: AppLockGate(child: Text('CONTENIDO')),
+          // Un Scaffold real como contenido: el aviso del auto-saneo (SnackBar)
+          // necesita uno registrado en el ScaffoldMessenger para mostrarse.
+          home: AppLockGate(child: Scaffold(body: Text('CONTENIDO'))),
         ),
       ),
     );
@@ -74,7 +96,10 @@ void main() {
     // pantalla de bloqueo queda esperando.
     final auth = _FakeAuth(result: false);
     await pump(tester, enabled: true, auth: auth);
-    expect(find.text('CONTENIDO'), findsNothing);
+    // El contenido queda MONTADO (no se desmonta el árbol, H6) pero TAPADO:
+    // la cortina opaca está encima y el contenido no es alcanzable al tacto.
+    expect(find.text('CONTENIDO'), findsOneWidget);
+    expect(find.text('CONTENIDO').hitTestable(), findsNothing);
     expect(find.text('Guaca está bloqueada'), findsOneWidget);
     expect(auth.authCalls, 1); // se disparó sola al aparecer
 
@@ -82,7 +107,46 @@ void main() {
     auth.result = true;
     await tester.tap(find.text('Desbloquear'));
     await tester.pumpAndSettle();
-    expect(find.text('CONTENIDO'), findsOneWidget);
+    expect(find.text('CONTENIDO').hitTestable(), findsOneWidget);
+    expect(find.text('Guaca está bloqueada'), findsNothing);
+  });
+
+  testWidgets('bloquear NO desmonta el contenido: el estado sobrevive (H6)',
+      (tester) async {
+    // El bug: el gate hacía swap child ↔ pantalla verde, destruyendo el
+    // Navigator (rutas imperativas, formularios, el flujo de restaurar
+    // respaldo). Ahora la cortina TAPA sin desmontar.
+    final auth = _FakeAuth();
+    settings = _FakeSettings();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appLockEnabledProvider.overrideWith((ref) => Stream.value(true)),
+          appLockServiceProvider.overrideWithValue(auth),
+          settingsRepositoryProvider.overrideWithValue(settings),
+        ],
+        child: const MaterialApp(home: AppLockGate(child: _Counter())),
+      ),
+    );
+    await tester.pumpAndSettle(); // el prompt de arranque autentica OK
+    await tester.tap(find.text('n=0'));
+    await tester.pump();
+    expect(find.text('n=1'), findsOneWidget);
+
+    // Segundo plano (se bloquea) → vuelta (el prompt falla: sigue tapado).
+    auth.result = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Guaca está bloqueada'), findsOneWidget);
+    expect(find.text('n=1'), findsOneWidget); // montado, con su estado
+
+    // Desbloquear: el contador NO volvió a 0 (el estado sobrevivió).
+    auth.result = true;
+    await tester.tap(find.text('Desbloquear'));
+    await tester.pumpAndSettle();
+    expect(find.text('n=1').hitTestable(), findsOneWidget);
   });
 
   testWidgets(
@@ -91,9 +155,28 @@ void main() {
     // Quitar huella y PIN del teléfono no debe volver los datos inaccesibles.
     final auth = _FakeAuth(supported: false);
     await pump(tester, enabled: true, auth: auth);
-    expect(find.text('CONTENIDO'), findsOneWidget);
+    expect(find.text('CONTENIDO').hitTestable(), findsOneWidget);
     expect(auth.authCalls, 0); // ni intenta: desbloquea por no-soporte
     expect(settings.appLockWrites, [false]); // y auto-sanea el ajuste
+    // Y avisa que el bloqueo quedó desactivado (que el dueño no crea que
+    // sigue protegido).
+    expect(find.textContaining('se desactivó'), findsOneWidget);
+    // Drena el timer del SnackBar (si no, el test termina con timer pendiente).
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'si la CONSULTA de soporte FALLA, no auto-apaga: fail-closed (M15)',
+      (tester) async {
+    // Un PlatformException transitorio (OEM, binder) NO es "el equipo no tiene
+    // huella ni PIN": apagar el ajuste degradaría la seguridad en silencio y
+    // para siempre. Se queda bloqueada y se intenta autenticar igual.
+    final auth = _FakeAuth(supported: null, result: false);
+    await pump(tester, enabled: true, auth: auth);
+    expect(find.text('Guaca está bloqueada'), findsOneWidget);
+    expect(find.text('CONTENIDO').hitTestable(), findsNothing);
+    expect(settings.appLockWrites, isEmpty); // el ajuste NO se tocó
+    expect(auth.authCalls, 1); // sí intenta autenticar (puede funcionar)
   });
 
   testWidgets('activar el bloqueo EN CALIENTE no pide segundo prompt ni tapa',

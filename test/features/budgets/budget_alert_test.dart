@@ -199,6 +199,28 @@ void main() {
       expect(notifications.shown.length, 1);
     });
 
+    test('con el bloqueo de app activo, el aviso NO lleva montos (L26)',
+        () async {
+      // La bandeja de notificaciones es legible sin pasar el AppLockGate: con
+      // bloqueo activo se redacta a nivel/porcentaje, sin pesos.
+      final locked = BudgetAlertService(budgets, notifications,
+          isAppLockEnabled: () async => true);
+      await budgets.setBudget(
+          categoryId: wantCat.id, year: 2026, month: 6, monthlyLimit: 100000);
+      await spend(120000, wantCat); // sobre el tope de la categoría
+      await locked.onExpenseRecorded(
+          categoryId: wantCat.id,
+          date: DateTime(2026, 6, 15),
+          monthlyIncome: 1000000);
+      expect(notifications.shown, isNotEmpty);
+      for (final n in notifications.shown) {
+        expect(n.body.contains(r'$'), isFalse,
+            reason: 'con bloqueo, sin cifras: ${n.body}');
+      }
+      // Sin bloqueo (el default de estos tests), el copy completo se conserva
+      // — lo cubren los demás casos del grupo.
+    });
+
     test('una categoría need no dispara la alerta de gustos', () async {
       await spend(900000, needCat);
       await service.onExpenseRecorded(

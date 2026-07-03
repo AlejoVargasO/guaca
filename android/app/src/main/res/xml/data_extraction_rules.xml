@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Guaca es 100% local: la base financiera NO sale del teléfono. Auto Backup
+     a la nube y la transferencia dispositivo-a-dispositivo quedan
+     deshabilitadas (coherente con allowBackup=false para API < 31). El camino
+     de migración es el respaldo JSON manual de Ajustes. -->
+<data-extraction-rules>
+    <cloud-backup disabled="true" />
+    <device-transfer disabled="true" />
+</data-extraction-rules>

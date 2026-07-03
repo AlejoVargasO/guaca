@@ -13,11 +13,19 @@ class AppLockService {
   final LocalAuthentication _auth = LocalAuthentication();
 
   /// ¿El dispositivo puede autenticar? (biometría O credencial del equipo).
-  Future<bool> isSupported() async {
+  ///
+  /// Tri-estado: `true`/`false` son la respuesta REAL del sistema; `null`
+  /// significa que la CONSULTA falló (PlatformException del OEM, binder caído)
+  /// y no se sabe. El caller NO debe tratar `null` como "no soportado": el
+  /// auto-saneo apagaría el bloqueo de forma persistente por un fallo
+  /// transitorio — degradación de seguridad silenciosa (auditoría final M15).
+  Future<bool?> isSupported() async {
     try {
       return await _auth.isDeviceSupported();
-    } catch (_) {
-      return false;
+    } catch (e, s) {
+      developer.log('Fallo consultando si el equipo puede autenticar',
+          name: 'guaca', error: e, stackTrace: s);
+      return null;
     }
   }
 
@@ -51,8 +59,10 @@ final appLockEnabledProvider = StreamProvider<bool>((ref) {
 /// ¿El equipo soporta autenticación? (para habilitar el toggle de Ajustes).
 /// `autoDispose`: se re-consulta al reentrar a Ajustes — si el usuario registra
 /// una huella con la app abierta, no queda cacheado un "no" para siempre.
-final appLockSupportedProvider = FutureProvider.autoDispose<bool>((ref) {
-  return ref.watch(appLockServiceProvider).isSupported();
+/// Para el toggle, "no se sabe" (null) cuenta como no: ahí el conservador es
+/// no ofrecer activar algo que quizá no funcione.
+final appLockSupportedProvider = FutureProvider.autoDispose<bool>((ref) async {
+  return (await ref.watch(appLockServiceProvider).isSupported()) ?? false;
 });
 
 /// Compuerta de bloqueo: envuelve TODA la app (va en el `builder` del
@@ -131,12 +141,23 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
       // dejamos al usuario afuera de SUS datos para siempre: se abre y además
       // se APAGA el ajuste (auto-saneo: sin esto, cada arranque parpadeaba la
       // pantalla verde para siempre — review F3). Re-activarlo exigirá
-      // autenticarse de nuevo, como siempre.
-      if (!await service.isSupported()) {
+      // autenticarse de nuevo, como siempre. SOLO con un `false` REAL del
+      // sistema: si la consulta falló (null), NO se toca el ajuste ni se abre
+      // — fail-closed, se intenta autenticar igual y el botón permite
+      // reintentar (auditoría final M15).
+      final supported = await service.isSupported();
+      if (supported == false) {
         try {
           await ref.read(settingsRepositoryProvider).setAppLock(false);
         } catch (_) {}
-        if (mounted) setState(() => _locked = false);
+        if (mounted) {
+          setState(() => _locked = false);
+          // Que el dueño no crea que sigue protegido: el auto-apagado se avisa.
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+              content: Text(
+                  'El bloqueo de Guaca se desactivó porque el teléfono ya no '
+                  'tiene huella ni PIN configurados.')));
+        }
         return;
       }
       final ok = await service.authenticate();
@@ -149,33 +170,50 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   @override
   Widget build(BuildContext context) {
     final enabledAsync = ref.watch(appLockEnabledProvider);
-    // Aún no sabemos si hay bloqueo: no mostrar el contenido (sería un vistazo
-    // gratis en frío). Es un frame o dos de verde de marca. Un ERROR del
-    // stream cuenta como "sin bloqueo": mejor abrir que dejar la app en verde
-    // para siempre (los datos igual están en el equipo del dueño).
-    if (enabledAsync.isLoading) {
-      return const ColoredBox(color: Color(0xFF087443));
-    }
-    final enabled = enabledAsync.value ?? false;
-    if (!enabled) {
-      // OJO: false, no null. Si el bloqueo se ACTIVA en caliente (toggle de
-      // Ajustes o un respaldo restaurado que lo traiga), la sesión ya está
-      // desbloqueada: no se pide un SEGUNDO prompt ni se tapa la pantalla —
-      // el bloqueo aplica desde el próximo paso a segundo plano (review F3).
-      _locked = false;
-      return widget.child;
+    final loading = enabledAsync.isLoading;
+    if (!loading) {
+      // Un ERROR del stream cuenta como "sin bloqueo": mejor abrir que dejar
+      // la app en verde para siempre (los datos igual están en el equipo).
+      final enabled = enabledAsync.value ?? false;
+      if (!enabled) {
+        // OJO: false, no null. Si el bloqueo se ACTIVA en caliente (toggle de
+        // Ajustes o un respaldo restaurado que lo traiga), la sesión ya está
+        // desbloqueada: no se pide un SEGUNDO prompt ni se tapa la pantalla —
+        // el bloqueo aplica desde el próximo paso a segundo plano (review F3).
+        _locked = false;
+      } else if (_locked == null) {
+        // Primer build con bloqueo activo (arranque en frío): arranca
+        // bloqueado y pide autenticación sola.
+        _locked = true;
+        _autoPrompted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+      }
     }
 
-    // Primer build con bloqueo activo (arranque en frío): arranca bloqueado y
-    // pide autenticación sola.
-    if (_locked == null) {
-      _locked = true;
-      _autoPrompted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
-    }
-    if (_locked == false) return widget.child;
-
-    return _LockScreen(onUnlock: _unlock);
+    // Mientras no sabemos si hay bloqueo (frío) o mientras está bloqueada, el
+    // contenido queda TAPADO pero MONTADO. Desmontarlo (el swap child ↔
+    // pantalla verde de antes) destruía el Navigator con sus rutas imperativas
+    // y formularios: cualquier paso por segundo plano botaba al usuario de la
+    // pantalla en curso, y el flujo de restaurar respaldo —cuyo picker manda
+    // la app a segundo plano— abortaba EN SILENCIO al volver (auditoría final
+    // H6). La cortina es opaca; ExcludeFocus/ExcludeSemantics evitan que el
+    // teclado o el lector de pantalla alcancen el contenido tapado.
+    final covered = loading || _locked != false;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        ExcludeFocus(
+          excluding: covered,
+          child: ExcludeSemantics(excluding: covered, child: widget.child),
+        ),
+        if (covered)
+          Positioned.fill(
+            child: loading
+                ? const ColoredBox(color: Color(0xFF087443))
+                : _LockScreen(onUnlock: _unlock),
+          ),
+      ],
+    );
   }
 }
 

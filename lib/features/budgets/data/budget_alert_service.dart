@@ -33,7 +33,26 @@ class BudgetAlertService {
   final NotificationService _notifications;
   final Set<String> _sent = {};
 
-  BudgetAlertService(this._budgets, this._notifications);
+  /// ¿El bloqueo de app está activo? Con bloqueo, los avisos NO llevan montos
+  /// (solo nivel y porcentaje): la bandeja de notificaciones es legible sin
+  /// pasar por el AppLockGate y filtraba gasto/tope exactos — justo el fisgón
+  /// casual que el bloqueo dice cubrir (auditoría final L26). Nullable: los
+  /// tests y quien no lo cablee conservan el copy completo. En la duda (fallo
+  /// de la consulta), se redacta.
+  final Future<bool> Function()? isAppLockEnabled;
+
+  BudgetAlertService(this._budgets, this._notifications,
+      {this.isAppLockEnabled});
+
+  Future<bool> _redactAmounts() async {
+    final check = isAppLockEnabled;
+    if (check == null) return false;
+    try {
+      return await check();
+    } catch (_) {
+      return true; // en la duda, no filtrar montos
+    }
+  }
 
   /// [monthlyIncome]/[preset] alimentan la alerta agregada de gustos (el tope
   /// sugerido = ingreso × recomendación del preset); sin ingreso conocido esa
@@ -83,11 +102,19 @@ class BudgetAlertService {
     final period = _periodLabel(year, month);
     final title =
         level == 'over' ? 'Te pasaste del presupuesto' : 'Ojo con tu presupuesto';
-    final body = level == 'over'
-        ? 'Llevas ${Money(status.spent).format()} en ${status.name} $period, '
-            'por encima de tu tope de ${Money(status.limit).format()}.'
-        : 'Vas en $pct% de tu tope de ${status.name} '
-            '(${Money(status.spent).format()} de ${Money(status.limit).format()}).';
+    // Con el bloqueo activo, sin cifras en la bandeja (auditoría final L26).
+    final String body;
+    if (await _redactAmounts()) {
+      body = level == 'over'
+          ? 'Pasaste tu tope de ${status.name} $period. Toca para ver el detalle.'
+          : 'Vas en $pct% de tu tope de ${status.name} $period.';
+    } else {
+      body = level == 'over'
+          ? 'Llevas ${Money(status.spent).format()} en ${status.name} $period, '
+              'por encima de tu tope de ${Money(status.limit).format()}.'
+          : 'Vas en $pct% de tu tope de ${status.name} '
+              '(${Money(status.spent).format()} de ${Money(status.limit).format()}).';
+    }
 
     await _notifications.show(id: _alertId(key), title: title, body: body);
   }
@@ -153,12 +180,21 @@ class BudgetAlertService {
     final title = level == 'over'
         ? 'Tus gustos pasaron el tope sugerido'
         : 'Un vistazo a tus gustos';
-    final body = level == 'over'
-        ? 'Llevas ${Money(spent).format()} en gustos $period, sobre el tope '
-            'sugerido de ${Money(cap).format()} (${preset.label}). Sin culpa: '
-            'mira si algo puede esperar.'
-        : 'Vas en $pct% del tope sugerido de gustos $period '
-            '(${Money(spent).format()} de ${Money(cap).format()}).';
+    // Con el bloqueo activo, sin cifras en la bandeja (auditoría final L26).
+    final String body;
+    if (await _redactAmounts()) {
+      body = level == 'over'
+          ? 'Tus gustos pasaron el tope sugerido $period (${preset.label}). '
+              'Sin culpa: mira si algo puede esperar.'
+          : 'Vas en $pct% del tope sugerido de gustos $period.';
+    } else {
+      body = level == 'over'
+          ? 'Llevas ${Money(spent).format()} en gustos $period, sobre el tope '
+              'sugerido de ${Money(cap).format()} (${preset.label}). Sin culpa: '
+              'mira si algo puede esperar.'
+          : 'Vas en $pct% del tope sugerido de gustos $period '
+              '(${Money(spent).format()} de ${Money(cap).format()}).';
+    }
 
     await _notifications.show(id: _alertId(key), title: title, body: body);
   }

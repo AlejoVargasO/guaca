@@ -7,6 +7,7 @@ import 'package:guaca/features/budgets/data/budget_alert_service.dart';
 import 'package:guaca/features/budgets/data/budget_repository.dart';
 import 'package:guaca/features/budgets/data/budget_view.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
@@ -15,10 +16,16 @@ final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
 });
 
 /// Servicio que dispara el aviso de presupuesto al cruzar el umbral.
+/// Con el bloqueo de app activo, los avisos se redactan sin montos (la bandeja
+/// es legible sin pasar el gate — auditoría final L26). Se consulta el ajuste
+/// directo del repositorio (no `appLockEnabledProvider.value`, que en frío
+/// puede no tener valor justo cuando el motor de recurrencias avisa).
 final budgetAlertServiceProvider = Provider<BudgetAlertService>((ref) {
   return BudgetAlertService(
     ref.watch(budgetRepositoryProvider),
     ref.watch(notificationServiceProvider),
+    isAppLockEnabled: () =>
+        ref.read(settingsRepositoryProvider).watchAppLock().first,
   );
 });
 
