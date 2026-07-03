@@ -22,6 +22,7 @@ lib/
     navigation/              HomeShell (5 tabs) + HomeTab enum + homeTabProvider
     router/                  go_router (una ruta '/')
     theme/                   AppTheme, AppColors (con variantes por brillo)
+    security/                Bloqueo de app (AppLockGate + local_auth, huella/PIN del sistema)
     tutorial/                Tour de bienvenida (welcome_tutorial, tutorial_keys)
     widgets/                 Widgets compartidos (FriendlyErrorView, LabeledFigure, ...)
   features/<feature>/
@@ -71,4 +72,14 @@ lib/
 ```
 test/                    Espejo de lib/: test/core/..., test/features/<x>/...
 integration_test/        E2E con el robot (drive-guaca)
+```
+
+## Marca y tiendas
+```
+tool/generate_brand_assets_test.dart   Genera el arte (ícono/splash/listing) con Canvas
+assets/icon/                            PNGs de marca (fuente de launcher_icons/native_splash)
+store/play/                             Ficha de Play: LISTING.md, icon 512, feature graphic, screenshots/
+store/privacidad.html                   Política de privacidad lista para hostear
+docs/RELEASE.md                         Guía operativa de publicación (Play + App Store)
+android/key.properties + upload-keystore.jks   Firma de release (GITIGNORED — respaldar)
 ```

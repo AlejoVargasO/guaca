@@ -74,6 +74,21 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   a `files/guaca.sqlite` (app parada, borrando `-wal`/`-shm`). Capturas: `adb exec-out screencap -p`
   vía **Bash** (PowerShell `>` corrompe el PNG por UTF-16).
 
+## Restaurar respaldo y bloqueo de app (pulido F3)
+- `restoreJsonBackup` REEMPLAZA todo en una transacción; `inspectBackup` valida ANTES del diálogo.
+  **Rechaza pre-v12** (cuentas-tarjeta con signo viejo = N1 de vuelta); v12–v15 reciben re-siembra
+  idempotente de "Comisiones y cargos" y `gmf.rate`. Errores al usuario SIEMPRE vía
+  `RestoreException` (español); lo demás cae al copy genérico.
+- **`BackupService.restoreInFlight`**: los barridos (recurrencias/cuota de manejo, en boot y resume)
+  DEBEN consultarlo — el picker manda la app a segundo plano y el resume barrería el mundo viejo
+  sobre los datos restaurados. El flujo de restaurar re-barre al terminar.
+- `AppLockGate` vive en el `builder` del MaterialApp (cubre todas las rutas). Activar en caliente NO
+  re-bloquea (la sesión ya se autenticó); si el equipo pierde huella+PIN se auto-apaga el ajuste (no
+  dejar al dueño fuera de SUS datos). Limitación aceptada: la miniatura de Recientes muestra el
+  último frame (FLAG_SECURE diferido: rompería las capturas del usuario).
+- Los tests de widgets NO deben tocar BD real (fake-async se cuelga): override de
+  `appLockEnabledProvider`/`settingsRepositoryProvider` con dobles.
+
 ## Suscripciones y alerta de gustos (Oleada 2 s5)
 - La heurística exige **~1 cobro/mes** (un pago semanal/quincenal NO es suscripción: su "~$X/mes"
   mentiría) y **excluye categorías `need`** (arriendo/pensión no son "¿todavía la usas?").
