@@ -680,12 +680,17 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
                   const SizedBox(height: 12),
                   // Medio/canal (crear y editar; es solo una etiqueta).
                   DropdownButtonFormField<String?>(
-                    initialValue: kMedios.contains(_medio) ? _medio : null,
+                    initialValue: _medio,
                     decoration: const InputDecoration(labelText: 'Medio (opcional)'),
                     items: [
                       const DropdownMenuItem<String?>(value: null, child: Text('—')),
                       for (final m in kMedios)
                         DropdownMenuItem<String?>(value: m, child: Text(m)),
+                      // Un medio fuera del catálogo (import futuro, versión
+                      // vieja) se muestra tal cual en vez de un "—" engañoso.
+                      if (_medio != null && !kMedios.contains(_medio))
+                        DropdownMenuItem<String?>(
+                            value: _medio, child: Text(_medio!)),
                     ],
                     onChanged: (v) => setState(() => _medio = v),
                   ),

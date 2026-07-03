@@ -16,6 +16,28 @@ PlanDebt _loan(String key, int balance, double rate, int installment) =>
 
 void main() {
   group('simulatePayoffStrategy — casos exactos', () {
+    test(
+        'tarjeta %-mínimo con piso 0: la cola de redondeo NO la vuelve eterna '
+        '(pulido F2)', () {
+      // 4% del saldo, piso $0, tasa mensual 2% (el % supera la tasa: la deuda
+      // SÍ decrece). Con presupuesto fijo + rollover el plan debe terminar en
+      // meses razonables y feasible=true — sin "no se acaba" cosmético.
+      final card = PlanDebt(
+        key: 'card',
+        name: 'Visa',
+        balance: 1000000,
+        monthlyRate: 0.02,
+        minSpec: const PercentOfBalanceMin(percent: 0.04, floor: 0),
+      );
+      final plan = simulatePayoffStrategy(
+        debts: [card],
+        strategy: PayoffStrategy.avalanche,
+      );
+      expect(plan.feasible, isTrue);
+      expect(plan.totalMonths, lessThan(240)); // converge, no se arrastra
+      expect(plan.perDebt.single.payoffMonth, isNotNull);
+    });
+
     test('préstamo sin interés: capital / cuota meses, 0 intereses', () {
       final plan = simulatePayoffStrategy(
         debts: [_loan('a', 1200000, 0, 100000)],

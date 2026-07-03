@@ -207,6 +207,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 total: total,
                 month: summary,
                 loading: summaryLoading,
+                balanceLoading: !ref.watch(totalBalanceReadyProvider),
               ),
               const SizedBox(height: 12),
               MonthFlowCard(key: tutKeys.monthFlow, month: month, summary: summary),

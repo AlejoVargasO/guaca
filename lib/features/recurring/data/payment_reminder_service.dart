@@ -48,6 +48,10 @@ class PaymentReminderService {
     }
   }
 
-  /// Id de notificación estable a partir de una clave de texto (cabe en int32).
-  int _idFor(String key) => key.hashCode & 0x7fffffff;
+  /// Id de notificación estable a partir de una clave de texto. Vive en la
+  /// MITAD BAJA del espacio int32 (bit 30 apagado); los avisos de presupuesto/
+  /// gustos usan la mitad alta — así un recordatorio jamás pisa una alerta por
+  /// colisión de hash (diferido del review S1). Cambiar el esquema es seguro:
+  /// refreshSchedule reagenda desde cero con cancelAllPending.
+  int _idFor(String key) => key.hashCode & 0x3fffffff;
 }

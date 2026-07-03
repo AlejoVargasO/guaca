@@ -17,11 +17,17 @@ class BalanceHero extends StatelessWidget {
   /// llegaban (hallazgo N34).
   final bool loading;
 
+  /// El TOTAL aún está cargando (alguna de sus tres fuentes — cuentas, créditos,
+  /// planes — no ha emitido): mostrar un número sería un parcial inflado
+  /// (diferido de N36/N37 E4). Se pinta un guion con semántica de carga.
+  final bool balanceLoading;
+
   const BalanceHero({
     super.key,
     required this.total,
     required this.month,
     this.loading = false,
+    this.balanceLoading = false,
   });
 
   @override
@@ -46,11 +52,16 @@ class BalanceHero extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                total.format(),
-                style: theme.textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: onContainer,
+              child: Semantics(
+                label: balanceLoading ? 'Cargando tu dinero' : null,
+                child: Text(
+                  balanceLoading ? '— — —' : total.format(),
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: balanceLoading
+                        ? onContainer.withValues(alpha: 0.55)
+                        : onContainer,
+                  ),
                 ),
               ),
             ),

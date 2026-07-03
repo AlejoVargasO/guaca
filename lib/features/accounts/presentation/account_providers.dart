@@ -45,6 +45,15 @@ final totalBalanceProvider = Provider<Money>((ref) {
   );
 });
 
+/// ¿Ya cargaron las TRES fuentes de "Tu dinero"? Mientras alguna falte, el
+/// total sería un **parcial inflado** (p. ej. cuentas sin las deudas) — la UI
+/// debe mostrar carga, no un número falso (diferido de N36/N37 E4; el snapshot
+/// de patrimonio ya esperaba con esta misma condición).
+final totalBalanceReadyProvider = Provider<bool>((ref) =>
+    ref.watch(accountsProvider).hasValue &&
+    ref.watch(creditsProvider).hasValue &&
+    ref.watch(installmentPurchasesProvider).hasValue);
+
 /// Cálculo **puro** de "Tu dinero" (activos − deudas): suma el saldo con signo de
 /// las cuentas y **resta** el saldo rotativo de los créditos y el **pendiente** de
 /// las compras a cuotas. Aislado del provider para poder probarlo sin streams.

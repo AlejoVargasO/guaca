@@ -89,8 +89,14 @@ class BudgetAlertService {
         : 'Vas en $pct% de tu tope de ${status.name} '
             '(${Money(status.spent).format()} de ${Money(status.limit).format()}).';
 
-    await _notifications.show(id: key.hashCode & 0x7fffffff, title: title, body: body);
+    await _notifications.show(id: _alertId(key), title: title, body: body);
   }
+
+  /// Id de notificación de una alerta: MITAD ALTA del espacio int32 (bit 30
+  /// encendido). Los recordatorios programados usan la mitad baja — namespaces
+  /// separados: una colisión de hash entre servicios ya no puede reemplazar la
+  /// notificación equivocada (diferido del review S1).
+  static int _alertId(String key) => 0x40000000 | (key.hashCode & 0x3fffffff);
 
   /// Alerta agregada del cubo "gustos" (Ocio): si el gasto registrado es de una
   /// categoría want y el TOTAL del cubo en el mes cruza el 85%/100% del tope
@@ -154,8 +160,7 @@ class BudgetAlertService {
         : 'Vas en $pct% del tope sugerido de gustos $period '
             '(${Money(spent).format()} de ${Money(cap).format()}).';
 
-    await _notifications.show(
-        id: key.hashCode & 0x7fffffff, title: title, body: body);
+    await _notifications.show(id: _alertId(key), title: title, body: body);
   }
 
   /// "este mes" o el nombre del mes si el gasto se fechó en otro (hallazgo N41).

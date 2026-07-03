@@ -42,8 +42,12 @@ class AccountsScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              _TotalHeader(total: ref.watch(totalBalanceProvider)),
-              const SizedBox(height: 12),
+              // Solo con las TRES fuentes cargadas: un parcial (cuentas sin
+              // deudas) inflaría el total un instante en frío (diferido E4).
+              if (ref.watch(totalBalanceReadyProvider)) ...[
+                _TotalHeader(total: ref.watch(totalBalanceProvider)),
+                const SizedBox(height: 12),
+              ],
               for (final account in accounts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),

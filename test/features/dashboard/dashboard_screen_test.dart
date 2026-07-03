@@ -105,6 +105,9 @@ void main() {
           accountsProvider
               .overrideWith((ref) => Stream.value([efectivo, nequi])),
           creditsProvider.overrideWith((ref) => Stream.value(const <Credit>[])),
+          // "Tu dinero" espera las TRES fuentes (gate anti-parcial, pulido F2).
+          installmentPurchasesProvider.overrideWith(
+              (ref) => Stream.value(const <InstallmentPurchase>[])),
           monthTransactionsProvider
               .overrideWith((ref, month) => Stream.value(views)),
           recentTransactionsProvider.overrideWith((ref) => Stream.value(views)),
@@ -147,6 +150,9 @@ void main() {
           accountsProvider
               .overrideWith((ref) => Stream.value(const <Account>[])),
           creditsProvider.overrideWith((ref) => Stream.value(const <Credit>[])),
+          // "Tu dinero" espera las TRES fuentes (gate anti-parcial, pulido F2).
+          installmentPurchasesProvider.overrideWith(
+              (ref) => Stream.value(const <InstallmentPurchase>[])),
           monthTransactionsProvider.overrideWith(
               (ref, month) => Stream.value(const <TransactionView>[])),
           recentTransactionsProvider
@@ -177,6 +183,8 @@ void main() {
         overrides: [
           accountsProvider.overrideWith((ref) => Stream.value([efectivo])),
           creditsProvider.overrideWith((ref) => Stream.value([visa])),
+          installmentPurchasesProvider.overrideWith(
+              (ref) => Stream.value(const <InstallmentPurchase>[])),
           monthTransactionsProvider.overrideWith(
               (ref, month) => Stream.value(const <TransactionView>[])),
           recentTransactionsProvider

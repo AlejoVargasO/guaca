@@ -16,6 +16,9 @@ class MonthlyBarsCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final window = ref.watch(barsWindowProvider);
     final flows = ref.watch(monthlyFlowProvider(window));
+    // Primer frame en frío: sin esto, las barras salían en 0 y "saltaban" al
+    // llegar los datos (cosmético diferido de Fase 6).
+    final loading = ref.watch(monthlyFlowLoadingProvider(window));
 
     final maxValue = flows.fold<int>(
       0,
@@ -69,7 +72,12 @@ class MonthlyBarsCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (empty)
+            if (loading)
+              const SizedBox(
+                height: 200,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (empty)
               SizedBox(
                 height: 200,
                 child: Center(

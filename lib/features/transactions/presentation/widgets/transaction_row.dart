@@ -61,9 +61,15 @@ class TransactionRow extends StatelessWidget {
     if (tx.recipientName != null && tx.recipientName!.trim().isNotEmpty) {
       parts.add('→ ${tx.recipientName!.trim()}');
     }
-    if (tx.note != null && tx.note!.trim().isNotEmpty) {
-      parts.add(tx.note!.trim());
-    }
+    final note = tx.note?.trim() ?? '';
+    if (note.isNotEmpty) parts.add(note);
+
+    // ¿Lo anotó la app sola? (regla recurrente, cuota de manejo, costo ligado
+    // 4×1000/comisión): un iconito lo distingue de lo tecleado a mano — el
+    // usuario entiende de dónde salió sin abrirlo (diferido del review S2).
+    final isAuto = tx.linkedTransactionId != null ||
+        note.startsWith('Recurrente: ') ||
+        note == 'Cuota de manejo';
 
     // Color sensible al brillo (contraste AA en modo oscuro). Hallazgo N16.
     final amountColor = isIncome
@@ -77,7 +83,22 @@ class TransactionRow extends StatelessWidget {
         child: Icon(icon, color: color),
       ),
       title: Text(category?.name ?? 'Sin categoría'),
-      subtitle: Text(parts.join(' · ')),
+      subtitle: isAuto
+          ? Row(
+              children: [
+                Semantics(
+                  label: 'Registrado automáticamente',
+                  child: Icon(
+                    Icons.autorenew,
+                    size: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(child: Text(parts.join(' · '))),
+              ],
+            )
+          : Text(parts.join(' · ')),
       trailing: Text(
         '$sign ${Money(tx.amount).format()}',
         style: theme.textTheme.titleMedium

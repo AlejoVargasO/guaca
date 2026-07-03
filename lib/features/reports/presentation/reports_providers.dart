@@ -134,6 +134,20 @@ final monthlyFlowProvider =
   return flows;
 });
 
+/// ¿Algún mes de la ventana de barras sigue cargando? En ese primer frame las
+/// barras saldrían en 0 (o un falso "sin movimientos") y parpadearían al llegar
+/// los datos — mejor un placeholder de carga (cosmético diferido de Fase 6).
+final monthlyFlowLoadingProvider =
+    Provider.autoDispose.family<bool, int>((ref, months) {
+  final now = DateTime.now();
+  final anchor = DateTime(now.year, now.month);
+  for (var i = months - 1; i >= 0; i--) {
+    final m = DateTime(anchor.year, anchor.month - i);
+    if (ref.watch(monthTransactionsProvider(m)).isLoading) return true;
+  }
+  return false;
+});
+
 /// Plan del que sale la curva de burndown de deuda. Refleja el plan **REAL
 /// recurrente** que el usuario configuró en "Plan": el pago extra mensual y la
 /// estrategia (extra + estrategia de planSettingsProvider). NO incluye el
