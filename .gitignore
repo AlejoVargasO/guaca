@@ -48,3 +48,6 @@ app.*.map.json
 shot_*.png
 guaca_*.png
 .shots/
+
+# Config local del tooling GSD (solo silencia el monitor de contexto; no es codigo de la app)
+/.planning/
