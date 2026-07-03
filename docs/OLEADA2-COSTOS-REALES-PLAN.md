@@ -1,6 +1,7 @@
 # GUACA — Oleada 2 (resto): costos reales, recordatorios y suscripciones
 
-> **Estado:** plan de ejecución (en curso). 2026-06-24.
+> **Estado: ✅ COMPLETA** (los 5 slices commiteados en `main`; slice 4 `a53f232`,
+> slice 5 `1472535`, 2026-07-02). Plan original del 2026-06-24.
 > **Origen:** el fundador pidió "todo lo que quede para la Oleada 2" tras cerrar N36/N37
 > (las 4 etapas, esquema v14, 278 tests, `c1b694c`).
 > **Relación:** aterriza los ítems pendientes de `docs/ROADMAP-V2-FLUJOS.md` §5 (Oleada 2)
@@ -117,6 +118,23 @@ verificada por widget test determinista (más fiable que conducir el form).
 - **UI:** acción "Ver pagos" en `debts_screen.dart` `_creditActions` →
   `CreditPaymentsScreen` (patrón `debt_history_screen.dart`).
 
+**Slice 4 — estado:** ✅ implementada (esquema **v17**, commit `a53f232`). Modelo
+**"Informativo (no rompe)"**: tabla `CreditPayments` (foto por pago: `amount`,
+`interestPortion`, `balanceBefore`, `paidAt`; FK `transactionId` unique+cascade)
+escrita por `TransactionRepository` dentro de la misma transacción del dinero;
+dominio puro `payment_split.dart`; pantalla "Ver pagos" (Deudas y Deudas
+saldadas) con totales del último año con pagos. Review adversarial (workflow,
+4 dim, 22 agentes): 13 confirmados, atendidos — el HIGH: editar cualquier cosa
+de un pago re-fotografiaba con el saldo VIVO (corrompía el histórico e
+inventaba desglose a pagos pre-v17) → ahora la foto histórica se conserva
+(re-parte sobre el `balanceBefore` guardado solo si cambió el monto; pre-v17
+sigue sin foto). Además: respaldo JSON ahora itera `allTables` (entran las 5
+tablas que faltaban) + guard de no-transfer-con-destino + filtro type=transfer
+en la lectura. **Aceptado por diseño:** el abono sin cuentas (`registerPayment`)
+no deja movimiento ni desglose (el empty state lo explica); la estimación no
+prorratea días ni versiona la tasa (rotulada "estimado"). 359 tests, emulador
+OK (pago $300.000 = $279.757 capital + $20.243 interés).
+
 ### Slice 5 — Suscripciones zombie + grupo Ocio  *(esquema mínimo/ninguno)*
 - **Qué:** heurística **local** "posible suscripción — ¿todavía la usas?" + alerta
   agregada de Ocio (cubo `want`).
@@ -131,6 +149,26 @@ verificada por widget test determinista (más fiable que conducir el form).
   `año-mes-want-nivel`. Sin tabla nueva.
 - **UI:** tarjeta "posible suscripción" en Reportes/Inicio + alerta calmada (sin rojo).
 - **Tutorial:** paso (regla features↔tutorial).
+
+**Slice 5 — estado:** ✅ implementada (sin esquema, commit `1472535` — cierra la
+Oleada 2). (A) `detectSubscriptions` puro (reports/domain): agrupa por nombre
+normalizado (acentos plegados), ±15% de la mediana, ≥3 meses sin huecos >1 mes,
+**~1 cobro/mes** (HIGH del review: un pago semanal/quincenal no es suscripción
+— su "~$X/mes" mentiría 2-4×), vigente ≤2 meses; excluye costos ligados,
+cuotas, cargos del sistema y **categorías `need`** (arriendo/pensión no son
+"¿todavía la usas?"). Tarjeta en Reportes (top 5 + "y N más"), descarte JSON en
+`UserSettings` con transacción, **Deshacer** (SnackBar + `undismissSubscription`)
+y `semanticsLabel` por fila; anti-flash de descartadas. (B) Alerta agregada de
+gustos en `BudgetAlertService` (85/100 del tope = ingreso × preset, dedup por
+mes/nivel con limpieza al bajar); denominador de mes pasado = ingreso REAL del
+mes (`incomeFor`, la misma regla de la BucketsCard); `statusFor` pasó a left
+join (el gasto con tarjeta contaba en el semáforo pero no en la alerta); el
+motor de recurrencias dispara los avisos vía gancho `onExpenseCreated`.
+**Diferidos (low, documentados):** subida de precio >15% oculta temporalmente
+al sospechoso (se re-basa al salir los cobros viejos de la ventana);
+`DateTime.now()` capturado si Reportes queda abierto al cruzar de mes; la lista
+de descartes no se poda; dedup del cubo obsoleto al re-clasificar want→need.
+380 tests, emulador OK (Netflix detectado y descartado en vivo).
 
 ## Riesgos transversales
 - **build_runner:** tras cada cambio de tabla, `dart run build_runner build

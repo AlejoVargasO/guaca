@@ -14,7 +14,8 @@ lib/
       database_provider.dart Provider<AppDatabase> único (singleton de la app)
       tables/                Una clase Table por archivo (accounts, categories, transactions,
                              budgets, credits, informal_debts, user_settings, financial_parameters,
-                             recurring_rules, goals)
+                             recurring_rules, goals, installment_purchases, net_worth_snapshots,
+                             credit_payments)
     money/                   Money (value object entero) + money_input (formatter, validador)
     finance/                 Motor financiero PURO: rate_conversion, amortization
     notifications/           NotificationService (local notifs) + su provider
@@ -30,14 +31,22 @@ lib/
 ```
 
 ## Features actuales
-- `accounts` — cuentas (efectivo, banco, billetera, tarjeta de crédito, ahorro). `signedBalance`.
-- `transactions` — ingresos, gastos y **transferencias**; `TransactionRepository` (saldos atómicos).
-- `dashboard` — pantalla Inicio (número héroe + tarjetas-resumen con "Ver").
-- `budgets` — presupuesto mensual por categoría, semáforo 60/85, alerta por notificación.
-- `debts` — créditos formales (`Credit`) e informales (`InformalDebt`); DTI, plan de salida,
-  trampa del pago mínimo, usura/UVT (`financial_parameters`).
-- `reports` — torta de gastos, barras de flujo, burndown de deuda, tasas de referencia y
-  **cubos 50/30/20** (3 barras real vs. recomendado). Dominio `bucket_breakdown` (`computeBucketReport`).
+- `accounts` — cuentas (efectivo, banco, billetera, ahorro; la tarjeta de crédito vive en
+  Deudas como `Credit` desde N36/N37) + marca de exención del 4×1000 (`gmfExempt`).
+- `transactions` — ingresos, gastos (también **con tarjeta**: lado `creditId`) y
+  **transferencias/pagos de tarjeta** (`toAccountId`/`toCreditId`); `TransactionRepository`
+  (saldos atómicos, reversa exacta, costos ligados 4×1000/comisión, foto del desglose de pagos).
+- `dashboard` — pantalla Inicio (número héroe "Tu dinero" = activos − deudas + tarjetas-resumen).
+- `budgets` — presupuesto mensual por categoría, semáforo 60/85, alerta por notificación +
+  **alerta agregada de gustos** (total del cubo `want` vs. tope sugerido del preset; Oleada 2).
+- `debts` — créditos formales (`Credit`, la tarjeta vive aquí) e informales (`InformalDebt`);
+  DTI, plan de salida, trampa del pago mínimo, usura/UVT (`financial_parameters`), **compras a
+  cuotas/MSI** (`InstallmentPurchases`), **cuota de manejo** con cobro automático y **desglose
+  capital/interés de cada pago** (`CreditPayments` + pantalla "Ver pagos"; Oleada 2).
+- `reports` — patrimonio neto en el tiempo (`NetWorthSnapshots`), torta de gastos, barras de
+  flujo, burndown de deuda, tasas de referencia, **cubos 50/30/20** (`computeBucketReport`) y
+  **posibles suscripciones** (heurística pura `subscription_detector` + tarjeta descartable;
+  Oleada 2).
 - `categories` — gestión de categorías (kind ingreso/gasto, archivado, **cubo 50/30/20** vía la
   columna `bucket`).
 - `settings` — ingreso manual, tasas editables, export CSV/JSON, repetir tutorial, **preset 50/30/20
