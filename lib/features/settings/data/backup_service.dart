@@ -5,14 +5,33 @@ import 'package:guaca/core/database/app_database.dart';
 
 /// Serializa los `DateTime` como ISO8601 legible (`2026-06-22T...`) en vez del
 /// epoch entero opaco que usa Drift por defecto, para que el respaldo JSON sea
-/// legible (N33). El resto delega en el serializador por defecto.
+/// legible (N33). Al LEER acepta ambos formatos (ISO string o epoch entero):
+/// así el restaurador procesa cualquier respaldo. El resto delega en el
+/// serializador por defecto.
 class _ReadableDateSerializer extends ValueSerializer {
   final ValueSerializer _inner = const ValueSerializer.defaults();
   @override
-  T fromJson<T>(dynamic json) => _inner.fromJson<T>(json);
+  T fromJson<T>(dynamic json) {
+    if (json is String && (T == DateTime || T.toString() == 'DateTime?')) {
+      return DateTime.parse(json) as T;
+    }
+    return _inner.fromJson<T>(json);
+  }
+
   @override
   dynamic toJson<T>(T value) =>
       value is DateTime ? value.toIso8601String() : _inner.toJson<T>(value);
+}
+
+/// Resumen de una restauración: cuántas filas entraron por tabla (clave = nombre
+/// SQL). Para el mensaje de éxito de la UI.
+class RestoreSummary {
+  final Map<String, int> rowsByTable;
+  const RestoreSummary(this.rowsByTable);
+
+  int get transactions => rowsByTable['transactions'] ?? 0;
+  int get accounts => rowsByTable['accounts'] ?? 0;
+  int get total => rowsByTable.values.fold(0, (a, b) => a + b);
 }
 
 /// Genera exportaciones de los datos del usuario: la promesa de marca de Guaca
@@ -122,5 +141,127 @@ class BackupService {
         table.actualTableName: await dump(table),
     };
     return const JsonEncoder.withIndent('  ').convert(data);
+  }
+
+  /// Claves de respaldos VIEJOS (antes se enumeraban a mano en camelCase) →
+  /// nombre SQL actual. Un respaldo viejo restaura lo que trae.
+  static const _legacyKeys = {
+    'informalDebts': 'informal_debts',
+    'informalDebtEntries': 'informal_debt_entries',
+    'financialParameters': 'financial_parameters',
+    'userSettings': 'user_settings',
+  };
+
+  /// **Restaura** un respaldo JSON (N19): REEMPLAZA todos los datos actuales por
+  /// los del respaldo, en UNA transacción (si algo falla, no queda nada a
+  /// medias). Pensado para el cambio de teléfono: exportar → mover el archivo →
+  /// restaurar.
+  ///
+  /// Reglas:
+  /// - Solo respaldos de Guaca (`app: 'guaca'`) con `schemaVersion` ≤ la actual
+  ///   (uno de una versión MÁS NUEVA se rechaza con mensaje claro; uno más viejo
+  ///   entra: las columnas nuevas son nullable/por defecto y las tablas que el
+  ///   respaldo no traiga quedan vacías).
+  /// - Borra hijos→padres e inserta padres→hijos (los ids del respaldo se
+  ///   conservan, así las FKs cuadran); además difiere la verificación de FKs al
+  ///   commit (cinturón y tirantes).
+  Future<RestoreSummary> restoreJsonBackup(String json) async {
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(json);
+    } on FormatException {
+      throw const FormatException('El archivo no es un respaldo válido de Guaca.');
+    }
+    if (decoded is! Map<String, dynamic> || decoded['app'] != 'guaca') {
+      throw const FormatException('El archivo no es un respaldo válido de Guaca.');
+    }
+    final version = decoded['schemaVersion'];
+    if (version is! int || version > _db.schemaVersion) {
+      throw const FormatException(
+          'Este respaldo es de una versión más nueva de Guaca. '
+          'Actualiza la app y vuelve a intentarlo.');
+    }
+
+    // Normaliza claves viejas (camelCase) al nombre SQL actual.
+    final data = <String, List<dynamic>>{};
+    decoded.forEach((key, value) {
+      if (value is List) data[_legacyKeys[key] ?? key] = value;
+    });
+
+    final s = _ReadableDateSerializer();
+    List<Map<String, dynamic>> rows(String table) => [
+          for (final r in data[table] ?? const [])
+            if (r is Map<String, dynamic>) r,
+        ];
+
+    final counts = <String, int>{};
+    await _db.transaction(() async {
+      // Difiere las FKs al commit: dentro de la transacción el orden ya es
+      // seguro, pero un respaldo raro (p. ej. legacy sin alguna tabla padre de
+      // una fila huérfana) falla ATÓMICAMENTE al commit, no a mitad.
+      await _db.customStatement('PRAGMA defer_foreign_keys = ON');
+
+      // 1) Vaciar TODO, hijos antes que padres.
+      for (final table in <TableInfo<Table, dynamic>>[
+        _db.creditPayments,
+        _db.netWorthSnapshots,
+        _db.transactions,
+        _db.installmentPurchases,
+        _db.goals,
+        _db.recurringRules,
+        _db.budgets,
+        _db.informalDebtEntries,
+        _db.informalDebts,
+        _db.credits,
+        _db.userSettings,
+        _db.financialParameters,
+        _db.accounts,
+        _db.categories,
+      ]) {
+        await _db.delete(table).go();
+      }
+
+      // 2) Insertar padres antes que hijos, conservando ids.
+      Future<void> restore<D extends Insertable<D>>(
+        TableInfo<Table, D> table,
+        D Function(Map<String, dynamic>) parse,
+      ) async {
+        var n = 0;
+        for (final raw in rows(table.actualTableName)) {
+          await _db.into(table).insert(parse(raw));
+          n++;
+        }
+        counts[table.actualTableName] = n;
+      }
+
+      await restore(_db.categories, (m) => Category.fromJson(m, serializer: s));
+      // Compatibilidad con respaldos viejos: `gmfExempt` (v16) es la única
+      // columna NO nullable añadida después de crear su tabla — sin este
+      // default el fromJson de un respaldo pre-v16 revienta.
+      await restore(_db.accounts,
+          (m) => Account.fromJson({'gmfExempt': false, ...m}, serializer: s));
+      await restore(_db.financialParameters,
+          (m) => FinancialParameter.fromJson(m, serializer: s));
+      await restore(
+          _db.userSettings, (m) => UserSetting.fromJson(m, serializer: s));
+      await restore(_db.credits, (m) => Credit.fromJson(m, serializer: s));
+      await restore(
+          _db.informalDebts, (m) => InformalDebt.fromJson(m, serializer: s));
+      await restore(_db.informalDebtEntries,
+          (m) => InformalDebtEntry.fromJson(m, serializer: s));
+      await restore(_db.budgets, (m) => Budget.fromJson(m, serializer: s));
+      await restore(
+          _db.recurringRules, (m) => RecurringRule.fromJson(m, serializer: s));
+      await restore(_db.goals, (m) => Goal.fromJson(m, serializer: s));
+      await restore(_db.installmentPurchases,
+          (m) => InstallmentPurchase.fromJson(m, serializer: s));
+      await restore(
+          _db.transactions, (m) => Transaction.fromJson(m, serializer: s));
+      await restore(_db.netWorthSnapshots,
+          (m) => NetWorthSnapshot.fromJson(m, serializer: s));
+      await restore(
+          _db.creditPayments, (m) => CreditPayment.fromJson(m, serializer: s));
+    });
+    return RestoreSummary(counts);
   }
 }

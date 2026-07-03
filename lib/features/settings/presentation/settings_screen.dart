@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/core/security/app_lock.dart';
 import 'package:guaca/core/tutorial/tutorial_keys.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/categories/presentation/category_management_screen.dart';
@@ -123,6 +125,24 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => CategoryManagementScreen.open(context),
           ),
+          // Bloqueo de la app (huella/cara o PIN del sistema). Si el equipo no
+          // puede autenticar, el toggle queda deshabilitado con el porqué.
+          Builder(builder: (context) {
+            final supported =
+                ref.watch(appLockSupportedProvider).value ?? false;
+            final enabled = ref.watch(appLockEnabledProvider).value ?? false;
+            return SwitchListTile(
+              secondary: const Icon(Icons.fingerprint),
+              title: const Text('Bloquear la app'),
+              subtitle: Text(supported
+                  ? 'Pide tu huella o el PIN del teléfono al abrir'
+                  : 'Tu teléfono no tiene huella ni PIN configurado'),
+              value: enabled && supported,
+              onChanged: supported
+                  ? (v) => _toggleAppLock(context, ref, v)
+                  : null,
+            );
+          }),
           ListTile(
             leading: const Icon(Icons.table_view_outlined),
             title: const Text('Exportar movimientos (CSV)'),
@@ -132,10 +152,16 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.backup_outlined),
             title: const Text('Exportar copia completa (JSON)'),
-            // No prometer "restaurar/migrar" hasta que exista importación (N19):
-            // hoy solo exporta/comparte una copia de todos los datos.
             subtitle: const Text('Guarda o comparte una copia de todos tus datos'),
             onTap: () => _exportJson(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_backup_restore),
+            title: const Text('Restaurar copia (JSON)'),
+            // N19 cerrado: exportar → cambiar de teléfono → restaurar.
+            subtitle: const Text(
+                'Reemplaza los datos actuales por los de un respaldo'),
+            onTap: () => _restoreJson(context, ref),
           ),
 
           const Divider(),
@@ -235,6 +261,73 @@ class SettingsScreen extends ConsumerWidget {
         filename: 'guaca-respaldo.json',
         subject: 'Respaldo de Guaca',
       );
+
+  /// Activar exige autenticarse UNA vez (así nadie activa un bloqueo que el
+  /// dueño no pueda pasar, ni se activa por un toque accidental).
+  Future<void> _toggleAppLock(
+      BuildContext context, WidgetRef ref, bool enable) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (enable) {
+      final ok = await ref.read(appLockServiceProvider).authenticate();
+      if (!ok) {
+        messenger.showSnackBar(const SnackBar(
+            content:
+                Text('No se pudo verificar. El bloqueo sigue apagado.')));
+        return;
+      }
+    }
+    await ref.read(settingsRepositoryProvider).setAppLock(enable);
+  }
+
+  /// Restaurar un respaldo (N19): elegir archivo → confirmar (REEMPLAZA todo)
+  /// → restaurar atómico. Si el archivo es inválido o algo falla, los datos
+  /// actuales quedan intactos (la transacción hace rollback) y se avisa.
+  Future<void> _restoreJson(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final file = await fs.openFile(acceptedTypeGroups: const [
+      fs.XTypeGroup(label: 'Respaldo de Guaca', extensions: ['json']),
+    ]);
+    if (file == null || !context.mounted) return;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Restaurar este respaldo?'),
+        content: const Text(
+            'Se REEMPLAZAN todos los datos actuales de Guaca por los del '
+            'archivo (cuentas, movimientos, deudas, metas, ajustes). Esta '
+            'acción no se puede deshacer.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Restaurar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      final content = await file.readAsString();
+      final summary =
+          await ref.read(backupServiceProvider).restoreJsonBackup(content);
+      messenger.showSnackBar(SnackBar(
+        content: Text('Respaldo restaurado: ${summary.transactions} '
+            'movimientos y ${summary.accounts} cuentas.'),
+      ));
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('No se pudo restaurar. El archivo puede estar dañado; '
+            'tus datos actuales no se tocaron.'),
+      ));
+    }
+  }
 
   /// Genera el contenido, lo escribe a un archivo temporal y abre el diálogo de
   /// compartir del sistema. Si algo falla (sin espacio, permiso, sin handler de

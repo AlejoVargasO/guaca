@@ -8,6 +8,7 @@ import 'package:guaca/core/database/tables/accounts_table.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/settings/data/backup_service.dart';
+import 'package:guaca/features/transactions/data/transaction_repository.dart';
 
 void main() {
   late AppDatabase db;
@@ -162,5 +163,136 @@ void main() {
     expect((data['accounts'] as List).length, 1);
     // El dato irreconstruible del Slice 4 viaja en el respaldo.
     expect(data.containsKey('credit_payments'), isTrue);
+  });
+
+  group('restaurar respaldo (N19)', () {
+    test('roundtrip: exportar → restaurar en una BD nueva conserva todo',
+        () async {
+      // Datos con FKs de todos los niveles: cuenta, tarjeta, pago (con su
+      // desglose credit_payments) y un ajuste.
+      final txRepo = TransactionRepository(db);
+      final accId = await db.into(db.accounts).insert(AccountsCompanion.insert(
+          name: 'Bancolombia',
+          type: AccountType.cuentaBancaria,
+          balance: const Value(1000000)));
+      final cardId = await db.into(db.credits).insert(CreditsCompanion.insert(
+          type: CreditType.creditCard,
+          name: 'Visa',
+          currentBalance: 500000,
+          tasaEa: 0.28));
+      await txRepo.createTransfer(
+          amount: 200000,
+          fromAccountId: accId,
+          toCreditId: cardId,
+          date: DateTime(2026, 6, 15));
+      await db.into(db.userSettings).insert(
+          UserSettingsCompanion.insert(key: 'tutorial.completed', value: 'true'));
+
+      final json = await service.buildJsonBackup();
+
+      // BD destino "de teléfono nuevo" (trae el seed de categorías/parámetros).
+      final db2 = AppDatabase(NativeDatabase.memory());
+      addTearDown(db2.close);
+      await db2.select(db2.categories).get(); // fuerza el seed
+      final summary = await BackupService(db2).restoreJsonBackup(json);
+
+      expect(summary.accounts, 1);
+      expect(summary.transactions, 1);
+      final acc2 = await db2.select(db2.accounts).get();
+      expect(acc2.single.name, 'Bancolombia');
+      expect(acc2.single.balance, 800000); // post-pago
+      final credit2 = await db2.select(db2.credits).get();
+      expect(credit2.single.currentBalance, 300000);
+      // La foto del desglose (irreconstruible) también viajó.
+      final split2 = await db2.select(db2.creditPayments).get();
+      expect(split2.single.balanceBefore, 500000);
+      // El seed previo del destino NO se mezcló: las categorías son las del
+      // respaldo (mismo conteo que la BD origen).
+      final catsOrigin = (await db.select(db.categories).get()).length;
+      expect((await db2.select(db2.categories).get()).length, catsOrigin);
+      // Y el ajuste llegó.
+      final s2 = await db2.select(db2.userSettings).get();
+      expect(s2.single.value, 'true');
+    });
+
+    test('restaurar REEMPLAZA los datos existentes (no mezcla)', () async {
+      await db.into(db.accounts).insert(AccountsCompanion.insert(
+          name: 'Vieja', type: AccountType.efectivo));
+      final json = await service.buildJsonBackup();
+      // Tras exportar, aparece otra cuenta que NO está en el respaldo.
+      await db.into(db.accounts).insert(AccountsCompanion.insert(
+          name: 'Nueva post-respaldo', type: AccountType.billetera));
+
+      await service.restoreJsonBackup(json);
+      final names = (await db.select(db.accounts).get()).map((a) => a.name);
+      expect(names, ['Vieja']);
+    });
+
+    test('rechaza un respaldo de una versión más nueva y no toca nada',
+        () async {
+      await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Mía', type: AccountType.efectivo));
+      final json = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': db.schemaVersion + 1,
+        'accounts': <Object>[],
+      });
+      await expectLater(
+          service.restoreJsonBackup(json), throwsFormatException);
+      expect((await db.select(db.accounts).get()).length, 1);
+    });
+
+    test('rechaza un archivo que no es de Guaca', () async {
+      await expectLater(
+          service.restoreJsonBackup('{"app":"otra"}'), throwsFormatException);
+      await expectLater(
+          service.restoreJsonBackup('no es json'), throwsFormatException);
+    });
+
+    test('un respaldo legacy (claves camelCase, sin gmfExempt) restaura',
+        () async {
+      final legacy = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': 15,
+        'accounts': [
+          {
+            'id': 1,
+            'name': 'Banco viejo',
+            'type': 'cuentaBancaria',
+            'balance': 123456,
+            'archived': false,
+            // sin gmfExempt: columna nueva de la v16
+            'createdAt': '2026-01-01T00:00:00.000',
+            'updatedAt': '2026-01-01T00:00:00.000',
+          }
+        ],
+        'userSettings': [
+          {'key': 'income.monthly', 'value': '2500000'}
+        ],
+        'financialParameters': <Object>[],
+      });
+      final summary = await service.restoreJsonBackup(legacy);
+      expect(summary.accounts, 1);
+      final acc = (await db.select(db.accounts).get()).single;
+      expect(acc.name, 'Banco viejo');
+      expect(acc.gmfExempt, isFalse); // default parcheado
+      expect((await db.select(db.userSettings).get()).single.value, '2500000');
+    });
+
+    test('una fila corrupta hace rollback total: los datos actuales quedan',
+        () async {
+      await db.into(db.accounts).insert(
+          AccountsCompanion.insert(name: 'Intacta', type: AccountType.efectivo));
+      final broken = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': db.schemaVersion,
+        'accounts': [
+          {'id': 'no-es-un-int', 'name': 'Rota'}
+        ],
+      });
+      await expectLater(service.restoreJsonBackup(broken), throwsA(anything));
+      // La transacción revirtió el borrado inicial: nada se perdió.
+      expect((await db.select(db.accounts).get()).single.name, 'Intacta');
+    });
   });
 }

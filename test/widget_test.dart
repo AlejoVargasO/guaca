@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/notifications/notification_providers.dart';
 import 'package:guaca/core/notifications/notification_service.dart';
+import 'package:guaca/core/security/app_lock.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
@@ -34,6 +35,8 @@ void main() {
       ProviderScope(
         overrides: [
           notificationServiceProvider.overrideWith((ref) => _NoopNotifications()),
+          // El gate de bloqueo lee su ajuste de la BD; sin tocar la BD real.
+          appLockEnabledProvider.overrideWith((ref) => Stream.value(false)),
           // Sin tocar la base de datos real: todo vacío.
           accountsProvider
               .overrideWith((ref) => Stream.value(const <Account>[])),

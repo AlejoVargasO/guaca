@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'core/notifications/notification_providers.dart';
 import 'core/router/app_router.dart';
+import 'core/security/app_lock.dart';
 import 'core/theme/app_theme.dart';
 import 'features/recurring/presentation/recurring_providers.dart';
 
@@ -103,6 +104,10 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      // Compuerta del bloqueo de app (huella/PIN): envuelve TODAS las rutas;
+      // cubre el contenido al arrancar y al volver de segundo plano.
+      builder: (context, child) =>
+          AppLockGate(child: child ?? const SizedBox.shrink()),
       routerConfig: router,
     );
   }

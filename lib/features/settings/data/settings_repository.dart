@@ -32,6 +32,9 @@ class SettingsRepository {
   /// Meses de cobertura del fondo de emergencia por defecto (recomendación Colombia).
   static const emergencyMonthsDefault = 6;
 
+  /// Bloqueo de la app con huella/PIN del sistema ('true'/'false'; default off).
+  static const _appLockKey = 'security.appLock';
+
   /// Claves de "posibles suscripciones" que el usuario ya revisó y descartó
   /// ("ya la revisé"). Lista JSON de strings en un solo ajuste — la única
   /// clave con valor compuesto; sin esquema nuevo (Oleada 2, slice 5).
@@ -125,6 +128,24 @@ class SettingsRepository {
           ..where((s) => s.key.equals(_emergencyAccountKey)))
         .watchSingleOrNull()
         .map((row) => row == null ? null : int.tryParse(row.value));
+  }
+
+  /// Stream del bloqueo de app (default: apagado).
+  Stream<bool> watchAppLock() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_appLockKey)))
+        .watchSingleOrNull()
+        .map((row) => row?.value == 'true');
+  }
+
+  /// Activa/desactiva el bloqueo de app (upsert).
+  Future<void> setAppLock(bool enabled) {
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _appLockKey,
+            value: enabled.toString(),
+          ),
+        );
   }
 
   /// Stream de las claves de posibles suscripciones descartadas. Un valor

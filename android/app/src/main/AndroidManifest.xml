@@ -6,6 +6,9 @@
          reinicio del teléfono. Usamos alarma INEXACTA, así que NO pedimos el
          permiso de alarma exacta (mejor para la revisión de Play y menos fricción). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Bloqueo de la app con huella/cara (local_auth). El PIN/patrón del
+         equipo como respaldo no necesita permiso adicional. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application
         android:label="Guaca"
         android:name="${applicationName}"
