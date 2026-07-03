@@ -15,7 +15,18 @@ class RecurringEngineService {
   final RecurringRuleRepository _rules;
   final TransactionRepository _transactions;
 
-  RecurringEngineService(this._rules, this._transactions);
+  /// Gancho **accesorio** que se invoca tras materializar cada GASTO (no los
+  /// ingresos), con su categoría y fecha: el provider lo cablea al aviso de
+  /// presupuesto/gustos, que antes solo sonaba con gastos manuales — las
+  /// suscripciones en piloto automático cruzaban el tope en silencio (review
+  /// Slice 5). Nullable: los tests del motor no lo necesitan. No debe lanzar
+  /// (quien lo cablea lo envuelve en try/catch): el movimiento ya quedó
+  /// commiteado y el aviso es secundario.
+  final Future<void> Function(int? categoryId, DateTime date)?
+      onExpenseCreated;
+
+  RecurringEngineService(this._rules, this._transactions,
+      {this.onExpenseCreated});
 
   /// Procesa las reglas auto-registrables vencidas a [today]. Por cada regla
   /// materializa **todas** sus ocurrencias atrasadas (una por periodo perdido,
@@ -58,6 +69,9 @@ class RecurringEngineService {
         date: occ,
         note: 'Recurrente: ${rule.name}',
       );
+      if (rule.type == TransactionType.expense) {
+        await onExpenseCreated?.call(rule.categoryId, occ);
+      }
       lastExecuted = occ;
       created++;
       occ = computeNextDueDate(
@@ -100,5 +114,8 @@ class RecurringEngineService {
       date: occurrenceDate,
       note: 'Recurrente: ${rule.name}',
     );
+    if (rule.type == TransactionType.expense) {
+      await onExpenseCreated?.call(rule.categoryId, occurrenceDate);
+    }
   }
 }

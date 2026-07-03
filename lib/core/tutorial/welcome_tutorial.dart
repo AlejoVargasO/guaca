@@ -274,7 +274,8 @@ abstract final class WelcomeTutorial {
         title: 'Reportes',
         body: 'Gráficos: tu **patrimonio mes a mes** (si vas subiendo o bajando), '
             'en qué se va tu plata, tu flujo de varios meses y el avance de tus '
-            'deudas.',
+            'deudas. Y caza posibles suscripciones que pagas cada mes, por si '
+            'ya no las usas.',
       ),
       const _Step(
         navIndex: 0,
@@ -306,7 +307,9 @@ abstract final class WelcomeTutorial {
         align: ContentAlign.top,
         title: 'Presupuesto con semáforo',
         body: 'Verde, amarillo o rojo según lo gastado. Te notifica al cruzar el '
-            '85% y el 100% del tope de cada categoría.',
+            '85% y el 100% del tope de cada categoría, y lo mismo con el total '
+            'de tus "gustos" del mes frente al tope sugerido de tu preset '
+            '(cuando la app conoce tu ingreso).',
       ),
       const _Step(
         navIndex: 4,

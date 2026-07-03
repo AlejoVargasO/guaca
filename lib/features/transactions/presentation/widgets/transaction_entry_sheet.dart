@@ -11,6 +11,7 @@ import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/gmf.dart';
@@ -375,13 +376,25 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     // a avisar (hallazgo N15, igual que al borrar).
     final oldTx = widget.existing?.transaction;
     final alerts = ref.read(budgetAlertServiceProvider);
+    // Ingreso y preset para la alerta agregada de "gustos" (Ocio): el tope
+    // sugerido = ingreso × recomendación del preset (Oleada 2, slice 5).
+    final income = ref.read(monthlyIncomeProvider).amount;
+    final preset = ref.read(bucketPresetProvider).value ??
+        BucketPreset.fiftyThirtyTwenty;
     try {
       if (_type == TransactionType.expense) {
-        await alerts.onExpenseRecorded(categoryId: _categoryId, date: _date);
+        await alerts.onExpenseRecorded(
+            categoryId: _categoryId,
+            date: _date,
+            monthlyIncome: income,
+            preset: preset);
       }
       if (oldTx != null && oldTx.type == TransactionType.expense) {
         await alerts.onExpenseRecorded(
-            categoryId: oldTx.categoryId, date: oldTx.date);
+            categoryId: oldTx.categoryId,
+            date: oldTx.date,
+            monthlyIncome: income,
+            preset: preset);
       }
     } catch (_) {
       // El movimiento ya está commiteado; el aviso es secundario.
@@ -408,6 +421,9 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
         await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
               categoryId: tx.categoryId,
               date: tx.date,
+              monthlyIncome: ref.read(monthlyIncomeProvider).amount,
+              preset: ref.read(bucketPresetProvider).value ??
+                  BucketPreset.fiftyThirtyTwenty,
             );
       } catch (_) {
         // El borrado ya está commiteado; el aviso es secundario.

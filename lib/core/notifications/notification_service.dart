@@ -13,7 +13,8 @@ class NotificationService {
   static const _budgetChannelId = 'budget_alerts';
   static const _budgetChannelName = 'Alertas de presupuesto';
   static const _budgetChannelDescription =
-      'Avisos cuando te acercas o superas el tope de una categoría.';
+      'Avisos cuando te acercas o superas el tope de una categoría o el tope '
+      'sugerido de tus gustos.';
 
   // Canal de recordatorios de pago (programados). Separado para que el usuario
   // pueda silenciar/ajustar uno sin afectar el otro (los ajustes de notificación

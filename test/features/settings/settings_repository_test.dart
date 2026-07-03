@@ -30,6 +30,43 @@ void main() {
     expect(await repo.watchManualMonthlyIncome().first, isNull);
   });
 
+  test('suscripciones descartadas: dismiss idempotente y valor corrupto seguro',
+      () async {
+    expect(await repo.watchDismissedSubscriptions().first, isEmpty);
+
+    await repo.dismissSubscription('netflix');
+    await repo.dismissSubscription('spotify');
+    await repo.dismissSubscription('netflix'); // idempotente
+    expect(await repo.watchDismissedSubscriptions().first,
+        {'netflix', 'spotify'});
+    // Una sola fila: la lista viaja como JSON en un único ajuste.
+    expect((await db.select(db.userSettings).get()).length, 1);
+
+    // Un valor corrupto degrada a "ninguna descartada" (mejor volver a
+    // sugerir que crashear la tarjeta de Reportes).
+    await db.into(db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+              key: 'subscriptions.dismissed', value: 'no-json{'),
+        );
+    expect(await repo.watchDismissedSubscriptions().first, isEmpty);
+  });
+
+  test('undismiss revierte el descarte (el "Deshacer" del SnackBar)', () async {
+    await repo.dismissSubscription('netflix');
+    await repo.dismissSubscription('spotify');
+    await repo.undismissSubscription('netflix');
+    expect(await repo.watchDismissedSubscriptions().first, {'spotify'});
+
+    // Quitar la última clave borra la fila (vuelve al estado "sin ajuste").
+    await repo.undismissSubscription('spotify');
+    expect(await repo.watchDismissedSubscriptions().first, isEmpty);
+    expect((await db.select(db.userSettings).get()), isEmpty);
+
+    // Deshacer algo no descartado es inofensivo.
+    await repo.undismissSubscription('fantasma');
+    expect(await repo.watchDismissedSubscriptions().first, isEmpty);
+  });
+
   test('preset de cubos: default 50/30/20 → set 70/20/10', () async {
     expect(await repo.watchBucketPreset().first, BucketPreset.fiftyThirtyTwenty);
     await repo.setBucketPreset(BucketPreset.seventyTwentyTen);

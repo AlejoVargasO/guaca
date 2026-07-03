@@ -5,9 +5,11 @@ import 'package:guaca/features/reports/presentation/widgets/debt_burndown_card.d
 import 'package:guaca/features/reports/presentation/widgets/monthly_bars_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/net_worth_card.dart';
 import 'package:guaca/features/reports/presentation/widgets/reference_rates_card.dart';
+import 'package:guaca/features/reports/presentation/widgets/subscriptions_card.dart';
 
-/// Pantalla de Reportes (Fase 6 + N36/N37 E4): patrimonio en el tiempo, gastos por
-/// categoría, flujo de 6 meses, burndown de deuda y tasas de referencia. Desde Inicio.
+/// Pantalla de Reportes (Fase 6 + N36/N37 E4 + Oleada 2): patrimonio en el tiempo,
+/// gastos por categoría, cubos, posibles suscripciones, flujo de 6 meses, burndown
+/// de deuda y tasas de referencia. Desde Inicio.
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
 
@@ -24,6 +26,8 @@ class ReportsScreen extends StatelessWidget {
           SizedBox(height: 12),
           BucketsCard(),
           SizedBox(height: 12),
+          // Sin sospechosos se encoge a nada (no deja hueco doble de 12).
+          SubscriptionsCard(),
           MonthlyBarsCard(),
           SizedBox(height: 12),
           DebtBurndownCard(),

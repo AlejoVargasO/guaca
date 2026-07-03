@@ -112,6 +112,18 @@ Future<AppDatabase> seededDemoDatabase() async {
       toCreditId: visa,
       date: DateTime(2026, 6, 8),
       note: 'Pago Visa');
+  // Una "suscripción zombie" para la tarjeta de Reportes (Oleada 2, slice 5):
+  // Netflix cobrado los últimos 3 meses (relativo a hoy para caer siempre en
+  // la ventana de detección), mismo monto → sospechoso "¿todavía la usas?".
+  for (var i = 2; i >= 0; i--) {
+    await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 30000,
+        accountId: banco,
+        categoryId: foodCat,
+        recipientName: 'Netflix',
+        date: DateTime(now.year, now.month - i, 1));
+  }
   // Una **compra a cuotas** (MSI) sobre la Visa (N36/N37 Etapa 3): resta del cupo y
   // de "Tu dinero" por su pendiente, aparte del saldo rotativo. Cuota $100.000 × 12.
   await db.into(db.installmentPurchases).insert(InstallmentPurchasesCompanion.insert(

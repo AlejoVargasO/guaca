@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 
@@ -29,6 +31,11 @@ class SettingsRepository {
 
   /// Meses de cobertura del fondo de emergencia por defecto (recomendación Colombia).
   static const emergencyMonthsDefault = 6;
+
+  /// Claves de "posibles suscripciones" que el usuario ya revisó y descartó
+  /// ("ya la revisé"). Lista JSON de strings en un solo ajuste — la única
+  /// clave con valor compuesto; sin esquema nuevo (Oleada 2, slice 5).
+  static const _dismissedSubsKey = 'subscriptions.dismissed';
 
   /// ¿El usuario ya vio (o saltó) el tutorial? Para decidir si se muestra al
   /// arrancar. Lectura puntual (no stream): solo se consulta una vez al inicio.
@@ -118,6 +125,68 @@ class SettingsRepository {
           ..where((s) => s.key.equals(_emergencyAccountKey)))
         .watchSingleOrNull()
         .map((row) => row == null ? null : int.tryParse(row.value));
+  }
+
+  /// Stream de las claves de posibles suscripciones descartadas. Un valor
+  /// corrupto degrada a "ninguna descartada" (mejor re-sugerir que crashear).
+  Stream<Set<String>> watchDismissedSubscriptions() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_dismissedSubsKey)))
+        .watchSingleOrNull()
+        .map((row) => _decodeDismissed(row?.value));
+  }
+
+  static Set<String> _decodeDismissed(String? raw) {
+    if (raw == null) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const {};
+      return {for (final e in decoded) e.toString()};
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Descarta una posible suscripción por su clave normalizada (idempotente).
+  /// En transacción: el read-modify-write de la lista JSON debe ser atómico o
+  /// dos descartes rápidos (multi-touch) podrían perder uno (review).
+  Future<void> dismissSubscription(String key) {
+    return _db.transaction(() async {
+      final current = _decodeDismissed(await _rawDismissed());
+      if (current.contains(key)) return;
+      await _writeDismissed({...current, key});
+    });
+  }
+
+  /// Revierte un descarte (el "Deshacer" del SnackBar): la sugerencia vuelve a
+  /// aparecer. Sin esto, un mis-tap silenciaba la suscripción para siempre.
+  Future<void> undismissSubscription(String key) {
+    return _db.transaction(() async {
+      final current = _decodeDismissed(await _rawDismissed());
+      if (!current.contains(key)) return;
+      await _writeDismissed({...current}..remove(key));
+    });
+  }
+
+  Future<String?> _rawDismissed() async {
+    final row = await (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_dismissedSubsKey)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> _writeDismissed(Set<String> keys) {
+    if (keys.isEmpty) {
+      return (_db.delete(_db.userSettings)
+            ..where((s) => s.key.equals(_dismissedSubsKey)))
+          .go();
+    }
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _dismissedSubsKey,
+            value: jsonEncode(keys.toList()..sort()),
+          ),
+        );
   }
 
   /// Liga (o desliga, con [accountId] = null) una cuenta de ahorro al fondo.

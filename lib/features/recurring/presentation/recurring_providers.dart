@@ -5,9 +5,12 @@ import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/notifications/notification_providers.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/debts/data/card_fee_service.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/recurring/data/payment_reminder_service.dart';
 import 'package:guaca/features/recurring/data/recurring_engine_service.dart';
 import 'package:guaca/features/recurring/data/recurring_rule_repository.dart';
@@ -21,10 +24,28 @@ final recurringRuleRepositoryProvider =
 });
 
 /// Motor que auto-registra (y materializa "de un toque") las reglas vencidas.
+/// El gancho `onExpenseCreated` conecta cada gasto materializado con el aviso
+/// de presupuesto/gustos (antes solo los gastos manuales avisaban y las
+/// suscripciones en piloto automático cruzaban el tope en silencio — review
+/// Slice 5). Accesorio: cualquier fallo del aviso se traga (el movimiento ya
+/// quedó commiteado), igual que en el sheet de captura.
 final recurringEngineServiceProvider = Provider<RecurringEngineService>((ref) {
   return RecurringEngineService(
     ref.watch(recurringRuleRepositoryProvider),
     ref.watch(transactionRepositoryProvider),
+    onExpenseCreated: (categoryId, date) async {
+      try {
+        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+              categoryId: categoryId,
+              date: date,
+              monthlyIncome: ref.read(monthlyIncomeProvider).amount,
+              preset: ref.read(bucketPresetProvider).value ??
+                  BucketPreset.fiftyThirtyTwenty,
+            );
+      } catch (_) {
+        // El aviso es secundario; el gasto ya está commiteado.
+      }
+    },
   );
 });
 
