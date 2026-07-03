@@ -150,7 +150,35 @@ class CreditRepository {
           updatedAt: Value(DateTime.now()),
         ),
       );
+      // Quitar la cuota de manejo (o dejar el saldo en 0) puede destrabar el
+      // saldado que esas condiciones vetaban (auditoría final M7).
+      await _reevaluateSettled(id);
     });
+  }
+
+  /// Regla del saldado (espejo de `TransactionRepository._reevaluateCreditSettled`,
+  /// la fuente de la regla): saldada si rotativo 0 + sin cuota de manejo + sin
+  /// compras a cuotas activas; se reabre si alguna condición vuelve. Se invoca
+  /// tras ediciones que cambian esas condiciones sin pasar por un movimiento.
+  Future<void> _reevaluateSettled(int id) async {
+    final credit = await (_db.select(_db.credits)..where((c) => c.id.equals(id)))
+        .getSingleOrNull();
+    if (credit == null) return;
+    final hasPlans = await (_db.select(_db.installmentPurchases)
+          ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
+          ..limit(1))
+        .get();
+    final paid = credit.currentBalance == 0 &&
+        (credit.cuotaManejo ?? 0) == 0 &&
+        hasPlans.isEmpty;
+    if (paid == credit.isPaid) return;
+    await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+      CreditsCompanion(
+        isPaid: Value(paid),
+        settledAt: Value(paid ? DateTime.now() : null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   /// Crea un préstamo de sistema francés.
@@ -233,13 +261,14 @@ class CreditRepository {
   }
 
   /// Actualiza el saldo manualmente (p. ej. al refrescar con el extracto).
-  Future<void> updateBalance(int id, int currentBalance) {
-    return (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
+  Future<void> updateBalance(int id, int currentBalance) async {
+    await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
       CreditsCompanion(
         currentBalance: Value(currentBalance),
         updatedAt: Value(DateTime.now()),
       ),
     );
+    await _reevaluateSettled(id);
   }
 
   /// Borra un crédito de forma permanente. **No** se puede si tiene movimientos

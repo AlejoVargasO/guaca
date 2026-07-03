@@ -13,6 +13,7 @@ import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
+import 'package:guaca/features/transactions/data/transaction_repository.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 import 'package:guaca/features/transactions/domain/gmf.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
@@ -138,8 +139,12 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     return null;
   }
 
-  /// Refresca los débitos del mes del origen (solo importa si la cuenta está
-  /// marcada para la exención del 4×1000; para las demás el 4×1000 es monto×tasa).
+  /// Refresca los débitos del mes de [_date] del origen (solo importa si la
+  /// cuenta está marcada para la exención del 4×1000; para las demás el 4×1000
+  /// es monto×tasa). El cupo de 350 UVT es POR MES CALENDARIO: se consulta el
+  /// mes en que quedará fechado el movimiento, no el de hoy — un movimiento
+  /// retro-fechado con el cupo del mes equivocado cobraría/eximiría mal
+  /// (auditoría final M9).
   Future<void> _refreshMonthlyDebits(_Side? source, List<Account> accounts) async {
     final origin = (source == null || source.isCard)
         ? null
@@ -150,7 +155,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     }
     final debits = await ref
         .read(transactionRepositoryProvider)
-        .monthlyDebitsFromAccount(origin.id, DateTime.now(),
+        .monthlyDebitsFromAccount(origin.id, _date,
             sameInstitutionCode: gmfInstitutionOf(origin.institutionCode));
     if (mounted) setState(() => _monthlyDebits = debits);
   }
@@ -231,7 +236,13 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
       firstDate: DateTime(2015),
       lastDate: now,
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null) {
+      setState(() => _date = picked);
+      // El cupo de exención del 4×1000 depende del MES de la fecha elegida:
+      // refresca la sugerencia si el origen está marcado como exento.
+      _refreshMonthlyDebits(
+          _source, ref.read(accountsProvider).value ?? const <Account>[]);
+    }
   }
 
   Future<void> _save(List<Account> accounts, List<Credit> cards) async {
@@ -275,6 +286,32 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     final srcCreditId = source.isCard ? source.id : null;
     final toAccountId = (dest != null && !dest.isCard) ? dest.id : null;
     final toCreditId = (dest != null && dest.isCard) ? dest.id : null;
+
+    // Pagar la tarjeta con más de lo que se debe: el repo lo rechazaría (la
+    // deuda no puede quedar < 0), pero con el error genérico el usuario no
+    // sabría por qué. Se explica ANTES, con la deuda real (auditoría final M14).
+    if (isTransfer && dest != null && dest.isCard) {
+      Credit? card;
+      for (final c in cards) {
+        if (c.id == dest.id) {
+          card = c;
+          break;
+        }
+      }
+      if (card != null && amount > card.currentBalance) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                'La deuda de ${card.name} es ${Money(card.currentBalance).format()}. '
+                'Puedes abonarle hasta ese monto.')));
+        return;
+      }
+    }
+
+    // Costos ligados de la transferencia (para el aviso de presupuesto de la
+    // categoría "Comisiones y cargos" tras guardar — auditoría final M11).
+    var transferCosts = 0;
+    int? transferFeeCategoryId;
 
     // Camino crítico: persistir el movimiento. Si falla, dejamos el formulario
     // reutilizable (no atascado en "Guardando…") y avisamos (hallazgo N8).
@@ -334,6 +371,8 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
           gmf: gmf,
           feeCategoryId: feeCategoryId,
         );
+        transferCosts = gmf + fee;
+        transferFeeCategoryId = feeCategoryId;
       } else {
         await repo.createTransaction(
           type: _type,
@@ -355,6 +394,18 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
               );
         }
       }
+    } on CreditOverpaymentException catch (e) {
+      // Causa concreta y accionable en vez del genérico: reintentar tal cual
+      // jamás funcionará (auditoría final H1/M14).
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(isTransfer
+              ? 'La deuda de ${e.creditName} es ${Money(e.currentDebt).format()}. '
+                  'Puedes abonarle hasta ese monto.'
+              : 'La deuda de ${e.creditName} quedaría por debajo de \$0. Si ya '
+                  'pagaste la tarjeta, ajusta o elimina primero ese pago.')));
+      return;
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -389,6 +440,16 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
             monthlyIncome: income,
             preset: preset);
       }
+      // Los costos ligados (4×1000/comisión) también son gastos de "Comisiones
+      // y cargos": sin esto cruzaban el tope del presupuesto en silencio
+      // (auditoría final M11).
+      if (transferCosts > 0 && transferFeeCategoryId != null) {
+        await alerts.onExpenseRecorded(
+            categoryId: transferFeeCategoryId,
+            date: _date,
+            monthlyIncome: income,
+            preset: preset);
+      }
       if (oldTx != null && oldTx.type == TransactionType.expense) {
         await alerts.onExpenseRecorded(
             categoryId: oldTx.categoryId,
@@ -405,8 +466,23 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
 
   Future<void> _delete() async {
     final tx = widget.existing!.transaction;
+    final repo = ref.read(transactionRepositoryProvider);
+    // Los costos ligados de una transferencia se van con ella: se capturan
+    // ANTES de borrar para recalcular el aviso de su categoría (baja el
+    // gastado y limpia el dedup — auditoría final M11, espejo de N15).
+    final linkedCosts = tx.type == TransactionType.transfer
+        ? await repo.linkedCostsFor(tx.id)
+        : const <Transaction>[];
     try {
-      await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
+      await repo.deleteTransaction(tx.id);
+    } on CreditOverpaymentException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'No se puede eliminar: la deuda de ${e.creditName} quedaría por '
+              'debajo de \$0. Si ya pagaste la tarjeta, ajusta o elimina '
+              'primero ese pago.')));
+      return;
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -416,8 +492,8 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
     // Recalcula el aviso de presupuesto de esa categoría: al bajar el gasto,
     // limpia las claves de dedup para que volver a cruzar el umbral re-avise
     // (hallazgo N15). Accesorio: no debe tumbar el borrado ya hecho.
-    if (tx.type == TransactionType.expense) {
-      try {
+    try {
+      if (tx.type == TransactionType.expense) {
         await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
               categoryId: tx.categoryId,
               date: tx.date,
@@ -425,9 +501,19 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
               preset: ref.read(bucketPresetProvider).value ??
                   BucketPreset.fiftyThirtyTwenty,
             );
-      } catch (_) {
-        // El borrado ya está commiteado; el aviso es secundario.
       }
+      // Los costos ligados borrados también bajan el gastado de su categoría.
+      for (final cost in linkedCosts) {
+        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+              categoryId: cost.categoryId,
+              date: cost.date,
+              monthlyIncome: ref.read(monthlyIncomeProvider).amount,
+              preset: ref.read(bucketPresetProvider).value ??
+                  BucketPreset.fiftyThirtyTwenty,
+            );
+      }
+    } catch (_) {
+      // El borrado ya está commiteado; el aviso es secundario.
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -559,6 +645,19 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
       }
     }
 
+    // Al pagar una tarjeta, mostrar cuánto se debe ANTES de teclear el monto
+    // (el abono máximo es la deuda — auditoría final M14).
+    String? amountHelper;
+    if (isTransfer && selectedDest != null && selectedDest.isCard) {
+      for (final c in cards) {
+        if (c.id == selectedDest.id) {
+          amountHelper =
+              'Deuda de ${c.name}: ${Money(c.currentBalance).format()}';
+          break;
+        }
+      }
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
       child: Form(
@@ -605,9 +704,10 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _amountController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Monto',
                   prefixText: r'$ ',
+                  helperText: amountHelper,
                 ),
                 style: theme.textTheme.headlineSmall,
                 keyboardType: TextInputType.number,

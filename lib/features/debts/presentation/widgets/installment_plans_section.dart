@@ -4,8 +4,11 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
+import 'package:guaca/features/reports/presentation/reports_providers.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
 /// Sección "Compras a cuotas" de una tarjeta: una fila por plan activo con su
@@ -120,6 +123,7 @@ class _PlanRow extends ConsumerWidget {
           _CuotaDialog(plan: plan, accounts: accounts, amount: amount),
     );
     if (accountId == null) return;
+    final date = DateTime.now();
     try {
       await ref.read(transactionRepositoryProvider).createTransaction(
             type: TransactionType.expense,
@@ -127,14 +131,27 @@ class _PlanRow extends ConsumerWidget {
             accountId: accountId,
             categoryId: plan.categoryId,
             installmentPurchaseId: plan.id,
-            date: DateTime.now(),
+            date: date,
           );
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('No se pudo registrar la cuota. Inténtalo de nuevo.')));
       }
+      return;
     }
+    // La cuota es un gasto categorizado que cuenta en el presupuesto: dispara
+    // el aviso como cualquier gasto (auditoría final M11). Accesorio: un fallo
+    // del aviso no toca la cuota ya commiteada.
+    try {
+      await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+            categoryId: plan.categoryId,
+            date: date,
+            monthlyIncome: ref.read(monthlyIncomeProvider).amount,
+            preset: ref.read(bucketPresetProvider).value ??
+                BucketPreset.fiftyThirtyTwenty,
+          );
+    } catch (_) {}
   }
 
   Future<void> _deletePlan(BuildContext context, WidgetRef ref) async {

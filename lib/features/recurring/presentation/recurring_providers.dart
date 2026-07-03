@@ -51,11 +51,27 @@ final recurringEngineServiceProvider = Provider<RecurringEngineService>((ref) {
 });
 
 /// Servicio que cobra la cuota de manejo mensual de las tarjetas (Oleada 2).
+/// El gancho de avisos se cablea igual que en el motor de recurrencias: la
+/// cuota es un gasto 100% automático y sin él cruzaba el tope del presupuesto
+/// en silencio (auditoría final M11).
 final cardFeeServiceProvider = Provider<CardFeeService>((ref) {
   return CardFeeService(
     ref.watch(creditRepositoryProvider),
     ref.watch(transactionRepositoryProvider),
     ref.watch(databaseProvider),
+    onExpenseCreated: (categoryId, date) async {
+      try {
+        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+              categoryId: categoryId,
+              date: date,
+              monthlyIncome: ref.read(monthlyIncomeProvider).amount,
+              preset: ref.read(bucketPresetProvider).value ??
+                  BucketPreset.fiftyThirtyTwenty,
+            );
+      } catch (_) {
+        // El aviso es secundario; el cargo ya está commiteado.
+      }
+    },
   );
 });
 

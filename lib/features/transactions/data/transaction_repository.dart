@@ -5,6 +5,24 @@ import 'package:guaca/features/debts/domain/installment_plan.dart';
 import 'package:guaca/features/debts/domain/payment_split.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 
+/// La operación dejaría la deuda de una tarjeta por debajo de $0 (pagar más de
+/// lo que se debe, o quitar un gasto cuya deuda ya se pagó). Extiende
+/// [ArgumentError] (sigue siendo el rechazo de defensa en datos de siempre)
+/// pero con tipo propio para que la UI explique la causa real en vez del
+/// "inténtalo de nuevo" genérico — reintentar jamás funcionará (auditoría
+/// final H1/M14).
+class CreditOverpaymentException extends ArgumentError {
+  /// Nombre de la tarjeta/crédito afectado.
+  final String creditName;
+
+  /// Deuda viva (en pesos) en el momento del rechazo.
+  final int currentDebt;
+
+  CreditOverpaymentException(this.creditName, this.currentDebt)
+      : super('La operación dejaría la deuda de "$creditName" por debajo de 0 '
+            '(deuda actual: $currentDebt)');
+}
+
 /// Acceso a datos de los movimientos (ingresos y gastos).
 ///
 /// Lo central aquí es que **crear, editar o borrar** un movimiento ajusta el
@@ -328,12 +346,20 @@ class TransactionRepository {
           .getSingleOrNull();
       if (old == null) return;
 
-      // Revierte el efecto anterior con TODOS sus lados viejos (cuenta o tarjeta,
-      // origen y destino, y el avance del plan si era una cuota): el tipo viejo
-      // decide a qué saldo(s)/deuda(s)/plan(es) afectó.
-      await _applyMovement(-1, old.type, old.amount, old.accountId,
-          old.toAccountId, old.creditId, old.toCreditId,
-          old.installmentPurchaseId);
+      // El efecto de la edición se aplica como delta NETO por entidad (forma
+      // vieja revertida + forma nueva), validando el invariante (deuda >= 0)
+      // solo sobre el ESTADO FINAL. Revertir y re-aplicar como dos pasos
+      // rechazaba ediciones perfectamente legales: cambiar solo la nota de un
+      // gasto con tarjeta ya pagada "bajaba" la deuda por debajo de 0 en el
+      // paso intermedio y bloqueaba el movimiento para siempre (auditoría
+      // final H1). Los deltas se aplican al final, tras decidir la foto.
+      final accountDeltas = <int, int>{};
+      final creditDeltas = <int, int>{};
+      _accumulateMovement(accountDeltas, creditDeltas, -1, old.type,
+          old.amount, old.accountId, old.toAccountId, old.creditId,
+          old.toCreditId);
+      _accumulateMovement(accountDeltas, creditDeltas, 1, type, amount,
+          accountId, toAccountId, creditId, toCreditId);
 
       // La foto del desglose (si el movimiento era un pago) se decide ABAJO,
       // después de escribir la forma nueva: la regla es NO recalcular una foto
@@ -419,17 +445,87 @@ class TransactionRepository {
                 ..where((p) => p.transactionId.equals(id)))
               .go();
         }
+        // Base del estimado: el saldo SIN el efecto del movimiento viejo
+        // (equivale a crear el pago ahora). Como los deltas se aplican netos
+        // al final, se descuenta aritméticamente el efecto viejo si caía
+        // sobre esta misma tarjeta (p. ej. un gasto con tarjeta que se
+        // convierte en pago a esa tarjeta).
+        var base = (await (_db.select(_db.credits)
+                  ..where((c) => c.id.equals(toCreditId)))
+                .getSingle())
+            .currentBalance;
+        if (old.creditId == toCreditId) {
+          base -= old.type == TransactionType.transfer
+              ? old.amount
+              : -_delta(old.type, old.amount);
+        }
         await _recordPaymentSplit(
             transactionId: id,
             creditId: toCreditId,
             amount: amount,
-            date: date);
+            date: date,
+            balanceBefore: base);
       }
 
-      // Aplica el efecto nuevo.
-      await _applyMovement(1, type, amount, accountId, toAccountId, creditId,
-          toCreditId, installmentPurchaseId);
+      // El avance del plan (cuota de compra a cuotas) se mantiene como
+      // revertir + aplicar: su rango 0..N no se cruza en una edición legal y
+      // así se conserva la validación del monto exacto de la cuota.
+      if (old.installmentPurchaseId != null) {
+        await _applyInstallmentDelta(old.installmentPurchaseId!, -1);
+      }
+      if (installmentPurchaseId != null) {
+        await _requireCuotaAmount(installmentPurchaseId, amount);
+        await _applyInstallmentDelta(installmentPurchaseId, 1);
+      }
+
+      // Aplica los deltas NETOS (una sola escritura por entidad; una edición
+      // que no cambia montos ni lados queda en delta 0 y no toca saldos).
+      for (final e in accountDeltas.entries) {
+        if (e.value != 0) await _applyDelta(e.key, e.value);
+      }
+      for (final e in creditDeltas.entries) {
+        if (e.value != 0) await _applyCreditDelta(e.key, e.value);
+      }
     });
+  }
+
+  /// Acumula en [accountDeltas]/[creditDeltas] el efecto (sign = 1) o la
+  /// reversa (sign = −1) de un movimiento, con la MISMA aritmética de
+  /// [_applyMovement], sin escribir nada. Lo usa [updateTransaction] para
+  /// aplicar el efecto neto de una edición. El avance de plan NO se acumula
+  /// aquí (ver el comentario en updateTransaction).
+  void _accumulateMovement(
+    Map<int, int> accountDeltas,
+    Map<int, int> creditDeltas,
+    int sign,
+    TransactionType type,
+    int amount,
+    int? accountId,
+    int? toAccountId,
+    int? creditId,
+    int? toCreditId,
+  ) {
+    void add(Map<int, int> m, int id, int delta) =>
+        m[id] = (m[id] ?? 0) + delta;
+    if (type == TransactionType.transfer) {
+      if (accountId != null) {
+        add(accountDeltas, accountId, -amount * sign);
+      } else if (creditId != null) {
+        add(creditDeltas, creditId, amount * sign);
+      }
+      if (toAccountId != null) {
+        add(accountDeltas, toAccountId, amount * sign);
+      } else if (toCreditId != null) {
+        add(creditDeltas, toCreditId, -amount * sign);
+      }
+    } else {
+      final delta = _delta(type, amount) * sign;
+      if (accountId != null) {
+        add(accountDeltas, accountId, delta);
+      } else if (creditId != null) {
+        add(creditDeltas, creditId, -delta);
+      }
+    }
   }
 
   /// Borra un movimiento y revierte su efecto sobre el/los saldo(s) de cuenta y/o
@@ -624,24 +720,40 @@ class TransactionRepository {
         .getSingle();
     final newBalance = credit.currentBalance + debtDelta;
     if (newBalance < 0) {
-      throw ArgumentError.value(
-          debtDelta,
-          'debtDelta',
-          'La operación bajaría la deuda de la tarjeta por debajo de 0 '
-              '(deuda actual: ${credit.currentBalance})');
+      throw CreditOverpaymentException(credit.name, credit.currentBalance);
     }
-    // La tarjeta NO se salda mientras tenga compras a cuotas activas NI mientras
-    // cobre cuota de manejo, aunque el saldo ROTATIVO llegue a 0. Las cuotas: su
-    // pendiente es deuda real que vive aparte (saldarla dejaría el plan huérfano).
-    // La cuota de manejo: es un producto vivo que el banco sigue cobrando cada mes;
-    // saldarla la sacaría de la lista activa y el barrido —y el DTI— dejarían de
-    // verla, así que la cuota desaparecería en silencio (revisión Slice 2).
-    final paid = newBalance == 0 &&
-        (credit.cuotaManejo ?? 0) == 0 &&
-        !await _hasActivePlans(creditId);
     await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
       CreditsCompanion(
         currentBalance: Value(newBalance),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await _reevaluateCreditSettled(creditId);
+  }
+
+  /// Regla ÚNICA del saldado de una tarjeta-`Credit`, re-evaluada cada vez que
+  /// cambia una condición que lo veta (auditoría final M7): la tarjeta se salda
+  /// cuando el rotativo está en 0 **y** no cobra cuota de manejo **y** no tiene
+  /// compras a cuotas activas — y se REABRE si alguna vuelve (deber de nuevo,
+  /// revertir la última cuota de un plan). Sin la re-evaluación, una tarjeta
+  /// cuyo rotativo llegó a $0 con planes activos quedaba imposible de saldar al
+  /// terminar las cuotas (ningún pago volvía a dispararla).
+  ///
+  /// Por qué no se salda con condiciones vivas: el pendiente de las cuotas es
+  /// deuda real que vive aparte (saldarla dejaría el plan huérfano) y la cuota
+  /// de manejo es un producto que el banco sigue cobrando cada mes (saldarla la
+  /// sacaría de la lista activa y el barrido —y el DTI— dejarían de verla).
+  /// Va dentro de la transacción de BD que ya abrió quien llama.
+  Future<void> _reevaluateCreditSettled(int creditId) async {
+    final credit = await (_db.select(_db.credits)
+          ..where((c) => c.id.equals(creditId)))
+        .getSingle();
+    final paid = credit.currentBalance == 0 &&
+        (credit.cuotaManejo ?? 0) == 0 &&
+        !await _hasActivePlans(creditId);
+    if (paid == credit.isPaid) return;
+    await (_db.update(_db.credits)..where((c) => c.id.equals(creditId))).write(
+      CreditsCompanion(
         isPaid: Value(paid),
         settledAt: Value(paid ? DateTime.now() : null),
         updatedAt: Value(DateTime.now()),
@@ -659,12 +771,14 @@ class TransactionRepository {
     required int creditId,
     required int amount,
     required DateTime date,
+    int? balanceBefore,
   }) async {
     final credit = await (_db.select(_db.credits)
           ..where((c) => c.id.equals(creditId)))
         .getSingle();
+    final base = balanceBefore ?? credit.currentBalance;
     final split = estimatePaymentSplit(
-      balanceBefore: credit.currentBalance,
+      balanceBefore: base,
       tasaEa: credit.tasaEa,
       amount: amount,
     );
@@ -674,7 +788,7 @@ class TransactionRepository {
             transactionId: transactionId,
             amount: amount,
             interestPortion: split.interest,
-            balanceBefore: credit.currentBalance,
+            balanceBefore: base,
             paidAt: date,
           ),
         );
@@ -741,5 +855,9 @@ class TransactionRepository {
         updatedAt: Value(DateTime.now()),
       ),
     );
+    // Saldar/reactivar el plan cambia una condición del saldado de su tarjeta:
+    // la última cuota de una tarjeta con rotativo ya en $0 debe saldarla (y
+    // revertir esa cuota debe reabrirla) — auditoría final M7.
+    await _reevaluateCreditSettled(plan.creditId);
   }
 }

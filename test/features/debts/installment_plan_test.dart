@@ -140,5 +140,39 @@ void main() {
               purchaseDate: DateTime(2026, 6, 10))),
           DateTime(2026, 9, 10));
     });
+
+    test('el día se topa al fin de mes (no desborda al mes siguiente)', () {
+      // Compra el 31-ene: la cuota de febrero vence a FIN de febrero, no el
+      // 3 de marzo (DateTime(2026, 2, 31) desborda en Dart — CONCERNS.md).
+      final eneroTreintaYUno = _plan(
+          principal: 1200000,
+          installments: 12,
+          purchaseDate: DateTime(2026, 1, 31));
+      expect(nextDueDate(eneroTreintaYUno), DateTime(2026, 2, 28));
+      // La cuota de marzo (mes de 31) vuelve al día 31 (sin corrimiento).
+      expect(
+          nextDueDate(_plan(
+              principal: 1200000,
+              installments: 12,
+              installmentsPaid: 1,
+              purchaseDate: DateTime(2026, 1, 31))),
+          DateTime(2026, 3, 31));
+      // Abril (30 días) topa al 30.
+      expect(
+          nextDueDate(_plan(
+              principal: 1200000,
+              installments: 12,
+              installmentsPaid: 2,
+              purchaseDate: DateTime(2026, 1, 31))),
+          DateTime(2026, 4, 30));
+      // Año bisiesto: compra 31-dic-2027 → cuota de feb-2028 el 29.
+      expect(
+          nextDueDate(_plan(
+              principal: 1200000,
+              installments: 12,
+              installmentsPaid: 1,
+              purchaseDate: DateTime(2027, 12, 31))),
+          DateTime(2028, 2, 29));
+    });
   });
 }

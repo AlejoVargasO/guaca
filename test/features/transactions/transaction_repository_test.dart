@@ -788,6 +788,130 @@ void main() {
     expect(await balanceOf(accountId), 100000);
   });
 
+  group('edición con efecto neto (auditoría final H1/M7/M14)', () {
+    /// Deja una tarjeta con un gasto de 50k YA PAGADO (deuda viva $0).
+    Future<({int cardId, int expenseId})> cardWithPaidExpense() async {
+      final cardId = await makeCard(debt: 0);
+      final expenseId = await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 50000,
+        creditId: cardId,
+        date: DateTime(2026, 6, 1),
+      );
+      await repo.createTransfer(
+        amount: 50000,
+        fromAccountId: accountId,
+        toCreditId: cardId,
+        date: DateTime(2026, 6, 5),
+      );
+      expect(await debtOf(cardId), 0);
+      return (cardId: cardId, expenseId: expenseId);
+    }
+
+    test('editar solo la nota de un gasto con tarjeta ya pagada funciona',
+        () async {
+      final s = await cardWithPaidExpense();
+      // Antes: la reversa intermedia dejaba la deuda en −50k y rechazaba
+      // CUALQUIER edición, incluso de la nota, para siempre (H1).
+      await repo.updateTransaction(
+        id: s.expenseId,
+        type: TransactionType.expense,
+        amount: 50000,
+        creditId: s.cardId,
+        date: DateTime(2026, 6, 1),
+        note: 'Mercado (corregido)',
+      );
+      expect(await debtOf(s.cardId), 0); // el estado final no cambió
+      final tx = await (db.select(db.transactions)
+            ..where((t) => t.id.equals(s.expenseId)))
+          .getSingle();
+      expect(tx.note, 'Mercado (corregido)');
+    });
+
+    test('subir el monto de un gasto con tarjeta pagada deja el neto en la deuda',
+        () async {
+      final s = await cardWithPaidExpense();
+      await repo.updateTransaction(
+        id: s.expenseId,
+        type: TransactionType.expense,
+        amount: 70000,
+        creditId: s.cardId,
+        date: DateTime(2026, 6, 1),
+      );
+      expect(await debtOf(s.cardId), 20000); // 0 − 50k + 70k
+    });
+
+    test('bajar el monto por debajo de lo ya pagado rechaza con causa tipada',
+        () async {
+      final s = await cardWithPaidExpense();
+      // Estado final sería deuda −20k: se rechaza con la excepción tipada
+      // (la UI muestra la causa real en vez de "inténtalo de nuevo").
+      expect(
+        () => repo.updateTransaction(
+          id: s.expenseId,
+          type: TransactionType.expense,
+          amount: 30000,
+          creditId: s.cardId,
+          date: DateTime(2026, 6, 1),
+        ),
+        throwsA(isA<CreditOverpaymentException>()),
+      );
+      expect(await debtOf(s.cardId), 0); // rollback: nada cambió
+    });
+
+    test('borrar un gasto con tarjeta cuyo pago ya existe rechaza tipado',
+        () async {
+      final s = await cardWithPaidExpense();
+      expect(
+        () => repo.deleteTransaction(s.expenseId),
+        throwsA(isA<CreditOverpaymentException>()),
+      );
+      expect(await debtOf(s.cardId), 0);
+      expect(await balanceOf(accountId), 50000); // el pago sigue intacto
+    });
+
+    test('la última cuota de un plan salda la tarjeta con rotativo en \$0 (M7)',
+        () async {
+      final cardId = await makeCard(debt: 0);
+      final planId = await db.into(db.installmentPurchases).insert(
+            InstallmentPurchasesCompanion.insert(
+              creditId: cardId,
+              description: 'Nevera',
+              principal: 1200000,
+              installments: 12,
+              purchaseDate: DateTime(2026, 1, 15),
+              installmentsPaid: const Value(11),
+            ),
+          );
+      // Con el plan activo, la tarjeta NO está saldada aunque el rotativo sea 0.
+      expect((await creditOf(cardId)).isPaid, isFalse);
+
+      final cuotaId = await repo.createTransaction(
+        type: TransactionType.expense,
+        amount: 100000, // última cuota (1.2M/12, MSI exacto)
+        accountId: accountId,
+        installmentPurchaseId: planId,
+        date: DateTime(2026, 12, 15),
+      );
+
+      final plan = await (db.select(db.installmentPurchases)
+            ..where((p) => p.id.equals(planId)))
+          .getSingle();
+      expect(plan.isSettled, isTrue);
+      // Saldar el plan destrabó el saldado de la tarjeta (antes quedaba
+      // atascada en activas para siempre: ningún pago volvía a evaluarla).
+      expect((await creditOf(cardId)).isPaid, isTrue);
+
+      // Y revertir la cuota REABRE la tarjeta (el espejo del mismo bug).
+      await repo.deleteTransaction(cuotaId);
+      final planAfter = await (db.select(db.installmentPurchases)
+            ..where((p) => p.id.equals(planId)))
+          .getSingle();
+      expect(planAfter.isSettled, isFalse);
+      expect((await creditOf(cardId)).isPaid, isFalse);
+    });
+  });
+
   test('borrar un avance de efectivo (transfer desde tarjeta) revierte ambos lados',
       () async {
     // Un avance de efectivo: la tarjeta presta y la cuenta recibe. La UI no lo

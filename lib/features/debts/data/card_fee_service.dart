@@ -22,7 +22,16 @@ class CardFeeService {
   final TransactionRepository _transactions;
   final AppDatabase _db;
 
-  CardFeeService(this._credits, this._transactions, this._db);
+  /// Gancho **accesorio** invocado tras commitear cada cargo (misma forma que
+  /// `RecurringEngineService.onExpenseCreated`): el provider lo cablea al aviso
+  /// de presupuesto/gustos — la cuota de manejo es un gasto 100% automático y
+  /// sin esto cruzaba el tope en silencio (auditoría final M11). No debe lanzar
+  /// (quien lo cablea lo envuelve en try/catch).
+  final Future<void> Function(int? categoryId, DateTime date)?
+      onExpenseCreated;
+
+  CardFeeService(this._credits, this._transactions, this._db,
+      {this.onExpenseCreated});
 
   /// Pasada en curso, si la hay. Boot y resume pueden invocar el barrido casi a la
   /// vez; sin esto, la segunda leería el mismo `cuotaManejoNextCharge` viejo (antes
@@ -76,6 +85,10 @@ class CardFeeService {
         }
         await _credits.setCuotaManejoNextCharge(c.id, result.nextCharge);
       });
+      // El aviso va FUERA de la transacción: los cargos ya son definitivos.
+      for (final date in result.dueDates) {
+        await onExpenseCreated?.call(categoryId, date);
+      }
       created += result.dueDates.length;
     }
     return created;

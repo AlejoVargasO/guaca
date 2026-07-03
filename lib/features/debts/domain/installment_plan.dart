@@ -2,6 +2,8 @@ import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/finance/amortization.dart';
 import 'package:guaca/core/finance/rate_conversion.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/features/recurring/domain/recurrence_schedule.dart'
+    show daysInMonth;
 
 /// Cálculos puros de una **compra a cuotas** (`InstallmentPurchase`): cuota,
 /// saldo pendiente, próxima cuota y avance (N36/N37 Etapa 3, Modelo C).
@@ -61,9 +63,12 @@ bool isInstallmentComplete(InstallmentPurchase p) =>
 /// Fecha estimada de la próxima cuota: la compra ancla el "mes 0" y cada cuota
 /// pagada avanza un mes (la cuota k vence `purchaseDate + k meses`). Para mostrar
 /// y recordar; asume pago mensual puntual. Si ya está completo, la fecha de la
-/// última cuota.
+/// última cuota. El día se topa al último del mes destino (una compra el 31 de
+/// enero vence a FIN de febrero, no el 3 de marzo — `DateTime(y, 2, 31)`
+/// desborda en Dart; invariante de CONCERNS.md).
 DateTime nextDueDate(InstallmentPurchase p) {
   final n = isInstallmentComplete(p) ? p.installments : p.installmentsPaid + 1;
-  return DateTime(p.purchaseDate.year, p.purchaseDate.month + n,
-      p.purchaseDate.day);
+  final anchor = DateTime(p.purchaseDate.year, p.purchaseDate.month + n, 1);
+  return DateTime(anchor.year, anchor.month,
+      p.purchaseDate.day.clamp(1, daysInMonth(anchor.year, anchor.month)));
 }
