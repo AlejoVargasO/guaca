@@ -9,6 +9,11 @@ class TutorialKeys {
   /// "Tu dinero" (saldo total) en el Inicio.
   final balanceHero = GlobalKey();
 
+  /// Tarjeta "Primeros pasos" (onboarding guiado) en el Inicio. Transitoria:
+  /// si ya no está montada (usuario con datos), el tour salta su paso con la
+  /// numeración honesta.
+  final firstSteps = GlobalKey();
+
   /// Tarjeta de flujo del mes en el Inicio.
   final monthFlow = GlobalKey();
 

@@ -37,7 +37,10 @@ lib/
 - `transactions` — ingresos, gastos (también **con tarjeta**: lado `creditId`) y
   **transferencias/pagos de tarjeta** (`toAccountId`/`toCreditId`); `TransactionRepository`
   (saldos atómicos, reversa exacta, costos ligados 4×1000/comisión, foto del desglose de pagos).
-- `dashboard` — pantalla Inicio (número héroe "Tu dinero" = activos − deudas + tarjetas-resumen).
+- `dashboard` — pantalla Inicio (número héroe "Tu dinero" = activos − deudas + tarjetas-resumen)
+  y el **onboarding guiado "Primeros pasos"** (`first_steps_card.dart`): checklist de 3 acciones
+  con datos REALES (cuenta, movimiento, presupuesto) cuyos checks se derivan de la BD viva; al
+  completarse o descartarse se despide para siempre (`onboarding.firstSteps.dismissed`).
 - `budgets` — presupuesto mensual por categoría, semáforo 60/85, alerta por notificación +
   **alerta agregada de gustos** (total del cubo `want` vs. tope sugerido del preset; Oleada 2).
 - `debts` — créditos formales (`Credit`, la tarjeta vive aquí) e informales (`InformalDebt`);

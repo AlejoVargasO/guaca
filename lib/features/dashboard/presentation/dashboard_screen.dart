@@ -10,6 +10,7 @@ import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_form_sheet.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
+import 'package:guaca/features/dashboard/presentation/widgets/first_steps_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/accounts_summary_card.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/balance_hero.dart';
 import 'package:guaca/features/dashboard/presentation/widgets/budget_summary_card.dart';
@@ -230,6 +231,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 balanceLoading: !ref.watch(totalBalanceReadyProvider),
               ),
               const SizedBox(height: 12),
+              // Onboarding guiado con datos REALES: solo aparece mientras
+              // falte alguno de los 3 primeros pasos (se despide sola).
+              FirstStepsCard(key: tutKeys.firstSteps),
               MonthFlowCard(key: tutKeys.monthFlow, month: month, summary: summary),
               const SizedBox(height: 12),
               BucketsSummaryCard(

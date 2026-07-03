@@ -40,6 +40,28 @@ class SettingsRepository {
   /// clave con valor compuesto; sin esquema nuevo (Oleada 2, slice 5).
   static const _dismissedSubsKey = 'subscriptions.dismissed';
 
+  /// Tarjeta "Primeros pasos" del Inicio: 'true' cuando el usuario la completó
+  /// o la descartó — no volver a mostrarla nunca (aunque después borre datos).
+  static const _firstStepsKey = 'onboarding.firstSteps.dismissed';
+
+  /// Stream del descarte de "Primeros pasos" (default: no descartada).
+  Stream<bool> watchFirstStepsDismissed() {
+    return (_db.select(_db.userSettings)
+          ..where((s) => s.key.equals(_firstStepsKey)))
+        .watchSingleOrNull()
+        .map((row) => row?.value == 'true');
+  }
+
+  /// Marca "Primeros pasos" como completada/descartada (upsert).
+  Future<void> setFirstStepsDismissed(bool dismissed) {
+    return _db.into(_db.userSettings).insertOnConflictUpdate(
+          UserSettingsCompanion.insert(
+            key: _firstStepsKey,
+            value: dismissed.toString(),
+          ),
+        );
+  }
+
   /// ¿El usuario ya vio (o saltó) el tutorial? Para decidir si se muestra al
   /// arrancar. Lectura puntual (no stream): solo se consulta una vez al inicio.
   Future<bool> isTutorialCompleted() async {

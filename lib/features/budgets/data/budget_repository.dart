@@ -40,6 +40,14 @@ class BudgetRepository {
         );
   }
 
+  /// ¿Existe al menos UN presupuesto (de cualquier mes)? Reactivo. Alimenta el
+  /// paso "Ponle tope a una categoría" de la tarjeta "Primeros pasos".
+  Stream<bool> watchHasAnyBudget() {
+    return (_db.select(_db.budgets)..limit(1))
+        .watch()
+        .map((rows) => rows.isNotEmpty);
+  }
+
   /// Estado puntual de una categoría en un mes: su límite, lo gastado (suma de
   /// gastos de la categoría en el mes) y su nombre. `null` si no tiene
   /// presupuesto ese mes. Para el aviso de presupuesto tras registrar un gasto.

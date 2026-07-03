@@ -126,12 +126,21 @@ abstract final class WelcomeTutorial {
     // DOS pasadas: primero qué pasos tienen ancla medible, y la numeración va
     // sobre ESA lista. Si algo queda sin montar, el contador no salta números
     // ("3 de 14" → "7 de 14") ni infla el total, y "¡Listo!" cae en el último
-    // globo que de verdad se muestra (auditoría final L25).
+    // globo que de verdad se muestra (auditoría final L25). Un ancla montada
+    // pero de tamaño CERO (una tarjeta transitoria oculta, como "Primeros
+    // pasos" ya completada) tampoco es enfocable.
+    bool mountable(_Step s) {
+      final key = s.key;
+      if (key == null) return s.navIndex != null && navRect != null;
+      final ctx = key.currentContext;
+      if (ctx == null) return false;
+      final obj = ctx.findRenderObject();
+      return obj is RenderBox && obj.hasSize && obj.size.height > 0;
+    }
+
     final visible = <_Step>[
       for (final s in steps)
-        if ((s.key != null && s.key!.currentContext != null) ||
-            (s.key == null && s.navIndex != null && navRect != null))
-          s,
+        if (mountable(s)) s,
     ];
 
     final targets = <TargetFocus>[];
@@ -191,6 +200,14 @@ abstract final class WelcomeTutorial {
             'créditos restan. El número que importa de un vistazo.',
       ),
       _Step(
+        key: k.firstSteps,
+        align: ContentAlign.bottom,
+        title: 'Primeros pasos',
+        body: 'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
+            'y pon tu primer tope. Todo lo que hagas queda de verdad — al '
+            'marcar los tres, Guaca ya está andando.',
+      ),
+      _Step(
         key: k.addMovimiento,
         align: ContentAlign.top,
         title: 'Registrar es de un toque',
@@ -236,6 +253,14 @@ abstract final class WelcomeTutorial {
         title: 'Tu dinero',
         body: 'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
             'créditos restan. Un solo número honesto.',
+      ),
+      _Step(
+        key: k.firstSteps,
+        align: ContentAlign.bottom,
+        title: 'Primeros pasos',
+        body: 'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
+            'y pon tu primer tope. Todo lo que hagas queda de verdad — al '
+            'marcar los tres, Guaca ya está andando.',
       ),
       _Step(
         key: k.monthFlow,

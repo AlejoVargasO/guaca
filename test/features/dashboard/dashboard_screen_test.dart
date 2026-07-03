@@ -10,6 +10,7 @@ import 'package:guaca/features/budgets/domain/budget_status.dart';
 import 'package:guaca/features/budgets/presentation/budget_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_providers.dart';
 import 'package:guaca/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:guaca/features/dashboard/presentation/widgets/first_steps_card.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
@@ -115,6 +116,13 @@ void main() {
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
           activeRecurringRulesProvider
               .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
+          // La tarjeta de onboarding se despide: estos tests miran lo demás.
+          firstStepsProvider.overrideWithValue(const FirstStepsState(
+              ready: true,
+              dismissed: true,
+              hasAccount: true,
+              hasMovement: true,
+              hasBudget: true)),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),
@@ -161,6 +169,13 @@ void main() {
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
           activeRecurringRulesProvider
               .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
+          // La tarjeta de onboarding se despide: estos tests miran lo demás.
+          firstStepsProvider.overrideWithValue(const FirstStepsState(
+              ready: true,
+              dismissed: true,
+              hasAccount: true,
+              hasMovement: true,
+              hasBudget: true)),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),
@@ -193,6 +208,13 @@ void main() {
               (ref, month) => AsyncValue.data(const <BudgetStatus>[])),
           activeRecurringRulesProvider
               .overrideWith((ref) => Stream.value(const <RecurringRule>[])),
+          // La tarjeta de onboarding se despide: estos tests miran lo demás.
+          firstStepsProvider.overrideWithValue(const FirstStepsState(
+              ready: true,
+              dismissed: true,
+              hasAccount: true,
+              hasMovement: true,
+              hasBudget: true)),
         ],
         child: const MaterialApp(home: DashboardScreen()),
       ),
