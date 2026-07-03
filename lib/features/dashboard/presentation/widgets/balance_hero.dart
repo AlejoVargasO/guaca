@@ -52,16 +52,17 @@ class BalanceHero extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Semantics(
-                label: balanceLoading ? 'Cargando tu dinero' : null,
-                child: Text(
-                  balanceLoading ? '— — —' : total.format(),
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: balanceLoading
-                        ? onContainer.withValues(alpha: 0.55)
-                        : onContainer,
-                  ),
+              // semanticsLabel del propio Text (no un Semantics envolvente):
+              // REEMPLAZA los guiones para el lector en vez de concatenarse
+              // con ellos (review F3).
+              child: Text(
+                balanceLoading ? '— — —' : total.format(),
+                semanticsLabel: balanceLoading ? 'Cargando tu dinero' : null,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: balanceLoading
+                      ? onContainer.withValues(alpha: 0.55)
+                      : onContainer,
                 ),
               ),
             ),

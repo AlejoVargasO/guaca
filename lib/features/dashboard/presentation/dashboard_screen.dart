@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/navigation/home_tab.dart';
 import 'package:guaca/core/tutorial/tutorial_keys.dart';
+import 'package:guaca/features/settings/data/backup_service.dart'
+    show BackupService;
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/widgets/account_form_sheet.dart';
@@ -67,6 +69,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// recordatorios. Accesorio: un fallo no debe afectar la pantalla.
   Future<void> _refreshRecurring() async {
     ref.invalidate(todayProvider);
+    // Con una restauración de respaldo en curso NO se barre: el picker manda
+    // la app a segundo plano y este resume escribiría calendarios/saldos del
+    // mundo viejo sobre los datos recién restaurados (review F3). El propio
+    // flujo de restaurar re-barre al terminar.
+    if (BackupService.restoreInFlight) return;
     try {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);

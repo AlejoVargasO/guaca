@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/core/database/default_categories.dart';
 
 /// Serializa los `DateTime` como ISO8601 legible (`2026-06-22T...`) en vez del
 /// epoch entero opaco que usa Drift por defecto, para que el respaldo JSON sea
@@ -23,6 +24,14 @@ class _ReadableDateSerializer extends ValueSerializer {
       value is DateTime ? value.toIso8601String() : _inner.toJson<T>(value);
 }
 
+/// Error de restauración con mensaje EN ESPAÑOL apto para mostrarse tal cual.
+/// Extiende FormatException para que un llamador genérico lo trate igual, pero
+/// la UI lo distingue: cualquier otra excepción (UTF-8 roto, fecha corrupta)
+/// se muestra con el copy genérico tranquilizador, no en inglés (review F3).
+class RestoreException extends FormatException {
+  const RestoreException(super.message);
+}
+
 /// Resumen de una restauración: cuántas filas entraron por tabla (clave = nombre
 /// SQL). Para el mensaje de éxito de la UI.
 class RestoreSummary {
@@ -40,6 +49,14 @@ class RestoreSummary {
 class BackupService {
   final AppDatabase _db;
   BackupService(this._db);
+
+  /// Candado global: `true` mientras hay una restauración en curso (desde que
+  /// se abre el picker — que manda la app a segundo plano y el RESUME dispara
+  /// los motores — hasta terminar). Los barridos (recurrencias, cuota de
+  /// manejo) lo consultan y se saltan la pasada: escribir calendarios/saldos
+  /// del mundo viejo sobre datos recién restaurados corrompía en silencio
+  /// (review F3). El re-barrido post-restore cubre lo saltado.
+  static bool restoreInFlight = false;
 
   /// CSV legible de los movimientos (fecha, tipo, monto, cuenta, categoría, nota).
   /// Pensado para abrir en Excel/Sheets.
@@ -143,6 +160,67 @@ class BackupService {
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
+  /// Valida un respaldo SIN tocar la base y devuelve sus tablas normalizadas
+  /// (clave = nombre SQL). Lanza [RestoreException] con mensaje mostrable si el
+  /// archivo no sirve — la UI lo llama ANTES del diálogo destructivo, para que
+  /// nadie confirme un reemplazo que va a fallar (review F3).
+  Map<String, List<dynamic>> inspectBackup(String json) {
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(json);
+    } on FormatException {
+      throw const RestoreException(
+          'El archivo no es un respaldo válido de Guaca.');
+    }
+    if (decoded is! Map<String, dynamic> || decoded['app'] != 'guaca') {
+      throw const RestoreException(
+          'El archivo no es un respaldo válido de Guaca.');
+    }
+    final version = decoded['schemaVersion'];
+    if (version is! int) {
+      // Sin versión legible NO es "más nuevo": es un archivo dañado/editado.
+      throw const RestoreException(
+          'El archivo no es un respaldo válido de Guaca.');
+    }
+    if (version > _db.schemaVersion) {
+      throw const RestoreException(
+          'Este respaldo es de una versión más nueva de Guaca. '
+          'Actualiza la app y vuelve a intentarlo.');
+    }
+    // Pre-v12 las tarjetas vivían como CUENTAS (tarjetaCredito) con el signo
+    // invertido: restaurarlas crudas re-introduciría la corrupción de dinero
+    // que la migración 2b arregló (N1/N36-N37). Sin usuarios reales pre-v12,
+    // rechazar es lo honesto (review F3, HIGH).
+    if (version < 12) {
+      throw const RestoreException(
+          'Este respaldo es de una versión demasiado antigua de Guaca y no se '
+          'puede restaurar con seguridad.');
+    }
+
+    // Normaliza claves viejas (camelCase) al nombre SQL actual y valida la
+    // ESTRUCTURA completa: una sección que no sea lista o una fila que no sea
+    // objeto = archivo dañado → se rechaza ANTES de borrar nada (nada de
+    // omitir en silencio y reportar "éxito" con 0 filas — review F3).
+    final data = <String, List<dynamic>>{};
+    decoded.forEach((key, value) {
+      if (key == 'app' || key == 'schemaVersion') return;
+      if (value is! List) {
+        throw RestoreException(
+            'El respaldo está dañado: la sección "$key" no tiene el formato '
+            'esperado.');
+      }
+      for (final row in value) {
+        if (row is! Map<String, dynamic>) {
+          throw RestoreException(
+              'El respaldo está dañado: una fila de "$key" no tiene el '
+              'formato esperado.');
+        }
+      }
+      data[_legacyKeys[key] ?? key] = value;
+    });
+    return data;
+  }
+
   /// Claves de respaldos VIEJOS (antes se enumeraban a mano en camelCase) →
   /// nombre SQL actual. Un respaldo viejo restaura lo que trae.
   static const _legacyKeys = {
@@ -166,27 +244,7 @@ class BackupService {
   ///   conservan, así las FKs cuadran); además difiere la verificación de FKs al
   ///   commit (cinturón y tirantes).
   Future<RestoreSummary> restoreJsonBackup(String json) async {
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(json);
-    } on FormatException {
-      throw const FormatException('El archivo no es un respaldo válido de Guaca.');
-    }
-    if (decoded is! Map<String, dynamic> || decoded['app'] != 'guaca') {
-      throw const FormatException('El archivo no es un respaldo válido de Guaca.');
-    }
-    final version = decoded['schemaVersion'];
-    if (version is! int || version > _db.schemaVersion) {
-      throw const FormatException(
-          'Este respaldo es de una versión más nueva de Guaca. '
-          'Actualiza la app y vuelve a intentarlo.');
-    }
-
-    // Normaliza claves viejas (camelCase) al nombre SQL actual.
-    final data = <String, List<dynamic>>{};
-    decoded.forEach((key, value) {
-      if (value is List) data[_legacyKeys[key] ?? key] = value;
-    });
+    final data = inspectBackup(json);
 
     final s = _ReadableDateSerializer();
     List<Map<String, dynamic>> rows(String table) => [
@@ -221,17 +279,25 @@ class BackupService {
         await _db.delete(table).go();
       }
 
-      // 2) Insertar padres antes que hijos, conservando ids.
+      // 2) Insertar padres antes que hijos, conservando ids. En batch (una
+      // pasada por tabla): miles de movimientos restauran en milisegundos, no
+      // en segundos de un insert awaited por fila (review F3).
       Future<void> restore<D extends Insertable<D>>(
         TableInfo<Table, D> table,
         D Function(Map<String, dynamic>) parse,
       ) async {
-        var n = 0;
-        for (final raw in rows(table.actualTableName)) {
-          await _db.into(table).insert(parse(raw));
-          n++;
+        final List<D> parsed;
+        try {
+          parsed = [for (final raw in rows(table.actualTableName)) parse(raw)];
+        } catch (_) {
+          // Tipos rotos dentro de una fila: mensaje en ESPAÑOL y tranquilizador
+          // (el rollback de la transacción garantiza que es verdad).
+          throw const RestoreException(
+              'No se pudo restaurar. El archivo puede estar dañado; tus datos '
+              'actuales no se tocaron.');
         }
-        counts[table.actualTableName] = n;
+        await _db.batch((b) => b.insertAll(table, parsed));
+        counts[table.actualTableName] = parsed.length;
       }
 
       await restore(_db.categories, (m) => Category.fromJson(m, serializer: s));
@@ -261,6 +327,40 @@ class BackupService {
           (m) => NetWorthSnapshot.fromJson(m, serializer: s));
       await restore(
           _db.creditPayments, (m) => CreditPayment.fromJson(m, serializer: s));
+
+      // Un respaldo v12–v15 no trae la categoría "Comisiones y cargos" ni la
+      // tasa del 4×1000 (los seeds de beforeOpen solo corren con tablas
+      // VACÍAS, y aquí acaban de llenarse): se re-siembran idempotentes, igual
+      // que sus migraciones v15/v16 — sin esto la cuota de manejo caía "sin
+      // clasificar" y el 4×1000 quedaba apagado en silencio (review F3, HIGH).
+      final fee =
+          kDefaultCategories.firstWhere((c) => c.name == kFeeCategoryName);
+      final feeRows = await _db.customSelect(
+        'SELECT id FROM categories WHERE name = ? AND kind = ?',
+        variables: [Variable(fee.name), Variable(fee.kind.name)],
+      ).get();
+      if (feeRows.isEmpty) {
+        await _db.customStatement(
+          'INSERT INTO categories '
+          '(name, kind, icon, color, bucket, is_default, archived, sort_order) '
+          'VALUES (?, ?, ?, ?, ?, 1, 0, '
+          '(SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))',
+          [fee.name, fee.kind.name, fee.icon, fee.color, fee.bucket?.name],
+        );
+      }
+      final hasGmf = await _db.customSelect(
+        "SELECT key FROM financial_parameters WHERE key = 'gmf.rate'",
+      ).get();
+      if (hasGmf.isEmpty) {
+        await _db.into(_db.financialParameters).insert(
+              FinancialParametersCompanion.insert(
+                key: 'gmf.rate',
+                effectiveFrom: DateTime(2026, 1, 1),
+                value: 0.004,
+                label: const Value('4×1000 (GMF)'),
+              ),
+            );
+      }
     });
     return RestoreSummary(counts);
   }

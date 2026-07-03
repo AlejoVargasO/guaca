@@ -272,7 +272,7 @@ abstract final class WelcomeTutorial {
         key: k.reportsButton,
         align: ContentAlign.bottom,
         title: 'Reportes',
-        body: 'Gráficos: tu **patrimonio mes a mes** (si vas subiendo o bajando), '
+        body: 'Gráficos: tu patrimonio mes a mes (si vas subiendo o bajando), '
             'en qué se va tu plata, tu flujo de varios meses y el avance de tus '
             'deudas. Y caza posibles suscripciones que pagas cada mes, por si '
             'ya no las usas.',
@@ -322,9 +322,10 @@ abstract final class WelcomeTutorial {
         key: k.settingsButton,
         align: ContentAlign.bottom,
         title: 'Ajustes y este tour',
-        body: 'Aquí editas la usura/UVT, exportas y RESTAURAS tu respaldo (para '
+        body: 'Aquí editas la usura/UVT, exportas y restauras tu respaldo (para '
             'cambiar de teléfono sin perder nada), bloqueas la app con tu '
-            'huella y puedes repetir este tutorial cuando quieras.',
+            'huella o el PIN del teléfono, y puedes repetir este tutorial '
+            'cuando quieras.',
       ),
     ];
   }

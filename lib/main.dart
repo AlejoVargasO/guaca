@@ -12,6 +12,7 @@ import 'core/router/app_router.dart';
 import 'core/security/app_lock.dart';
 import 'core/theme/app_theme.dart';
 import 'features/recurring/presentation/recurring_providers.dart';
+import 'features/settings/data/backup_service.dart' show BackupService;
 
 void main() {
   // Captura central de errores no atrapados (build, gestos, futures) para que un
@@ -70,6 +71,9 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
       }
       // Motor de recurrencias: auto-registra lo vencido y (re)agenda los
       // recordatorios. Accesorio: un fallo aquí NO debe romper el arranque.
+      // (Guard de restauración: no aplica en el boot — la app arranca sin
+      // restore en vuelo — pero se respeta por simetría con el resume.)
+      if (BackupService.restoreInFlight) return;
       try {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);

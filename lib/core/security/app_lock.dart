@@ -49,7 +49,9 @@ final appLockEnabledProvider = StreamProvider<bool>((ref) {
 });
 
 /// ¿El equipo soporta autenticación? (para habilitar el toggle de Ajustes).
-final appLockSupportedProvider = FutureProvider<bool>((ref) {
+/// `autoDispose`: se re-consulta al reentrar a Ajustes — si el usuario registra
+/// una huella con la app abierta, no queda cacheado un "no" para siempre.
+final appLockSupportedProvider = FutureProvider.autoDispose<bool>((ref) {
   return ref.watch(appLockServiceProvider).isSupported();
 });
 
@@ -57,6 +59,13 @@ final appLockSupportedProvider = FutureProvider<bool>((ref) {
 /// MaterialApp). Con el bloqueo activado, cubre el contenido al arrancar y al
 /// volver de segundo plano hasta que el sistema autentique. Calmada: pantalla
 /// verde de marca con un botón; la autenticación se dispara sola al aparecer.
+///
+/// Limitación conocida y aceptada (modelo de amenaza = fisgón casual): la
+/// MINIATURA del conmutador de apps muestra el último frame renderizado antes
+/// de pausar (Flutter no produce un frame nuevo al pausar), así que los saldos
+/// pueden verse ahí. Cerrarlo del todo exige FLAG_SECURE (MethodChannel
+/// nativo), que además bloquearía las capturas de pantalla del usuario —
+/// diferido a propósito.
 class AppLockGate extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -71,6 +80,12 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   /// null = aún no decidimos (esperando saber si el bloqueo está activado).
   bool? _locked;
   bool _authInFlight = false;
+
+  /// Ya se disparó el prompt automático de ESTE ciclo de bloqueo. Evita el
+  /// bucle conocido de local_auth en Android: cancelar el BiometricPrompt
+  /// produce inactive→resumed, y un resumed→prompt ingenuo lo re-mostraría al
+  /// instante (review F3).
+  bool _autoPrompted = false;
 
   @override
   void initState() {
@@ -91,7 +106,19 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     // propio diálogo biométrico y bloquearía en falso.
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       final enabled = ref.read(appLockEnabledProvider).value ?? false;
-      if (enabled && _locked == false) setState(() => _locked = true);
+      if (enabled && _locked == false) {
+        _autoPrompted = false; // el próximo resume puede auto-preguntar
+        setState(() => _locked = true);
+      }
+    }
+    // Al VOLVER, la autenticación se dispara sola (igual que en frío): el
+    // camino más frecuente no debe exigir un toque extra. _autoPrompted evita
+    // re-mostrar un prompt que el usuario acaba de cancelar (review F3).
+    if (state == AppLifecycleState.resumed &&
+        _locked == true &&
+        !_autoPrompted) {
+      _autoPrompted = true;
+      _unlock();
     }
   }
 
@@ -101,9 +128,14 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     try {
       final service = ref.read(appLockServiceProvider);
       // Si el equipo YA no puede autenticar (quitaron la huella y el PIN), no
-      // dejamos al usuario afuera de SUS datos para siempre: se abre y el
-      // toggle de Ajustes quedará deshabilitado.
+      // dejamos al usuario afuera de SUS datos para siempre: se abre y además
+      // se APAGA el ajuste (auto-saneo: sin esto, cada arranque parpadeaba la
+      // pantalla verde para siempre — review F3). Re-activarlo exigirá
+      // autenticarse de nuevo, como siempre.
       if (!await service.isSupported()) {
+        try {
+          await ref.read(settingsRepositoryProvider).setAppLock(false);
+        } catch (_) {}
         if (mounted) setState(() => _locked = false);
         return;
       }
@@ -126,13 +158,19 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     }
     final enabled = enabledAsync.value ?? false;
     if (!enabled) {
-      _locked = null; // si lo re-activan, vuelve a decidir desde cero
+      // OJO: false, no null. Si el bloqueo se ACTIVA en caliente (toggle de
+      // Ajustes o un respaldo restaurado que lo traiga), la sesión ya está
+      // desbloqueada: no se pide un SEGUNDO prompt ni se tapa la pantalla —
+      // el bloqueo aplica desde el próximo paso a segundo plano (review F3).
+      _locked = false;
       return widget.child;
     }
 
-    // Primer build con bloqueo activo: arranca bloqueado y pide autenticación.
+    // Primer build con bloqueo activo (arranque en frío): arranca bloqueado y
+    // pide autenticación sola.
     if (_locked == null) {
       _locked = true;
+      _autoPrompted = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
     }
     if (_locked == false) return widget.child;
@@ -153,35 +191,42 @@ class _LockScreen extends StatelessWidget {
       backgroundColor: green,
       body: SafeArea(
         child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.lock_outline, size: 56, color: Colors.white70),
-              const SizedBox(height: 16),
-              Text(
-                'Guaca está bloqueada',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: Colors.white),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Tus datos son tuyos: desbloquea con tu huella\no el PIN del teléfono.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: green,
+          child: Padding(
+            // Con fuente accesible escalada, el texto no debe pegar al borde.
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.lock_outline, size: 56, color: Colors.white70),
+                const SizedBox(height: 16),
+                Text(
+                  'Guaca está bloqueada',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(color: Colors.white),
                 ),
-                onPressed: onUnlock,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Desbloquear'),
-              ),
-            ],
+                const SizedBox(height: 8),
+                // Blanco puro (AA 5.85:1 sobre el verde; white70 daba 3.7:1) y
+                // sin salto de línea forzado (pelea con el wrap accesible).
+                const Text(
+                  'Tus datos son tuyos: desbloquea con tu huella o el PIN del teléfono.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white),
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: green,
+                  ),
+                  onPressed: onUnlock,
+                  // Neutral: el desbloqueo también acepta PIN/patrón/cara.
+                  icon: const Icon(Icons.lock_open),
+                  label: const Text('Desbloquear'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

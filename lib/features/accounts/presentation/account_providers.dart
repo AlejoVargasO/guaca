@@ -47,10 +47,12 @@ final totalBalanceProvider = Provider<Money>((ref) {
 
 /// ¿Ya cargaron las TRES fuentes de "Tu dinero"? Mientras alguna falte, el
 /// total sería un **parcial inflado** (p. ej. cuentas sin las deudas) — la UI
-/// debe mostrar carga, no un número falso (diferido de N36/N37 E4; el snapshot
-/// de patrimonio ya esperaba con esta misma condición).
+/// debe mostrar carga, no un número falso (diferido de N36/N37 E4).
 /// "Resuelta" incluye error: un stream caído usa su fallback (lista vacía) —
 /// quedarse en "cargando" para siempre sería peor que el número degradado.
+/// OJO: el grabador de patrimonio (`recordableNetWorthProvider`) es a propósito
+/// MÁS estricto (`hasValue`): un número degradado por un stream en error se
+/// puede MOSTRAR, pero nunca se PERSISTE en la curva mensual (review F3).
 final totalBalanceReadyProvider = Provider<bool>((ref) =>
     !ref.watch(accountsProvider).isLoading &&
     !ref.watch(creditsProvider).isLoading &&

@@ -242,6 +242,46 @@ void main() {
       expect((await db.select(db.accounts).get()).length, 1);
     });
 
+    test('rechaza un respaldo pre-v12 (tarjetas vivían como cuentas)', () async {
+      // Restaurar crudo re-introduciría la semántica de signo rota (N1).
+      final json = jsonEncode(
+          {'app': 'guaca', 'schemaVersion': 11, 'accounts': <Object>[]});
+      await expectLater(service.restoreJsonBackup(json), throwsFormatException);
+    });
+
+    test('una sección con formato inesperado se rechaza SIN borrar nada',
+        () async {
+      await db.into(db.accounts).insert(AccountsCompanion.insert(
+          name: 'Intacta2', type: AccountType.efectivo));
+      final json = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': db.schemaVersion,
+        'transactions': {'no': 'es una lista'},
+      });
+      await expectLater(service.restoreJsonBackup(json), throwsFormatException);
+      expect((await db.select(db.accounts).get()).length, 1);
+    });
+
+    test('a un respaldo v12–v15 se le re-siembran la categoría de cargos y gmf.rate',
+        () async {
+      final json = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': 12,
+        'accounts': <Object>[],
+        'categories': <Object>[],
+        'financialParameters': <Object>[],
+      });
+      await service.restoreJsonBackup(json);
+      final fee = await (db.select(db.categories)
+            ..where((c) => c.name.equals('Comisiones y cargos')))
+          .get();
+      expect(fee.length, 1);
+      final gmf = await (db.select(db.financialParameters)
+            ..where((p) => p.key.equals('gmf.rate')))
+          .get();
+      expect(gmf.single.value, 0.004);
+    });
+
     test('rechaza un archivo que no es de Guaca', () async {
       await expectLater(
           service.restoreJsonBackup('{"app":"otra"}'), throwsFormatException);

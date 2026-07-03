@@ -13,8 +13,10 @@ import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/categories/presentation/category_management_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
+import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/reports/domain/bucket_breakdown.dart';
 import 'package:guaca/features/reports/presentation/reports_providers.dart';
+import 'package:guaca/features/settings/data/backup_service.dart';
 import 'package:guaca/features/settings/presentation/settings_providers.dart';
 
 /// Pantalla de Ajustes: un hogar para el ingreso manual, las tasas de referencia
@@ -125,20 +127,26 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => CategoryManagementScreen.open(context),
           ),
-          // Bloqueo de la app (huella/cara o PIN del sistema). Si el equipo no
-          // puede autenticar, el toggle queda deshabilitado con el porqué.
+          // Bloqueo de la app (huella/cara o PIN del sistema). Tres estados de
+          // soporte: comprobando (sin afirmar en falso), soportado, y sin
+          // soporte — donde APAGAR sigue permitido para no dejar un bloqueo
+          // atascado en la BD (review F3).
           Builder(builder: (context) {
-            final supported =
-                ref.watch(appLockSupportedProvider).value ?? false;
+            final supported = ref.watch(appLockSupportedProvider).value;
             final enabled = ref.watch(appLockEnabledProvider).value ?? false;
+            final subtitle = switch (supported) {
+              null => 'Comprobando…',
+              true => 'Pide tu huella o el PIN del teléfono al abrir',
+              false => enabled
+                  ? 'Tu teléfono ya no puede autenticar: apaga el bloqueo'
+                  : 'Tu teléfono no tiene huella ni PIN configurado',
+            };
             return SwitchListTile(
               secondary: const Icon(Icons.fingerprint),
               title: const Text('Bloquear la app'),
-              subtitle: Text(supported
-                  ? 'Pide tu huella o el PIN del teléfono al abrir'
-                  : 'Tu teléfono no tiene huella ni PIN configurado'),
-              value: enabled && supported,
-              onChanged: supported
+              subtitle: Text(subtitle),
+              value: enabled,
+              onChanged: (supported == true || enabled)
                   ? (v) => _toggleAppLock(context, ref, v)
                   : null,
             );
@@ -279,53 +287,110 @@ class SettingsScreen extends ConsumerWidget {
     await ref.read(settingsRepositoryProvider).setAppLock(enable);
   }
 
-  /// Restaurar un respaldo (N19): elegir archivo → confirmar (REEMPLAZA todo)
-  /// → restaurar atómico. Si el archivo es inválido o algo falla, los datos
-  /// actuales quedan intactos (la transacción hace rollback) y se avisa.
+  /// Restaurar un respaldo (N19): elegir archivo → VALIDAR → confirmar
+  /// (REEMPLAZA todo) → restaurar atómico → re-barrer motores/recordatorios
+  /// sobre el mundo nuevo. Si el archivo es inválido o algo falla, los datos
+  /// actuales quedan intactos (rollback) y se avisa en español.
   Future<void> _restoreJson(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    final file = await fs.openFile(acceptedTypeGroups: const [
-      fs.XTypeGroup(label: 'Respaldo de Guaca', extensions: ['json']),
-    ]);
-    if (file == null || !context.mounted) return;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Restaurar este respaldo?'),
-        content: const Text(
-            'Se REEMPLAZAN todos los datos actuales de Guaca por los del '
-            'archivo (cuentas, movimientos, deudas, metas, ajustes). Esta '
-            'acción no se puede deshacer.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Restaurar'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-
+    final service = ref.read(backupServiceProvider);
+    // Candado: el picker manda la app a segundo plano y el resume dispara los
+    // barridos (recurrencias/cuota de manejo); no deben correr mientras un
+    // restore esté en curso (review F3). Se libera pase lo que pase.
+    BackupService.restoreInFlight = true;
     try {
+      final file = await fs.openFile(acceptedTypeGroups: const [
+        fs.XTypeGroup(label: 'Respaldo de Guaca', extensions: ['json']),
+      ]);
+      if (file == null || !context.mounted) return;
       final content = await file.readAsString();
-      final summary =
-          await ref.read(backupServiceProvider).restoreJsonBackup(content);
+
+      // Valida ANTES del diálogo destructivo: nadie debe confirmar un
+      // reemplazo que va a fallar; y el diálogo dice qué trae el archivo.
+      final data = service.inspectBackup(content);
+      final txCount = (data['transactions'] ?? const []).length;
+      final accCount = (data['accounts'] ?? const []).length;
+      if (!context.mounted) return;
+
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('¿Restaurar este respaldo?'),
+          content: Text(
+              'El archivo trae $accCount cuentas y $txCount movimientos. '
+              'Se REEMPLAZAN todos los datos actuales de Guaca. Esta acción '
+              'no se puede deshacer.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Restaurar'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+
+      // Modal de progreso no descartable: operación grande de una sola vía
+      // (bloquea de paso un segundo toque en "Restaurar").
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        useRootNavigator: true,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('Restaurando tu respaldo…')),
+            ]),
+          ),
+        ),
+      );
+      final RestoreSummary summary;
+      try {
+        summary = await service.restoreJsonBackup(content);
+      } finally {
+        if (context.mounted) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
+
+      // Re-barrido sobre el mundo NUEVO: materializa recurrencias/cuotas del
+      // respaldo y reagenda recordatorios (cancelAllPending mata los avisos
+      // huérfanos del estado viejo). Accesorio: un fallo aquí no convierte en
+      // error un restore que sí quedó (review F3).
+      try {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        await ref
+            .read(recurringEngineServiceProvider)
+            .runDueAutoRegistrations(today: today);
+        await ref.read(cardFeeServiceProvider).chargeDueCardFees(today: today);
+        await ref
+            .read(paymentReminderServiceProvider)
+            .refreshSchedule(now: DateTime.now());
+      } catch (_) {
+        // El restore quedó bien; el barrido se repite en el próximo resume.
+      }
+
       messenger.showSnackBar(SnackBar(
         content: Text('Respaldo restaurado: ${summary.transactions} '
             'movimientos y ${summary.accounts} cuentas.'),
       ));
-    } on FormatException catch (e) {
+    } on RestoreException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(
         content: Text('No se pudo restaurar. El archivo puede estar dañado; '
             'tus datos actuales no se tocaron.'),
       ));
+    } finally {
+      BackupService.restoreInFlight = false;
     }
   }
 
