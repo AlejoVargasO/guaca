@@ -15,13 +15,23 @@ class RecurringRuleRepository {
 
   RecurringRuleRepository(this._db);
 
-  /// Reglas activas, de la más próxima a vencer a la más lejana. Reactivo
-  /// (alimenta la pantalla de gestión y el resumen del Dashboard).
+  /// Reglas activas cuya cuenta NO esté archivada, de la más próxima a vencer
+  /// a la más lejana. Reactivo (alimenta el resumen del Dashboard y los
+  /// recordatorios). El filtro de archivado es el mismo de `dueAutoRegister`:
+  /// una regla de cuenta archivada no debe contar como pendiente, inflar la
+  /// previsión ni agendar recordatorios (auditoría final M8) — sigue visible
+  /// en la pantalla de gestión vía [watchAllRules] para editarla/reasignarla.
   Stream<List<RecurringRule>> watchActiveRules() {
-    return (_db.select(_db.recurringRules)
-          ..where((r) => r.isActive.equals(true))
-          ..orderBy([(r) => OrderingTerm.asc(r.nextDueDate)]))
-        .watch();
+    final query = _db.select(_db.recurringRules).join([
+      innerJoin(
+        _db.accounts,
+        _db.accounts.id.equalsExp(_db.recurringRules.accountId),
+      ),
+    ])
+      ..where(_db.recurringRules.isActive.equals(true) &
+          _db.accounts.archived.equals(false))
+      ..orderBy([OrderingTerm.asc(_db.recurringRules.nextDueDate)]);
+    return query.map((row) => row.readTable(_db.recurringRules)).watch();
   }
 
   /// Todas las reglas (activas e inactivas), para la pantalla de gestión.
@@ -36,17 +46,25 @@ class RecurringRuleRepository {
         .watch();
   }
 
-  /// Reglas activas ya vencidas a [today] (medianoche): `nextDueDate <= today`.
+  /// Reglas activas ya vencidas a [today] (medianoche): `nextDueDate <= today`,
+  /// excluyendo cuentas archivadas (mismo criterio que [watchActiveRules]).
   /// Insumo del resumen "pendientes" del Dashboard y del proveedor diario.
   Future<List<RecurringRule>> dueAsOf(DateTime today) {
     final cutoff = DateTime(today.year, today.month, today.day);
-    return (_db.select(_db.recurringRules)
-          ..where((r) =>
-              r.isActive.equals(true) &
-              r.nextDueDate.isSmallerOrEqualValue(cutoff) &
-              // No vencida si su vencimiento ya pasó la fecha de fin.
-              (r.endDate.isNull() | r.nextDueDate.isSmallerOrEqual(r.endDate))))
-        .get();
+    final query = _db.select(_db.recurringRules).join([
+      innerJoin(
+        _db.accounts,
+        _db.accounts.id.equalsExp(_db.recurringRules.accountId),
+      ),
+    ])
+      ..where(_db.recurringRules.isActive.equals(true) &
+          _db.recurringRules.nextDueDate.isSmallerOrEqualValue(cutoff) &
+          // No vencida si su vencimiento ya pasó la fecha de fin.
+          (_db.recurringRules.endDate.isNull() |
+              _db.recurringRules.nextDueDate
+                  .isSmallerOrEqual(_db.recurringRules.endDate)) &
+          _db.accounts.archived.equals(false));
+    return query.map((row) => row.readTable(_db.recurringRules)).get();
   }
 
   /// Reglas vencidas en modo **auto-registro**, cuya cuenta NO esté archivada
@@ -87,6 +105,11 @@ class RecurringRuleRepository {
     bool autoRegister = false,
   }) {
     final start = DateTime(startDate.year, startDate.month, startDate.day);
+    // Mismo guard `pastEnd` de updateRule: una regla cuyo inicio ya supera la
+    // fecha de fin nace pausada (si no, quedaría un zombi que muestra
+    // vencimiento y botón de confirmar pero jamás crea movimiento).
+    final pastEnd = endDate != null &&
+        start.isAfter(DateTime(endDate.year, endDate.month, endDate.day));
     return _db.into(_db.recurringRules).insert(
           RecurringRulesCompanion.insert(
             name: name,
@@ -100,6 +123,7 @@ class RecurringRuleRepository {
             endDate: Value(endDate),
             autoRegister: Value(autoRegister),
             nextDueDate: start,
+            isActive: Value(!pastEnd),
           ),
         );
   }
@@ -121,15 +145,34 @@ class RecurringRuleRepository {
     required bool isActive,
     required bool autoRegister,
     DateTime? nextDueDate,
-  }) {
+  }) async {
     final start = DateTime(startDate.year, startDate.month, startDate.day);
-    final effectiveNext = nextDueDate ?? start;
+    var effectiveNext = nextDueDate ?? start;
+    if (nextDueDate == null) {
+      // Defensa contra el re-fechado al pasado (auditoría final H4): si la
+      // regla ya ejecutó ocurrencias, un caller que no pase el calendario vivo
+      // no debe retroceder el próximo vencimiento a antes de la última
+      // ejecución — el motor re-materializaría ocurrencias YA registradas
+      // (dinero duplicado). Se clampa al primer vencimiento posterior.
+      final current = await (_db.select(_db.recurringRules)
+            ..where((r) => r.id.equals(id)))
+          .getSingleOrNull();
+      final lastExecuted = current?.lastExecutedDate;
+      if (lastExecuted != null && !effectiveNext.isAfter(lastExecuted)) {
+        effectiveNext = advancePastDate(
+          frequency: frequency,
+          dayOfMonth: dayOfMonth,
+          from: effectiveNext,
+          after: lastExecuted,
+        );
+      }
+    }
     // Si el (nuevo) próximo vencimiento ya supera la fecha de fin, la regla queda
     // fuera de rango → se desactiva (no debe volver a vencer ni generar avisos).
     final pastEnd = endDate != null &&
         effectiveNext
             .isAfter(DateTime(endDate.year, endDate.month, endDate.day));
-    return (_db.update(_db.recurringRules)..where((r) => r.id.equals(id))).write(
+    await (_db.update(_db.recurringRules)..where((r) => r.id.equals(id))).write(
       RecurringRulesCompanion(
         name: Value(name),
         type: Value(type),
@@ -167,11 +210,16 @@ class RecurringRuleRepository {
   /// generar movimientos atrasados). Desactiva la regla si el nuevo vencimiento
   /// supera `endDate`. Atómico.
   ///
+  /// Concurrencia optimista: solo escribe si el `nextDueDate` guardado sigue
+  /// siendo el de [rule]. Devuelve las filas afectadas — **0 significa que otra
+  /// confirmación ya avanzó la regla** (doble tap, carrera con el motor) y el
+  /// caller NO debe crear el movimiento (auditoría final H3).
+  ///
   /// IMPORTANTE: NO crea el movimiento; quien llama (el motor o la UI de
   /// confirmación) crea la `Transaction` vía `TransactionRepository` y luego
   /// invoca esto. El orden recomendado es avanzar la regla y después crear el
   /// movimiento, para que un fallo intermedio no duplique el registro.
-  Future<void> markExecuted(RecurringRule rule, {required DateTime today}) {
+  Future<int> markExecuted(RecurringRule rule, {required DateTime today}) {
     final next = advancePastDate(
       frequency: rule.frequency,
       dayOfMonth: rule.dayOfMonth,
@@ -179,7 +227,10 @@ class RecurringRuleRepository {
       after: today,
     );
     final deactivate = rule.endDate != null && next.isAfter(rule.endDate!);
-    return (_db.update(_db.recurringRules)..where((r) => r.id.equals(rule.id)))
+    return (_db.update(_db.recurringRules)
+          ..where((r) =>
+              r.id.equals(rule.id) &
+              r.nextDueDate.equals(rule.nextDueDate)))
         .write(
       RecurringRulesCompanion(
         lastExecutedDate: Value(rule.nextDueDate),

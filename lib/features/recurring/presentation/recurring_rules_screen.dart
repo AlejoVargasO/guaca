@@ -5,6 +5,8 @@ import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/theme/app_colors.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
+import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/recurring/data/recurring_engine_service.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/recurring/presentation/widgets/recurring_rule_form_sheet.dart';
 
@@ -58,12 +60,23 @@ class RecurringRulesScreen extends ConsumerWidget {
   }
 }
 
-class _RuleTile extends ConsumerWidget {
+class _RuleTile extends ConsumerStatefulWidget {
   final RecurringRule rule;
   const _RuleTile({required this.rule});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RuleTile> createState() => _RuleTileState();
+}
+
+class _RuleTileState extends ConsumerState<_RuleTile> {
+  /// Guard de doble-tap: "Sí, registrar" crea dinero real y sin esto un
+  /// segundo tap en la ventana del await registraba el movimiento dos veces
+  /// (mismo patrón `_saving` de los form sheets; auditoría final H3).
+  bool _confirming = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final rule = widget.rule;
     final theme = Theme.of(context);
     final today = ref.watch(todayProvider);
     final isIncome = rule.type == TransactionType.income;
@@ -73,14 +86,29 @@ class _RuleTile extends ConsumerWidget {
     final dueDate = DateTime(
         rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
     final isDue = rule.isActive && !dueDate.isAfter(today);
+    // ¿La cuenta de la regla está archivada? Registrar sobre ella movería
+    // dinero invisible (auditoría final M8): se marca el tile y se oculta el
+    // botón de confirmar; la regla sigue editable para reasignarla.
+    final allAccounts = ref.watch(allAccountsProvider).value;
+    final accountMatches =
+        (allAccounts ?? const <Account>[]).where((a) => a.id == rule.accountId);
+    final accountArchived =
+        accountMatches.isNotEmpty && accountMatches.first.archived;
+    // Fuera de rango: el vencimiento mostrado ya superó la fecha de fin — el
+    // motor jamás la registraría, así que tampoco se ofrece confirmarla.
+    final end = rule.endDate;
+    final withinEnd = end == null ||
+        !dueDate.isAfter(DateTime(end.year, end.month, end.day));
     // Solo las reglas en modo recordatorio se confirman a mano; las automáticas
     // se registran solas al abrir la app.
-    final canConfirm = isDue && !rule.autoRegister;
+    final canConfirm =
+        isDue && !rule.autoRegister && withinEnd && !accountArchived;
 
     final parts = <String>[
       frequencyLabel(rule.frequency),
       'próx. ${MaterialLocalizations.of(context).formatMediumDate(rule.nextDueDate)}',
       rule.autoRegister ? 'Automático' : 'Recordatorio',
+      if (accountArchived) 'cuenta archivada',
     ];
 
     return Card(
@@ -110,15 +138,16 @@ class _RuleTile extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '¿Ya lo pagaste?',
+                      isIncome ? '¿Ya lo recibiste?' : '¿Ya lo pagaste?',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
                   FilledButton.tonal(
-                    onPressed: () => _confirm(context, ref),
-                    child: const Text('Sí, registrar'),
+                    onPressed: _confirming ? null : _confirm,
+                    child: Text(
+                        _confirming ? 'Registrando…' : 'Sí, registrar'),
                   ),
                 ],
               ),
@@ -128,11 +157,14 @@ class _RuleTile extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirm() async {
+    if (_confirming) return;
+    setState(() => _confirming = true);
+    final rule = widget.rule;
     final messenger = ScaffoldMessenger.of(context);
     final today = ref.read(todayProvider);
     try {
-      await ref
+      final result = await ref
           .read(recurringEngineServiceProvider)
           .registerOnce(rule, today: today);
       // Reagenda el recordatorio al nuevo vencimiento (accesorio).
@@ -141,13 +173,23 @@ class _RuleTile extends ConsumerWidget {
             .read(paymentReminderServiceProvider)
             .refreshSchedule(now: DateTime.now());
       } catch (_) {}
-      messenger.showSnackBar(
-        SnackBar(content: Text('Registrado: ${rule.name}')),
-      );
+      final message = switch (result) {
+        RegisterOnceResult.created => 'Registrado: ${rule.name}',
+        RegisterOnceResult.alreadyExecuted =>
+          'Este pago ya estaba registrado.',
+        RegisterOnceResult.pastEndDate =>
+          'Este pago fijo ya pasó su fecha de fin; quedó pausado.',
+        RegisterOnceResult.accountArchived =>
+          'La cuenta de este pago fijo está archivada. Edítalo para '
+              'cambiarla, o desarchiva la cuenta.',
+      };
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('No se pudo registrar. Inténtalo de nuevo.')),
       );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
+import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/recurring/domain/recurrence_schedule.dart';
 
 /// Hora del día (local, America/Bogotá) a la que llegan los recordatorios.
@@ -99,13 +100,24 @@ List<PlannedReminder> planReminders({
 
   for (final r in rules) {
     if (r.autoRegister) continue;
-    final at = DateTime(
-        r.nextDueDate.year, r.nextDueDate.month, r.nextDueDate.day, reminderHour);
+    final due = DateTime(
+        r.nextDueDate.year, r.nextDueDate.month, r.nextDueDate.day);
+    // Fuera de rango (vencimiento pasado la fecha de fin): jamás va a
+    // registrarse → tampoco se recuerda (misma condición que `dueAsOf`).
+    final end = r.endDate;
+    if (end != null && due.isAfter(DateTime(end.year, end.month, end.day))) {
+      continue;
+    }
+    final at = DateTime(due.year, due.month, due.day, reminderHour);
     if (!at.isAfter(now)) continue;
+    // Un ingreso (nómina) no se "paga": el copy bifurca por tipo.
+    final isIncome = r.type == TransactionType.income;
     out.add(PlannedReminder(
       key: 'rule:${r.id}',
-      title: '¿Ya pagaste ${r.name}?',
-      body: 'Tienes este pago programado para hoy.',
+      title: isIncome ? '¿Ya recibiste ${r.name}?' : '¿Ya pagaste ${r.name}?',
+      body: isIncome
+          ? 'Tienes este ingreso programado para hoy.'
+          : 'Tienes este pago programado para hoy.',
       at: at,
     ));
   }

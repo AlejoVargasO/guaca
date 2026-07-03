@@ -9,6 +9,7 @@ import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
+import 'package:guaca/features/recurring/domain/recurrence_schedule.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 
 /// Etiqueta legible de cada frecuencia para el desplegable.
@@ -89,6 +90,9 @@ class _RecurringRuleFormSheetState
     super.dispose();
   }
 
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   /// Cuenta saneada: la elegida si sigue en la lista; si no, la primera (o null).
   int? _resolveAccountId(List<Account> accounts) =>
       accounts.any((a) => a.id == _accountId)
@@ -98,10 +102,13 @@ class _RecurringRuleFormSheetState
   Future<void> _pickDate({required bool isStart}) async {
     final now = DateTime.now();
     final base = isStart ? _startDate : (_endDate ?? _startDate);
+    // La fecha de fin no puede ser anterior al inicio (una regla con fin <
+    // inicio queda zombi: muestra vencimiento pero jamás registra nada).
+    final firstDate = isStart ? DateTime(2015) : _startDate;
     final picked = await showDatePicker(
       context: context,
-      initialDate: base,
-      firstDate: DateTime(2015),
+      initialDate: base.isBefore(firstDate) ? firstDate : base,
+      firstDate: firstDate,
       lastDate: DateTime(now.year + 6),
     );
     if (picked != null) {
@@ -132,8 +139,36 @@ class _RecurringRuleFormSheetState
 
     try {
       if (widget.isEditing) {
+        final r = widget.rule!;
+        // Si el usuario NO tocó el calendario (el caso común: corregir el
+        // monto porque Netflix subió de precio), se preserva el `nextDueDate`
+        // vivo: recalcularlo desde `startDate` lo mandaba meses al pasado y el
+        // motor re-materializaba TODAS las ocurrencias ya registradas (dinero
+        // duplicado — auditoría final H4). Si el calendario SÍ cambió, el
+        // próximo vencimiento es la primera ocurrencia >= hoy (nunca en el
+        // pasado).
+        final calendarUnchanged = _sameDay(_startDate, r.startDate) &&
+            _frequency == r.frequency &&
+            dayOfMonth == r.dayOfMonth;
+        final DateTime nextDueDate;
+        if (calendarUnchanged) {
+          nextDueDate = r.nextDueDate;
+        } else {
+          final now = DateTime.now();
+          final todayMidnight = DateTime(now.year, now.month, now.day);
+          final start =
+              DateTime(_startDate.year, _startDate.month, _startDate.day);
+          nextDueDate = start.isBefore(todayMidnight)
+              ? advancePastDate(
+                  frequency: _frequency,
+                  dayOfMonth: dayOfMonth,
+                  from: start,
+                  after: todayMidnight.subtract(const Duration(days: 1)),
+                )
+              : start;
+        }
         await repo.updateRule(
-          id: widget.rule!.id,
+          id: r.id,
           name: name,
           type: _type,
           amount: amount,
@@ -145,6 +180,7 @@ class _RecurringRuleFormSheetState
           endDate: _endDate,
           isActive: _isActive,
           autoRegister: _autoRegister,
+          nextDueDate: nextDueDate,
         );
       } else {
         await repo.createRule(

@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -202,6 +203,55 @@ void main() {
     expect(planned.length, 1);
     expect(planned.single.key, 'rule:1');
     expect(planned.single.at, DateTime(2026, 6, 30, 9));
+  });
+
+  test('regla de INGRESO en modo recordatorio usa copy de ingreso', () async {
+    final accId = await makeAccount();
+    await rules.createRule(
+      name: 'Nómina',
+      type: TransactionType.income,
+      amount: 3000000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 30,
+      startDate: DateTime(2026, 6, 30),
+    );
+    final planned = planReminders(
+      credits: await activeCredits(),
+      rules: await activeRules(),
+      now: DateTime(2026, 6, 1, 8),
+    );
+    // Un ingreso no se "paga": '¿Ya pagaste Nómina?' preguntaba si el usuario
+    // pagó su propio sueldo (auditoría final L30).
+    expect(planned.single.title, '¿Ya recibiste Nómina?');
+    expect(planned.single.body, contains('ingreso'));
+  });
+
+  test('regla con vencimiento pasada su fecha de fin NO se agenda', () async {
+    final accId = await makeAccount();
+    final id = await rules.createRule(
+      name: 'Plan viejo',
+      type: TransactionType.expense,
+      amount: 50000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 30,
+      startDate: DateTime(2026, 6, 30),
+      endDate: DateTime(2026, 7, 31),
+    );
+    // Simula una regla cuyo vencimiento quedó fuera de rango (dato viejo):
+    // jamás va a registrarse → tampoco debe recordarse.
+    await (db.update(db.recurringRules)..where((r) => r.id.equals(id))).write(
+      RecurringRulesCompanion(
+        nextDueDate: Value(DateTime(2026, 8, 30)),
+      ),
+    );
+    final planned = planReminders(
+      credits: await activeCredits(),
+      rules: await activeRules(),
+      now: DateTime(2026, 6, 1, 8),
+    );
+    expect(planned, isEmpty);
   });
 
   test('regla recordatorio ya vencida (9:00 pasada) no se agenda', () async {

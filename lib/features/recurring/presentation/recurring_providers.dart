@@ -33,6 +33,7 @@ final recurringEngineServiceProvider = Provider<RecurringEngineService>((ref) {
   return RecurringEngineService(
     ref.watch(recurringRuleRepositoryProvider),
     ref.watch(transactionRepositoryProvider),
+    ref.watch(databaseProvider),
     onExpenseCreated: (categoryId, date) async {
       try {
         await ref.read(budgetAlertServiceProvider).onExpenseRecorded(

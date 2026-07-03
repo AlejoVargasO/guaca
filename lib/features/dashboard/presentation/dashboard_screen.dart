@@ -96,16 +96,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     super.dispose();
   }
 
-  /// Programa un disparo al inicio del próximo mes. Cubre el caso de la app en
-  /// PRIMER PLANO cruzando la medianoche de fin de mes, donde `onResume` nunca
-  /// llega y "este mes" se quedaba en el mes viejo (hallazgo N35). Al disparar,
-  /// refresca y reprograma para el siguiente mes.
+  /// Programa un disparo a la PRÓXIMA MEDIANOCHE (diario, no mensual). Cubre a
+  /// la app en PRIMER PLANO cruzando un cambio de día, donde `onResume` nunca
+  /// llega: "este mes" se quedaba en el mes viejo (hallazgo N35) y, además, el
+  /// motor de recurrencias/cuota de manejo no corría ni `todayProvider` se
+  /// invalidaba — una regla que vencía el día 1 (arriendo, nómina) no se
+  /// registraba hasta el próximo resume (auditoría final L22). Al disparar,
+  /// refresca (no-op si el mes no cambió), barre recurrencias y reprograma.
   void _scheduleMonthRollover() {
     _monthRolloverTimer?.cancel();
     final now = DateTime.now();
-    final nextMonth = DateTime(now.year, now.month + 1, 1);
-    _monthRolloverTimer = Timer(nextMonth.difference(now), () {
+    final nextMidnight =
+        DateTime(now.year, now.month, now.day + 1).add(const Duration(seconds: 1));
+    _monthRolloverTimer = Timer(nextMidnight.difference(now), () {
       _refreshCurrentMonth();
+      _refreshRecurring();
       _scheduleMonthRollover();
     });
   }

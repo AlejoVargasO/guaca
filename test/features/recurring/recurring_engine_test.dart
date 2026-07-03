@@ -18,7 +18,7 @@ void main() {
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     rules = RecurringRuleRepository(db);
-    engine = RecurringEngineService(rules, TransactionRepository(db));
+    engine = RecurringEngineService(rules, TransactionRepository(db), db);
   });
 
   tearDown(() => db.close());
@@ -177,6 +177,152 @@ void main() {
 
     final rule = (await db.select(db.recurringRules).get()).single;
     expect(rule.nextDueDate, DateTime(2026, 5, 1)); // primer futuro
+  });
+
+  test('dos pasadas solapadas del motor crean UNA sola tanda (carrera boot/resume)',
+      () async {
+    final accId = await makeAccount();
+    await rules.createRule(
+      name: 'Arriendo',
+      type: TransactionType.expense,
+      amount: 1200000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 15,
+      startDate: today,
+      autoRegister: true,
+    );
+
+    // Sin await entre medias: simula boot y resume disparando casi a la vez.
+    final results = await Future.wait([
+      engine.runDueAutoRegistrations(today: today),
+      engine.runDueAutoRegistrations(today: today),
+    ]);
+
+    // Ambas llamadas comparten la MISMA pasada (_inFlight): un solo movimiento.
+    expect(results, [1, 1]);
+    expect((await db.select(db.transactions).get()).length, 1);
+    expect(await balanceOf(accId), -1200000);
+  });
+
+  test('registerOnce doble con la misma regla stale NO duplica (doble tap)',
+      () async {
+    final accId = await makeAccount();
+    final ruleId = await rules.createRule(
+      name: 'Netflix',
+      type: TransactionType.expense,
+      amount: 38000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 15,
+      startDate: today,
+      autoRegister: false,
+    );
+    final rule = await (db.select(db.recurringRules)
+          ..where((r) => r.id.equals(ruleId)))
+        .getSingle();
+
+    // El doble tap invoca dos veces con el MISMO objeto (la UI aún no
+    // reconstruyó): la segunda debe detectar la regla ya avanzada y no crear.
+    final first = await engine.registerOnce(rule, today: today);
+    final second = await engine.registerOnce(rule, today: today);
+
+    expect(first, RegisterOnceResult.created);
+    expect(second, RegisterOnceResult.alreadyExecuted);
+    expect((await db.select(db.transactions).get()).length, 1);
+    expect(await balanceOf(accId), -38000);
+  });
+
+  test('registerOnce sobre cuenta archivada rechaza sin avanzar la regla',
+      () async {
+    final accId = await makeAccount(archived: true);
+    final ruleId = await rules.createRule(
+      name: 'Vieja',
+      type: TransactionType.expense,
+      amount: 50000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 15,
+      startDate: today,
+      autoRegister: false,
+    );
+    final rule = await (db.select(db.recurringRules)
+          ..where((r) => r.id.equals(ruleId)))
+        .getSingle();
+
+    final result = await engine.registerOnce(rule, today: today);
+
+    expect(result, RegisterOnceResult.accountArchived);
+    expect((await db.select(db.transactions).get()), isEmpty);
+    // La ocurrencia NO se quemó: la regla sigue en su vencimiento original.
+    final after = await (db.select(db.recurringRules)
+          ..where((r) => r.id.equals(ruleId)))
+        .getSingle();
+    expect(after.nextDueDate, today);
+    expect(after.lastExecutedDate, isNull);
+  });
+
+  test('editar una regla ya ejecutada sin pasar calendario NO re-fecha al pasado',
+      () async {
+    final accId = await makeAccount();
+    final ruleId = await rules.createRule(
+      name: 'Arriendo',
+      type: TransactionType.expense,
+      amount: 1000000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 1,
+      startDate: DateTime(2026, 1, 1),
+      autoRegister: true,
+    );
+    // El motor materializa ene-jun y avanza la regla al 1-jul.
+    await engine.runDueAutoRegistrations(today: DateTime(2026, 6, 15));
+    expect((await db.select(db.transactions).get()).length, 6);
+
+    // Edición "solo el monto" de un caller ingenuo (sin nextDueDate explícito):
+    // la defensa del repo clampa el vencimiento después de la última ejecución
+    // en vez de re-fecharlo al startDate (que re-materializaría los 6 meses).
+    await rules.updateRule(
+      id: ruleId,
+      name: 'Arriendo',
+      type: TransactionType.expense,
+      amount: 1100000,
+      categoryId: null,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: 1,
+      startDate: DateTime(2026, 1, 1),
+      endDate: null,
+      isActive: true,
+      autoRegister: true,
+    );
+
+    final created =
+        await engine.runDueAutoRegistrations(today: DateTime(2026, 6, 15));
+    expect(created, 0); // nada que re-materializar
+    expect((await db.select(db.transactions).get()).length, 6);
+    final rule = (await db.select(db.recurringRules).get()).single;
+    expect(rule.nextDueDate, DateTime(2026, 7, 1));
+  });
+
+  test('crear una regla con fin anterior al inicio nace pausada (sin zombi)',
+      () async {
+    final accId = await makeAccount();
+    final ruleId = await rules.createRule(
+      name: 'Sin sentido',
+      type: TransactionType.expense,
+      amount: 10000,
+      accountId: accId,
+      frequency: RecurringFrequency.mensual,
+      startDate: DateTime(2026, 6, 15),
+      endDate: DateTime(2026, 6, 10),
+      autoRegister: false,
+    );
+
+    final rule = await (db.select(db.recurringRules)
+          ..where((r) => r.id.equals(ruleId)))
+        .getSingle();
+    expect(rule.isActive, isFalse);
   });
 
   test('auto-registro respeta endDate (no crea fuera de rango y desactiva)',
