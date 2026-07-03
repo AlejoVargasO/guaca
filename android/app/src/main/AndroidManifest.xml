@@ -7,7 +7,7 @@
          permiso de alarma exacta (mejor para la revisión de Play y menos fricción). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
-        android:label="guaca"
+        android:label="Guaca"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

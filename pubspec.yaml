@@ -69,6 +69,32 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
+  # Identidad visual (los PNG los produce tool/generate_brand_assets_test.dart):
+  # íconos de launcher (adaptive + monochrome + iOS) y splash nativo.
+  flutter_launcher_icons: ^0.14.4
+  # ^2.4.8 exige meta 1.18 (choca con flutter_test del SDK actual): 2.4.7.
+  flutter_native_splash: ^2.4.7
+
+# Íconos de launcher: generados desde el arte programático de assets/icon/.
+# Regenerar con: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/icon_full.png"
+  remove_alpha_ios: true # App Store rechaza íconos con canal alfa
+  adaptive_icon_background: "#087443" # verde marca (AppColors.brand)
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
+
+# Splash nativo (incluida la variante Android 12+, que dibuja el ícono
+# centrado sobre el color). Regenerar con: dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#087443"
+  image: assets/icon/splash_logo.png
+  android_12:
+    color: "#087443"
+    image: assets/icon/splash_logo.png
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
