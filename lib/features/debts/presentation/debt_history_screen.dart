@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
+import 'package:guaca/features/debts/presentation/credit_payments_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart';
 
@@ -34,7 +35,13 @@ class DebtHistoryScreen extends ConsumerWidget {
                     child: ListTile(
                       leading: const Icon(Icons.check_circle_outline),
                       title: Text(c.name),
-                      subtitle: Text('Crédito · ${formatEa(c.tasaEa)}'),
+                      // El historial de pagos sigue disponible tras saldar —
+                      // justo al terminar es cuando más se pregunta "¿cuánto
+                      // interés pagué?" (review Slice 4); antes tocaba
+                      // "Reabrir" solo para mirarlo.
+                      subtitle: Text(
+                          'Crédito · ${formatEa(c.tasaEa)} · toca para ver sus pagos'),
+                      onTap: () => CreditPaymentsScreen.open(context, c),
                       trailing: TextButton(
                         onPressed: () =>
                             ref.read(creditRepositoryProvider).reopen(c.id),

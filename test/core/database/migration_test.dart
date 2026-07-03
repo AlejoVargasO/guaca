@@ -450,6 +450,11 @@ void main() {
       // versión (FKs apagadas, igual que durante la migración real, que recrea la
       // tabla con las FKs desactivadas).
       await db.customStatement('PRAGMA foreign_keys = OFF');
+      // También se suelta credit_payments (v17): en una v11 real no existe, y
+      // dejarla viva haría que la TableMigration de transactions corriera con
+      // una tabla que la referencia (estado imposible) y que el createTable de
+      // la v17 solo pasara gracias al IF NOT EXISTS (review Slice 4).
+      await db.customStatement('DROP TABLE credit_payments');
       await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
       await db
           .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
@@ -586,6 +591,11 @@ void main() {
 
       // "Rebajar" a v11 (drop de las columnas de la v12 + versión).
       await db.customStatement('PRAGMA foreign_keys = OFF');
+      // También se suelta credit_payments (v17): en una v11 real no existe, y
+      // dejarla viva haría que la TableMigration de transactions corriera con
+      // una tabla que la referencia (estado imposible) y que el createTable de
+      // la v17 solo pasara gracias al IF NOT EXISTS (review Slice 4).
+      await db.customStatement('DROP TABLE credit_payments');
       await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
       await db
           .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
@@ -914,6 +924,74 @@ void main() {
             ..where((x) => x.id.equals(costId)))
           .getSingle();
       expect(orphan.linkedTransactionId, isNull);
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('migración v16 → v17 crea credit_payments y conserva los datos',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig17_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final seeded = (await db.select(db.categories).get()).length;
+      expect(seeded, greaterThan(0));
+
+      // "Rebajar" a v16: soltar la tabla que introdujo la v17 y fijar versión.
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('DROP TABLE credit_payments');
+      await db.customStatement('PRAGMA user_version = 16');
+      await db.close();
+
+      // Reabrir: onUpgrade(16, 17) crea credit_payments.
+      db = AppDatabase(NativeDatabase(file));
+      expect((await db.select(db.categories).get()).length, seeded);
+
+      // La tabla existe y es usable: un pago con su desglose.
+      final accId = await db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+                name: 'Banco', type: AccountType.cuentaBancaria),
+          );
+      final cardId = await db.into(db.credits).insert(
+            CreditsCompanion.insert(
+              type: CreditType.creditCard,
+              name: 'Visa',
+              currentBalance: 500000,
+              tasaEa: 0.28,
+            ),
+          );
+      final txId = await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              type: TransactionType.transfer,
+              amount: 100000,
+              accountId: Value(accId),
+              toCreditId: Value(cardId),
+              date: DateTime(2026, 7, 1),
+            ),
+          );
+      await db.into(db.creditPayments).insert(
+            CreditPaymentsCompanion.insert(
+              creditId: cardId,
+              transactionId: txId,
+              amount: 100000,
+              interestPortion: 10000,
+              balanceBefore: 500000,
+              paidAt: DateTime(2026, 7, 1),
+            ),
+          );
+      final rows = await db.select(db.creditPayments).get();
+      expect(rows.length, 1);
+      expect(rows.single.interestPortion, 10000);
+
+      // El CASCADE del FK quedó PERSISTIDO tras migrar: borrar el pago se lleva
+      // su desglose (con las FKs activas en runtime), sin fallar ni dejar
+      // huérfanos.
+      await db.customStatement('DELETE FROM transactions WHERE id = $txId');
+      expect(await db.select(db.creditPayments).get(), isEmpty);
 
       await db.close();
     } finally {

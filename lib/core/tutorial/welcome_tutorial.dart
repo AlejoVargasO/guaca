@@ -297,7 +297,9 @@ abstract final class WelcomeTutorial {
             '791% al año!), te alerta si supera la usura, y arma un plan (bola de '
             'nieve o avalancha) para salir. Aquí también registras tus compras a '
             'cuotas y MSI: la cuota cuenta cada mes y ves cuánto te falta. Si tu '
-            'tarjeta cobra cuota de manejo, la anotamos sola cada mes.',
+            'tarjeta cobra cuota de manejo, la anotamos sola cada mes. Y en '
+            '"Ver pagos" ves cuánto de tus pagos fue capital y cuánto interés '
+            '(estimado).',
       ),
       const _Step(
         navIndex: 3,

@@ -4,6 +4,7 @@ import 'package:guaca/core/database/database_provider.dart';
 import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/informal_debts_table.dart';
 import 'package:guaca/core/money/money.dart';
+import 'package:guaca/features/debts/data/credit_payments_repository.dart';
 import 'package:guaca/features/debts/data/credit_repository.dart';
 import 'package:guaca/features/debts/data/financial_parameters_repository.dart';
 import 'package:guaca/features/debts/data/informal_debt_repository.dart';
@@ -27,6 +28,19 @@ final informalDebtRepositoryProvider = Provider<InformalDebtRepository>((ref) {
 
 final installmentRepositoryProvider = Provider<InstallmentRepository>((ref) {
   return InstallmentRepository(ref.watch(databaseProvider));
+});
+
+final creditPaymentsRepositoryProvider =
+    Provider<CreditPaymentsRepository>((ref) {
+  return CreditPaymentsRepository(ref.watch(databaseProvider));
+});
+
+/// Pagos recibidos por UN crédito (más recientes primero), con su desglose
+/// capital/interés y la cuenta de origen. `autoDispose`: solo lo usa la
+/// pantalla "Ver pagos" mientras está abierta. Reactivo.
+final creditPaymentsProvider = StreamProvider.autoDispose
+    .family<List<CreditPaymentView>, int>((ref, creditId) {
+  return ref.watch(creditPaymentsRepositoryProvider).watchPaymentsFor(creditId);
 });
 
 /// Compras a cuotas activas (no saldadas) de todas las tarjetas. Reactivo. Las

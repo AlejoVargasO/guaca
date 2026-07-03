@@ -142,16 +142,25 @@ void main() {
     expect(cols[3], 'Visa'); // la tarjeta va en la columna "cuenta"
   });
 
-  test('el respaldo JSON incluye todas las tablas y es JSON válido', () async {
+  test('el respaldo JSON cubre TODAS las tablas del esquema (por construcción)',
+      () async {
     await db.into(db.accounts).insert(
           AccountsCompanion.insert(name: 'Nequi', type: AccountType.billetera),
         );
     final json = await service.buildJsonBackup();
     final data = jsonDecode(json) as Map<String, dynamic>;
     expect(data['app'], 'guaca');
+    expect(data['schemaVersion'], db.schemaVersion);
+    // Cada tabla declarada en el esquema tiene su clave en el respaldo: una
+    // tabla nueva jamás puede volver a quedarse fuera en silencio (antes el
+    // mapa se enumeraba a mano y 5 tablas faltaban — review Slice 4).
+    for (final table in db.allTables) {
+      expect(data.containsKey(table.actualTableName), isTrue,
+          reason: 'falta la tabla ${table.actualTableName} en el respaldo');
+    }
     expect(data['accounts'], isList);
     expect((data['accounts'] as List).length, 1);
-    expect(data.containsKey('credits'), isTrue);
-    expect(data.containsKey('financialParameters'), isTrue);
+    // El dato irreconstruible del Slice 4 viaja en el respaldo.
+    expect(data.containsKey('credit_payments'), isTrue);
   });
 }

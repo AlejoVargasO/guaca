@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 import 'package:guaca/features/debts/domain/installment_plan.dart';
+import 'package:guaca/features/debts/domain/payment_split.dart';
 import 'package:guaca/features/transactions/data/transaction_view.dart';
 
 /// Acceso a datos de los movimientos (ingresos y gastos).
@@ -180,6 +181,17 @@ class TransactionRepository {
               medio: Value(medio),
             ),
           );
+      // El desglose capital/interés se fotografía ANTES de aplicar el pago (el
+      // saldo previo del crédito es la base del estimado). Va dentro de la misma
+      // transacción de BD: si el pago falla (p. ej. paga más que la deuda), el
+      // rollback también se lleva la foto.
+      if (toCreditId != null) {
+        await _recordPaymentSplit(
+            transactionId: id,
+            creditId: toCreditId,
+            amount: amount,
+            date: date);
+      }
       await _applyMovement(1, TransactionType.transfer, amount, fromAccountId,
           toAccountId, null, toCreditId, null);
       // El 4×1000 y la comisión se registran como GASTOS ligados desde el origen
@@ -300,6 +312,14 @@ class TransactionRepository {
       _requireTransferDestination(accountId, toAccountId, toCreditId);
     } else {
       _requireExactlyOneSide(accountId, creditId);
+      // Un ingreso/gasto no lleva destino: un `toCreditId` residual en un
+      // expense se colaría en "Ver pagos" como pago fantasma (defensa en
+      // datos, simétrica a _requireTransferDestination — review Slice 4).
+      if (toAccountId != null || toCreditId != null) {
+        throw ArgumentError(
+            'Un ingreso/gasto no lleva destino (toAccountId/toCreditId son '
+            'de transferencias)');
+      }
     }
     _requireInstallmentShape(type, accountId, creditId, installmentPurchaseId);
     return _db.transaction(() async {
@@ -314,6 +334,15 @@ class TransactionRepository {
       await _applyMovement(-1, old.type, old.amount, old.accountId,
           old.toAccountId, old.creditId, old.toCreditId,
           old.installmentPurchaseId);
+
+      // La foto del desglose (si el movimiento era un pago) se decide ABAJO,
+      // después de escribir la forma nueva: la regla es NO recalcular una foto
+      // histórica con el saldo vivo (depende de la historia posterior al pago;
+      // re-fotografiarla al editar la nota corrompería el histórico — HIGH del
+      // review del Slice 4).
+      final oldSplit = await (_db.select(_db.creditPayments)
+            ..where((p) => p.transactionId.equals(id)))
+          .getSingleOrNull();
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
@@ -334,6 +363,68 @@ class TransactionRepository {
           updatedAt: Value(DateTime.now()),
         ),
       );
+
+      // Mantiene la foto del desglose coherente con la edición SIN reescribir
+      // la historia:
+      // - Deja de ser pago → la foto se va.
+      // - Sigue siendo pago al MISMO crédito → se conserva la base histórica
+      //   (balanceBefore); si cambió el monto, solo se re-parte sobre esa base.
+      //   Un pago pre-v17 (sin foto) sigue sin foto: inventarla con el saldo de
+      //   hoy es justo la reconstrucción que el modelo rechaza (sin backfill).
+      // - Se VUELVE pago (antes no lo era, o pagaba otro crédito) → foto nueva
+      //   sobre el saldo revertido (equivale a crear el pago ahora).
+      final isPayment = type == TransactionType.transfer && toCreditId != null;
+      final wasPaymentToSameCredit = old.type == TransactionType.transfer &&
+          old.toCreditId != null &&
+          old.toCreditId == toCreditId;
+      if (!isPayment) {
+        if (oldSplit != null) {
+          await (_db.delete(_db.creditPayments)
+                ..where((p) => p.transactionId.equals(id)))
+              .go();
+        }
+      } else if (wasPaymentToSameCredit) {
+        if (oldSplit == null) {
+          // Pago pre-v17: sigue "sin desglose", cambie lo que cambie.
+        } else if (amount == old.amount) {
+          // Solo nota/medio/fecha: la foto histórica queda intacta; la fecha
+          // denormalizada sí acompaña al movimiento.
+          await (_db.update(_db.creditPayments)
+                ..where((p) => p.id.equals(oldSplit.id)))
+              .write(CreditPaymentsCompanion(paidAt: Value(date)));
+        } else {
+          // Cambió el monto: re-parte sobre el balanceBefore GUARDADO (la base
+          // histórica), no sobre el saldo vivo. La tasa es la vigente (no se
+          // versiona): sigue siendo un estimado, como lo rotula la UI.
+          final credit = await (_db.select(_db.credits)
+                ..where((c) => c.id.equals(toCreditId)))
+              .getSingle();
+          final split = estimatePaymentSplit(
+            balanceBefore: oldSplit.balanceBefore,
+            tasaEa: credit.tasaEa,
+            amount: amount,
+          );
+          await (_db.update(_db.creditPayments)
+                ..where((p) => p.id.equals(oldSplit.id)))
+              .write(CreditPaymentsCompanion(
+            amount: Value(amount),
+            interestPortion: Value(split.interest),
+            paidAt: Value(date),
+          ));
+        }
+      } else {
+        if (oldSplit != null) {
+          // La foto pertenecía a OTRO crédito: ya no corresponde.
+          await (_db.delete(_db.creditPayments)
+                ..where((p) => p.transactionId.equals(id)))
+              .go();
+        }
+        await _recordPaymentSplit(
+            transactionId: id,
+            creditId: toCreditId,
+            amount: amount,
+            date: date);
+      }
 
       // Aplica el efecto nuevo.
       await _applyMovement(1, type, amount, accountId, toAccountId, creditId,
@@ -364,6 +455,9 @@ class TransactionRepository {
             child.toAccountId, child.creditId, child.toCreditId,
             child.installmentPurchaseId);
       }
+      // El desglose capital/interés de un pago se va con el pago vía el
+      // ON DELETE CASCADE del FK (credit_payments.transaction_id): no hay
+      // dinero que revertir en la foto, así que la cascada basta.
       await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
       await _applyMovement(-1, tx.type, tx.amount, tx.accountId, tx.toAccountId,
           tx.creditId, tx.toCreditId, tx.installmentPurchaseId);
@@ -553,6 +647,37 @@ class TransactionRepository {
         updatedAt: Value(DateTime.now()),
       ),
     );
+  }
+
+  /// Fotografía el desglose capital/interés de un **pago a crédito** (Oleada 2,
+  /// slice 4), dentro de la transacción de BD que ya abrió quien llama y ANTES
+  /// de aplicar el pago (el `currentBalance` leído aquí es el saldo previo, la
+  /// base del estimado). Informativo: no mueve dinero; el pago baja la deuda por
+  /// su monto completo en [_applyCreditDelta].
+  Future<void> _recordPaymentSplit({
+    required int transactionId,
+    required int creditId,
+    required int amount,
+    required DateTime date,
+  }) async {
+    final credit = await (_db.select(_db.credits)
+          ..where((c) => c.id.equals(creditId)))
+        .getSingle();
+    final split = estimatePaymentSplit(
+      balanceBefore: credit.currentBalance,
+      tasaEa: credit.tasaEa,
+      amount: amount,
+    );
+    await _db.into(_db.creditPayments).insert(
+          CreditPaymentsCompanion.insert(
+            creditId: creditId,
+            transactionId: transactionId,
+            amount: amount,
+            interestPortion: split.interest,
+            balanceBefore: credit.currentBalance,
+            paidAt: date,
+          ),
+        );
   }
 
   /// Una cuota debe cobrar **exactamente** la próxima cuota del calendario del plan

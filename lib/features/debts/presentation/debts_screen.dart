@@ -7,6 +7,7 @@ import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/debts/data/informal_debt_view.dart';
+import 'package:guaca/features/debts/presentation/credit_payments_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_format.dart';
 import 'package:guaca/features/debts/presentation/debt_history_screen.dart';
 import 'package:guaca/features/debts/presentation/debt_plan_screen.dart';
@@ -148,6 +149,7 @@ class DebtsScreen extends ConsumerWidget {
       // Comprar a cuotas (MSI / diferido) solo aplica a tarjetas (N36/N37 E3).
       if (isCard) ('cuotas', Icons.event_repeat, 'Comprar a cuotas'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
+      ('pagos', Icons.receipt_long_outlined, 'Ver pagos'),
       ('saldo', Icons.tune, 'Editar saldo'),
       ('delete', Icons.delete_outline, 'Eliminar'),
     ]);
@@ -190,6 +192,8 @@ class DebtsScreen extends ConsumerWidget {
           }
         }
       }
+    } else if (action == 'pagos') {
+      await CreditPaymentsScreen.open(context, credit);
     } else if (action == 'saldo') {
       final amount = await _promptAmount(
         context,

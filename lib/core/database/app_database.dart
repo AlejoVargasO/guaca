@@ -6,6 +6,7 @@ import 'default_categories.dart';
 import 'tables/accounts_table.dart';
 import 'tables/budgets_table.dart';
 import 'tables/categories_table.dart';
+import 'tables/credit_payments_table.dart';
 import 'tables/credits_table.dart';
 import 'tables/goals_table.dart';
 import 'tables/financial_parameters.dart';
@@ -40,6 +41,7 @@ part 'app_database.g.dart';
     Goals,
     InstallmentPurchases,
     NetWorthSnapshots,
+    CreditPayments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -48,7 +50,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -290,6 +292,15 @@ class AppDatabase extends _$AppDatabase {
                 );
               }
             }
+          }
+          // v16 → v17: desglose capital/interés de los pagos a crédito (Oleada
+          // 2, slice 4). Tabla nueva: createTable es seguro (una instalación
+          // < v17 nunca la tiene). Sin backfill: el desglose es una FOTO del
+          // saldo previo al pago, y ese saldo no se puede reconstruir honesto
+          // para pagos viejos (ediciones manuales de saldo, saldos de
+          // apertura); esos pagos quedan "sin desglose" en la UI.
+          if (from < 17) {
+            await m.createTable(creditPayments);
           }
         },
         // Se ejecuta en cada apertura, después de crear/migrar.

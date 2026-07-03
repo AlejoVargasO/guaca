@@ -96,6 +96,15 @@ class BackupService {
 
   /// Respaldo COMPLETO en JSON (todas las tablas) para guardar o compartir una
   /// copia de tus datos. Las fechas salen en ISO8601 legible (N33).
+  ///
+  /// Itera `allTables` (clave = nombre SQL de la tabla) para que "todas las
+  /// tablas" sea verdad POR CONSTRUCCIÓN: antes el mapa se enumeraba a mano y
+  /// cinco tablas (recurring_rules, goals, installment_purchases,
+  /// net_worth_snapshots, credit_payments) se habían quedado fuera — con datos
+  /// irreconstruibles, como las fotos de patrimonio y de desglose de pagos
+  /// (review Slice 4). No hay importador todavía (N19), así que renombrar las
+  /// claves al nombre SQL no rompe nada; cuando exista, restaurar respetando
+  /// las FKs (transactions/credits antes que credit_payments).
   Future<String> buildJsonBackup() async {
     final serializer = _ReadableDateSerializer();
     Future<List<Map<String, dynamic>>> dump(TableInfo table) async {
@@ -106,18 +115,11 @@ class BackupService {
       ];
     }
 
-    final data = {
+    final data = <String, dynamic>{
       'app': 'guaca',
       'schemaVersion': _db.schemaVersion,
-      'accounts': await dump(_db.accounts),
-      'categories': await dump(_db.categories),
-      'transactions': await dump(_db.transactions),
-      'budgets': await dump(_db.budgets),
-      'credits': await dump(_db.credits),
-      'informalDebts': await dump(_db.informalDebts),
-      'informalDebtEntries': await dump(_db.informalDebtEntries),
-      'financialParameters': await dump(_db.financialParameters),
-      'userSettings': await dump(_db.userSettings),
+      for (final table in _db.allTables)
+        table.actualTableName: await dump(table),
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
