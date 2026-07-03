@@ -26,15 +26,17 @@
   `dart run flutter_launcher_icons` + `dart run flutter_native_splash:create`).
 - **Assets de la ficha**: `store/play/` (ícono 512, feature graphic, textos en
   `LISTING.md` con las respuestas exactas de las declaraciones).
-- **Política de privacidad**: `store/privacidad.html` — hostéala (Nginx del
-  servidor propio sirve; cualquier URL pública estable).
+- **Sitio + política de privacidad**: `store/web/` — carpeta autocontenida
+  lista para **GitHub Pages** (landing + `privacidad.html` + ícono); los pasos
+  exactos de publicación están en `store/web/README.md`.
 - **Versionado**: `pubspec.yaml` → `version: 1.0.0+1`. Cada subida a Play exige
   `+N` mayor (versionCode); el nombre visible es la parte `1.0.0`.
 
 ## 1. Google Play (Android) — pasos del fundador
 1. **Cuenta**: play.google.com/console → cuenta personal (US$25 una vez).
    Verificación de identidad (documento) y 2FA. Tarjeta real (no prepago).
-2. **Hostear la política**: sube `store/privacidad.html` y anota la URL.
+2. **Hostear la política**: publica `store/web/` en GitHub Pages (guía en
+   `store/web/README.md`) y anota la URL de `privacidad.html`.
 3. **Crear la app** (es-CO, "Aplicación", Gratis) y completar:
    - Ficha: textos de `store/play/LISTING.md`, ícono 512, feature graphic,
      capturas (`store/play/screenshots/`, se generan con el emulador).

@@ -63,8 +63,9 @@ finanzas personales, presupuesto, deudas, gastos, ahorro
 
 ## Datos de contacto
 - Email de soporte: alejand0885@gmail.com (o el corporativo que definas)
-- Política de privacidad (URL): hostear `store/privacidad.html` (p. ej.
-  `https://guaca.simaseguridad.com.co/privacidad.html`) — la URL es OBLIGATORIA.
+- Política de privacidad (URL): publicar `store/web/` en GitHub Pages (guía en
+  `store/web/README.md`) → `https://<usuario>.github.io/guaca-web/privacidad.html`
+  — la URL es OBLIGATORIA.
 
 ## Declaraciones de Play Console (respuestas exactas)
 

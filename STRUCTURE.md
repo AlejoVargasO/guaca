@@ -82,7 +82,7 @@ integration_test/        E2E con el robot (drive-guaca)
 tool/generate_brand_assets_test.dart   Genera el arte (ícono/splash/listing) con Canvas
 assets/icon/                            PNGs de marca (fuente de launcher_icons/native_splash)
 store/play/                             Ficha de Play: LISTING.md, icon 512, feature graphic, screenshots/
-store/privacidad.html                   Política de privacidad lista para hostear
+store/web/                              Sitio publicable (GitHub Pages): landing + privacidad.html
 docs/RELEASE.md                         Guía operativa de publicación (Play + App Store)
 android/key.properties + upload-keystore.jks   Firma de release (GITIGNORED — respaldar)
 ```
