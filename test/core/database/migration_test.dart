@@ -10,6 +10,36 @@ import 'package:guaca/core/database/tables/credits_table.dart';
 import 'package:guaca/core/database/tables/recurring_rules_table.dart';
 import 'package:guaca/core/database/tables/transactions_table.dart';
 
+/// "Rebaja" una BD recién creada (v17) a la forma FÍSICA real de una v11:
+/// suelta TODAS las tablas y columnas de v12..v17, no solo las de la v12.
+/// Sin esto, la tabla rebajada conservaba columnas post-v11
+/// (installment_purchase_id, medio, linked_transaction_id) — un estado
+/// imposible en una v11 real — y los tests no reproducían el "no such column"
+/// con que el alterTable de la v12 reventaba la actualización de cualquier
+/// instalación v3–v11 (auditoría final H2). Al reabrir, corre la cascada
+/// completa onUpgrade(11, 17).
+Future<void> downgradeToV11(AppDatabase db) async {
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+  // Tablas posteriores a v11 (v17, v14, v13).
+  await db.customStatement('DROP TABLE credit_payments');
+  await db.customStatement('DROP TABLE net_worth_snapshots');
+  await db.customStatement('DROP TABLE installment_purchases');
+  // Columnas posteriores a v11 en transactions (v12, v13, v16).
+  await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
+  await db.customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
+  await db.customStatement(
+      'ALTER TABLE transactions DROP COLUMN installment_purchase_id');
+  await db.customStatement('ALTER TABLE transactions DROP COLUMN medio');
+  await db.customStatement(
+      'ALTER TABLE transactions DROP COLUMN linked_transaction_id');
+  // Columnas posteriores a v11 en credits (v15) y accounts (v16).
+  await db.customStatement('ALTER TABLE credits DROP COLUMN cuota_manejo');
+  await db.customStatement(
+      'ALTER TABLE credits DROP COLUMN cuota_manejo_next_charge');
+  await db.customStatement('ALTER TABLE accounts DROP COLUMN gmf_exempt');
+  await db.customStatement('PRAGMA user_version = 11');
+}
+
 void main() {
   test('migración v3 → v4 crea la tabla budgets y conserva los datos',
       () async {
@@ -446,23 +476,14 @@ void main() {
             ),
           );
 
-      // "Rebajar" a v11: soltar las dos columnas que introdujo la v12 y fijar la
-      // versión (FKs apagadas, igual que durante la migración real, que recrea la
-      // tabla con las FKs desactivadas).
-      await db.customStatement('PRAGMA foreign_keys = OFF');
-      // También se suelta credit_payments (v17): en una v11 real no existe, y
-      // dejarla viva haría que la TableMigration de transactions corriera con
-      // una tabla que la referencia (estado imposible) y que el createTable de
-      // la v17 solo pasara gracias al IF NOT EXISTS (review Slice 4).
-      await db.customStatement('DROP TABLE credit_payments');
-      await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
-      await db
-          .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
-      await db.customStatement('PRAGMA user_version = 11');
+      // "Rebajar" a la forma física real de una v11 (ver downgradeToV11).
+      await downgradeToV11(db);
       await db.close();
 
-      // Reabrir: onUpgrade(11, 12) recrea `transactions` con accountId NULLABLE +
-      // credit_id/to_credit_id (alterTable+TableMigration copia los datos 1:1).
+      // Reabrir: onUpgrade(11, 17) corre la CASCADA completa; el paso v12
+      // recrea `transactions` con accountId NULLABLE + credit_id/to_credit_id
+      // (alterTable+TableMigration copia los datos 1:1) sin intentar leer de la
+      // tabla vieja columnas de pasos posteriores (auditoría final H2).
       db = openDb();
 
       // El gasto previo sigue ahí: accountId intacto, las FK nuevas en NULL.
@@ -589,17 +610,8 @@ void main() {
             ),
           );
 
-      // "Rebajar" a v11 (drop de las columnas de la v12 + versión).
-      await db.customStatement('PRAGMA foreign_keys = OFF');
-      // También se suelta credit_payments (v17): en una v11 real no existe, y
-      // dejarla viva haría que la TableMigration de transactions corriera con
-      // una tabla que la referencia (estado imposible) y que el createTable de
-      // la v17 solo pasara gracias al IF NOT EXISTS (review Slice 4).
-      await db.customStatement('DROP TABLE credit_payments');
-      await db.customStatement('ALTER TABLE transactions DROP COLUMN credit_id');
-      await db
-          .customStatement('ALTER TABLE transactions DROP COLUMN to_credit_id');
-      await db.customStatement('PRAGMA user_version = 11');
+      // "Rebajar" a la forma física real de una v11 (ver downgradeToV11).
+      await downgradeToV11(db);
       await db.close();
 
       // Reabrir: onUpgrade(11, 12) corre 2a (recrea) + 2b (migra la tarjeta).

@@ -138,15 +138,32 @@ class AppDatabase extends _$AppDatabase {
           // tiene cuenta) y se añaden `credit_id`/`to_credit_id` (FK nullable a
           // Credits). SQLite NO permite quitar el NOT NULL de una columna con
           // ALTER, así que recreamos la tabla con `alterTable(TableMigration)`:
-          // copia los datos 1:1 por nombre (accountId se preserva). Las dos
-          // columnas NUEVAS van en `newColumns` para que la copia NO intente
-          // leerlas de la tabla vieja (donde no existen → "no such column"); al
-          // ser nullable quedan en NULL. Las FKs están apagadas durante la
-          // migración.
+          // copia los datos 1:1 por nombre (accountId se preserva).
+          //
+          // OJO: `alterTable` recrea la tabla con el esquema COMPILADO (v17) y
+          // copia por nombre TODA columna que no esté en `newColumns` — también
+          // las de pasos POSTERIORES (installment_purchase_id de v13; medio y
+          // linked_transaction_id de v16), que en una BD real v3–v11 no existen
+          // todavía. Listarlas a mano dejaba el "INSERT ... SELECT" leyendo
+          // columnas inexistentes y la migración entera reventaba con "no such
+          // column" (auditoría final H2). Por eso `newColumns` se calcula
+          // dinámicamente contra el esquema FÍSICO (PRAGMA table_info): toda
+          // columna compilada que la tabla vieja no tenga nace NULL (todas son
+          // nullable) y los pasos posteriores, idempotentes, la ven presente y
+          // se saltan. A prueba de futuro si v18+ añade otra columna. Las FKs
+          // están apagadas durante la migración.
           if (from < 12) {
+            final physicalInfo =
+                await customSelect('PRAGMA table_info(transactions)').get();
+            final physical = {
+              for (final row in physicalInfo) row.read<String>('name'),
+            };
             await m.alterTable(TableMigration(
               transactions,
-              newColumns: [transactions.creditId, transactions.toCreditId],
+              newColumns: [
+                for (final c in transactions.$columns)
+                  if (!physical.contains(c.$name)) c,
+              ],
             ));
             // 2b: migrar cada cuenta tipo tarjetaCredito a un `Credit` (tarjeta) y
             // reasignar sus movimientos, para que la tarjeta viva SOLO como deuda

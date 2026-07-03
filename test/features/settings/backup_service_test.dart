@@ -319,6 +319,107 @@ void main() {
       expect((await db.select(db.userSettings).get()).single.value, '2500000');
     });
 
+    test('un respaldo v13–v16 con cuotas MSI y sin la tabla de planes restaura '
+        '(la referencia colgante se sanea a null)', () async {
+      // La era pre-allTables exportaba transactions con installmentPurchaseId
+      // pero SIN installment_purchases: la FK colgante reventaba el commit y
+      // el respaldo legítimo quedaba inservible (auditoría final M10).
+      final legacy = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': 14,
+        'accounts': [
+          {
+            'id': 1,
+            'name': 'Banco',
+            'type': 'cuentaBancaria',
+            'balance': 900000,
+            'archived': false,
+            'createdAt': '2026-01-01T00:00:00.000',
+            'updatedAt': '2026-01-01T00:00:00.000',
+          }
+        ],
+        'transactions': [
+          {
+            'id': 1,
+            'type': 'expense',
+            'amount': 100000,
+            'accountId': 1,
+            'installmentPurchaseId': 7, // el plan NO viene en el archivo
+            'date': '2026-05-15T00:00:00.000',
+            'createdAt': '2026-05-15T00:00:00.000',
+            'updatedAt': '2026-05-15T00:00:00.000',
+          }
+        ],
+      });
+      await service.restoreJsonBackup(legacy);
+      final tx = (await db.select(db.transactions).get()).single;
+      expect(tx.amount, 100000);
+      // Mismo destino que el ON DELETE SET NULL: queda como gasto normal.
+      expect(tx.installmentPurchaseId, null);
+    });
+
+    test('si el respaldo SÍ trae el plan, la referencia de la cuota se conserva',
+        () async {
+      final json = jsonEncode({
+        'app': 'guaca',
+        'schemaVersion': db.schemaVersion,
+        'accounts': [
+          {
+            'id': 1,
+            'name': 'Banco',
+            'type': 'cuentaBancaria',
+            'balance': 900000,
+            'archived': false,
+            'gmfExempt': false,
+            'createdAt': '2026-01-01T00:00:00.000',
+            'updatedAt': '2026-01-01T00:00:00.000',
+          }
+        ],
+        'credits': [
+          {
+            'id': 3,
+            'type': 'creditCard',
+            'name': 'Visa',
+            'currentBalance': 0,
+            'tasaEa': 0.28,
+            'isPaid': false,
+            'createdAt': '2026-01-01T00:00:00.000',
+            'updatedAt': '2026-01-01T00:00:00.000',
+          }
+        ],
+        'installment_purchases': [
+          {
+            'id': 7,
+            'creditId': 3,
+            'description': 'Nevera',
+            'principal': 1200000,
+            'installments': 12,
+            'installmentsPaid': 1,
+            'tasaEa': 0.0,
+            'purchaseDate': '2026-04-01T00:00:00.000',
+            'isSettled': false,
+            'createdAt': '2026-04-01T00:00:00.000',
+            'updatedAt': '2026-04-01T00:00:00.000',
+          }
+        ],
+        'transactions': [
+          {
+            'id': 1,
+            'type': 'expense',
+            'amount': 100000,
+            'accountId': 1,
+            'installmentPurchaseId': 7,
+            'date': '2026-05-15T00:00:00.000',
+            'createdAt': '2026-05-15T00:00:00.000',
+            'updatedAt': '2026-05-15T00:00:00.000',
+          }
+        ],
+      });
+      await service.restoreJsonBackup(json);
+      final tx = (await db.select(db.transactions).get()).single;
+      expect(tx.installmentPurchaseId, 7);
+    });
+
     test('una fila corrupta hace rollback total: los datos actuales quedan',
         () async {
       await db.into(db.accounts).insert(

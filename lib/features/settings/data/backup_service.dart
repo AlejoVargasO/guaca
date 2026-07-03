@@ -61,18 +61,27 @@ class BackupService {
   /// CSV legible de los movimientos (fecha, tipo, monto, cuenta, categoría, nota).
   /// Pensado para abrir en Excel/Sheets.
   Future<String> buildTransactionsCsv() async {
-    final txs = await (_db.select(_db.transactions)
-          ..orderBy([(t) => OrderingTerm.asc(t.date)]))
-        .get();
-    final accounts = {for (final a in await _db.select(_db.accounts).get()) a.id: a.name};
-    final categories = {
-      for (final c in await _db.select(_db.categories).get()) c.id: c.name
-    };
-    // Tras la unificación N36/N37 el "lado" de un movimiento puede ser una
-    // tarjeta (gasto con tarjeta o pago de tarjeta), no una cuenta.
-    final credits = {
-      for (final c in await _db.select(_db.credits).get()) c.id: c.name
-    };
+    // Foto atómica de las 4 lecturas (misma razón que buildJsonBackup, L21).
+    late final List<Transaction> txs;
+    late final Map<int, String> accounts;
+    late final Map<int, String> categories;
+    late final Map<int, String> credits;
+    await _db.transaction(() async {
+      txs = await (_db.select(_db.transactions)
+            ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+          .get();
+      accounts = {
+        for (final a in await _db.select(_db.accounts).get()) a.id: a.name
+      };
+      categories = {
+        for (final c in await _db.select(_db.categories).get()) c.id: c.name
+      };
+      // Tras la unificación N36/N37 el "lado" de un movimiento puede ser una
+      // tarjeta (gasto con tarjeta o pago de tarjeta), no una cuenta.
+      credits = {
+        for (final c in await _db.select(_db.credits).get()) c.id: c.name
+      };
+    });
 
     String esc(String v) {
       // Mitiga la inyección de fórmulas (CWE-1236): Excel/Sheets EVALÚAN una
@@ -151,12 +160,17 @@ class BackupService {
       ];
     }
 
-    final data = <String, dynamic>{
-      'app': 'guaca',
-      'schemaVersion': _db.schemaVersion,
-      for (final table in _db.allTables)
-        table.actualTableName: await dump(table),
-    };
+    // La foto es ATÓMICA: las lecturas de todas las tablas van en UNA
+    // transacción, como el restore. Sin esto, un barrido concurrente (el motor
+    // de recurrencias o la cuota de manejo escriben movimiento + saldo juntos)
+    // podía colarse entre dos tablas y dejar un respaldo con el saldo
+    // post-cobro pero sin su movimiento (auditoría final L21).
+    final data = await _db.transaction(() async => <String, dynamic>{
+          'app': 'guaca',
+          'schemaVersion': _db.schemaVersion,
+          for (final table in _db.allTables)
+            table.actualTableName: await dump(table),
+        });
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
@@ -321,8 +335,24 @@ class BackupService {
       await restore(_db.goals, (m) => Goal.fromJson(m, serializer: s));
       await restore(_db.installmentPurchases,
           (m) => InstallmentPurchase.fromJson(m, serializer: s));
-      await restore(
-          _db.transactions, (m) => Transaction.fromJson(m, serializer: s));
+      // Un respaldo v13–v16 (la era que enumeraba tablas a mano) exporta las
+      // transacciones con `installmentPurchaseId` pero SIN la sección
+      // `installment_purchases`: esa referencia colgante reventaba el commit
+      // por FK y un respaldo legítimo quedaba inservible para siempre con el
+      // mensaje de "archivo dañado" (auditoría final M10). Se sanea espejando
+      // la semántica del FK (ON DELETE SET NULL): la cuota queda como gasto
+      // categorizado normal — no se pierde nada real, el plan nunca estuvo en
+      // el archivo.
+      final planIds = <Object?>{
+        for (final r in rows('installment_purchases')) r['id'],
+      };
+      await restore(_db.transactions, (m) {
+        final ref = m['installmentPurchaseId'];
+        final sane = (ref != null && !planIds.contains(ref))
+            ? <String, dynamic>{...m, 'installmentPurchaseId': null}
+            : m;
+        return Transaction.fromJson(sane, serializer: s);
+      });
       await restore(_db.netWorthSnapshots,
           (m) => NetWorthSnapshot.fromJson(m, serializer: s));
       await restore(
