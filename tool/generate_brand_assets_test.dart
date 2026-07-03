@@ -19,6 +19,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 
 const _green = Color(0xFF087443); // AppColors.brand
@@ -99,11 +100,18 @@ void _drawGlyph(Canvas c, {required bool monochrome}) {
 Future<Uint8List> _renderPng(
   int size,
   void Function(Canvas canvas) draw,
+) =>
+    _renderPngSized(size, size, draw);
+
+Future<Uint8List> _renderPngSized(
+  int width,
+  int height,
+  void Function(Canvas canvas) draw,
 ) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   draw(canvas);
-  final image = await recorder.endRecording().toImage(size, size);
+  final image = await recorder.endRecording().toImage(width, height);
   final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
   return bytes!.buffer.asUint8List();
 }
@@ -114,6 +122,46 @@ Future<void> _write(String path, Uint8List bytes) async {
   await file.writeAsBytes(bytes);
   // ignore: avoid_print
   print('OK  $path (${bytes.length} bytes)');
+}
+
+/// Carga Roboto-Bold desde la caché del SDK de Flutter (en `flutter test` no
+/// hay fuentes reales — solo Ahem). `false` si no se encontró: los assets con
+/// texto se saltan con aviso en vez de salir con tofu.
+Future<bool> _loadBrandFont() async {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root == null) return false;
+  final candidates = [
+    '$root/bin/cache/artifacts/material_fonts/Roboto-Bold.ttf',
+    '$root/bin/cache/artifacts/material_fonts/Roboto-Medium.ttf',
+  ];
+  for (final path in candidates) {
+    final f = File(path);
+    if (!f.existsSync()) continue;
+    final bytes = await f.readAsBytes();
+    final loader = FontLoader('RobotoBrand')
+      ..addFont(Future.value(ByteData.view(bytes.buffer)));
+    await loader.load();
+    return true;
+  }
+  return false;
+}
+
+void _drawText(Canvas c, String text, Offset at,
+    {required double size, required Color color, FontWeight weight = FontWeight.bold}) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontFamily: 'RobotoBrand',
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        letterSpacing: -1,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  painter.paint(c, at);
 }
 
 void main() {
@@ -158,5 +206,35 @@ void main() {
       _drawGlyph(c, monochrome: false);
     });
     await _write('assets/icon/splash_logo.png', splash);
+
+    // --- Assets del LISTING de Play (van a store/, no se empaquetan) ---
+
+    // Ícono de la ficha de Play: 512×512 exactos.
+    final play512 = await _renderPngSized(512, 512, (c) {
+      c.scale(0.5);
+      c.drawRect(const Rect.fromLTWH(0, 0, 1024, 1024), Paint()..color = _green);
+      _drawGlyph(c, monochrome: false);
+    });
+    await _write('store/play/icon_512.png', play512);
+
+    // Feature graphic 1024×500 (con wordmark: exige la fuente del SDK).
+    if (await _loadBrandFont()) {
+      final feature = await _renderPngSized(1024, 500, (c) {
+        c.drawRect(const Rect.fromLTWH(0, 0, 1024, 500), Paint()..color = _green);
+        c.save();
+        c.translate(40, -20);
+        c.scale(0.52);
+        _drawGlyph(c, monochrome: false);
+        c.restore();
+        _drawText(c, 'Guaca', const Offset(470, 140),
+            size: 130, color: _white);
+        _drawText(c, 'Tus finanzas, tuyas.', const Offset(474, 290),
+            size: 44, color: _gold, weight: FontWeight.w500);
+      });
+      await _write('store/play/feature_graphic.png', feature);
+    } else {
+      // ignore: avoid_print
+      print('AVISO: no se encontró Roboto en el SDK; feature graphic omitido.');
+    }
   });
 }

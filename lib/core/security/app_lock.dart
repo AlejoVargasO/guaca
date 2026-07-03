@@ -118,8 +118,10 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   Widget build(BuildContext context) {
     final enabledAsync = ref.watch(appLockEnabledProvider);
     // Aún no sabemos si hay bloqueo: no mostrar el contenido (sería un vistazo
-    // gratis en frío). Es un frame o dos de verde de marca.
-    if (!enabledAsync.hasValue) {
+    // gratis en frío). Es un frame o dos de verde de marca. Un ERROR del
+    // stream cuenta como "sin bloqueo": mejor abrir que dejar la app en verde
+    // para siempre (los datos igual están en el equipo del dueño).
+    if (enabledAsync.isLoading) {
       return const ColoredBox(color: Color(0xFF087443));
     }
     final enabled = enabledAsync.value ?? false;

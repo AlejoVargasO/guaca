@@ -49,10 +49,12 @@ final totalBalanceProvider = Provider<Money>((ref) {
 /// total sería un **parcial inflado** (p. ej. cuentas sin las deudas) — la UI
 /// debe mostrar carga, no un número falso (diferido de N36/N37 E4; el snapshot
 /// de patrimonio ya esperaba con esta misma condición).
+/// "Resuelta" incluye error: un stream caído usa su fallback (lista vacía) —
+/// quedarse en "cargando" para siempre sería peor que el número degradado.
 final totalBalanceReadyProvider = Provider<bool>((ref) =>
-    ref.watch(accountsProvider).hasValue &&
-    ref.watch(creditsProvider).hasValue &&
-    ref.watch(installmentPurchasesProvider).hasValue);
+    !ref.watch(accountsProvider).isLoading &&
+    !ref.watch(creditsProvider).isLoading &&
+    !ref.watch(installmentPurchasesProvider).isLoading);
 
 /// Cálculo **puro** de "Tu dinero" (activos − deudas): suma el saldo con signo de
 /// las cuentas y **resta** el saldo rotativo de los créditos y el **pendiente** de
