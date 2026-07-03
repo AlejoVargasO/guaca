@@ -428,6 +428,7 @@ class _TargetDateCard extends StatelessWidget {
                   ),
                 ),
                 IconButton.filledTonal(
+                  tooltip: 'Menos meses',
                   onPressed: targetMonths > 1
                       ? () => onChanged(targetMonths - 1)
                       : null,
@@ -435,6 +436,7 @@ class _TargetDateCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
+                  tooltip: 'Más meses',
                   onPressed: targetMonths < 600
                       ? () => onChanged(targetMonths + 1)
                       : null,

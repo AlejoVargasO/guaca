@@ -52,11 +52,27 @@ void main() {
   });
 
   group('averageMonthlyNeed', () {
-    test('promedia solo los meses con gasto esencial > 0', () {
+    test('promedia solo los meses PASADOS con gasto esencial > 0', () {
       expect(averageMonthlyNeed([0, 600000, 800000]), 700000);
       expect(averageMonthlyNeed([1000000]), 1000000);
       expect(averageMonthlyNeed([0, 0, 0]), isNull);
       expect(averageMonthlyNeed(const <int>[]), isNull);
+    });
+
+    test('el mes en curso incompleto NO diluye la meta (L20)', () {
+      // Dos meses estables de $2M y un mercado de $50.000 el día 1: la meta
+      // NO cae a ~2/3 — el mes en curso queda fuera del promedio.
+      expect(
+        averageMonthlyNeed([2000000, 2000000], currentMonth: 50000),
+        2000000,
+      );
+    });
+
+    test('usuario nuevo: solo el mes en curso sirve de estimación provisional',
+        () {
+      expect(averageMonthlyNeed([0, 0], currentMonth: 350000), 350000);
+      // Sin dato alguno, sigue sin meta.
+      expect(averageMonthlyNeed([0, 0], currentMonth: 0), isNull);
     });
   });
 

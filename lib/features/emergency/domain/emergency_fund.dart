@@ -48,11 +48,19 @@ class EmergencyFund {
   }
 }
 
-/// Promedio de [monthlyNeeds] contando solo los meses con gasto esencial > 0 (no
-/// penaliza meses sin actividad ni a un usuario nuevo). `null` si no hay ninguno.
-int? averageMonthlyNeed(Iterable<int> monthlyNeeds) {
-  final withData = monthlyNeeds.where((n) => n > 0).toList();
-  if (withData.isEmpty) return null;
+/// Promedio de gastos esenciales, contando solo los meses PASADOS con gasto
+/// > 0. El mes en curso ([currentMonth]) queda FUERA del promedio: los gastos
+/// gotean durante el mes y un mes recién empezado (un mercado el día 2) diluía
+/// la meta hasta ~1/3 y podía marcar "fondo completo" en falso (auditoría
+/// final L20) — a diferencia del ingreso derivado, cuyo guard `> 0` sí
+/// protege porque el ingreso llega completo de una vez. Solo si NINGÚN mes
+/// pasado tiene datos, el mes en curso sirve de estimación provisional (el
+/// usuario nuevo igual ve una meta). `null` si no hay dato alguno.
+int? averageMonthlyNeed(Iterable<int> pastMonths, {int currentMonth = 0}) {
+  final withData = pastMonths.where((n) => n > 0).toList();
+  if (withData.isEmpty) {
+    return currentMonth > 0 ? currentMonth : null;
+  }
   final sum = withData.fold<int>(0, (a, b) => a + b);
   return (sum / withData.length).round();
 }

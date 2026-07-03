@@ -212,6 +212,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const <TransactionView>[];
 
           return ListView(
+            controller: tutKeys.dashboardScroll,
+            // Con el cache por defecto (~250px), en pantallas cortas o con
+            // fuente grande las tarjetas de abajo (fondo, metas, pagos fijos)
+            // no se construían y el tour Completo se saltaba sus pasos
+            // (auditoría final L25). Son ~9 tarjetas livianas: montarlas todas
+            // siempre cuesta poco y de paso quita la trampa de los widget
+            // tests con viewport corto (CONCERNS).
+            cacheExtent: 3000,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               BalanceHero(

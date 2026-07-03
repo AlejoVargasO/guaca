@@ -35,6 +35,12 @@ class TutorialKeys {
 
   /// La barra de navegación inferior (de ella se derivan las 5 pestañas).
   final navBar = GlobalKey();
+
+  /// Controller del ListView del Inicio: el tour lo usa para volver al tope
+  /// antes de medir (un replay con la lista scrolleada dejaba las primeras
+  /// anclas sin montar y sus pasos se omitían — auditoría final L25). Vive
+  /// aquí porque el Dashboard es permanente (IndexedStack) igual que las keys.
+  final dashboardScroll = ScrollController();
 }
 
 final tutorialKeysProvider = Provider<TutorialKeys>((ref) => TutorialKeys());

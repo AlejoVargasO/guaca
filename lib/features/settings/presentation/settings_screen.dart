@@ -628,9 +628,15 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
     );
   }
 
+  /// Recorta ceros finales y deja el decimal con COMA (es-CO), como el resto de
+  /// la app: la fila de arriba muestra "46,3%" y el campo precargaba "46.26"
+  /// con punto (auditoría final L32). El parser de _save acepta ambos.
   String _trim(String s) {
-    if (!s.contains('.')) return s;
-    return s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    var out = s;
+    if (out.contains('.')) {
+      out = out.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
+    return out.replaceAll('.', ',');
   }
 
   @override

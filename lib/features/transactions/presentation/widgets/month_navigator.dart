@@ -29,6 +29,7 @@ class MonthNavigator extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
+            tooltip: 'Mes anterior',
             onPressed: onPrevious,
             icon: const Icon(Icons.chevron_left),
           ),

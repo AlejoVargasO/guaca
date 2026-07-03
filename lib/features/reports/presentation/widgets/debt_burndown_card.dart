@@ -59,14 +59,26 @@ class DebtBurndownCard extends ConsumerWidget {
             ),
             if (showChart) ...[
               const SizedBox(height: 16),
-              SizedBox(height: 200, child: _BurndownChart(plan: plan)),
-              const SizedBox(height: 4),
-              Center(
-                child: Text(
-                  'meses',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              // Resumen textual para TalkBack (convención del repo: todo
+              // fl_chart va envuelto en Semantics con las cifras; este era el
+              // único sin él — auditoría final L28). excludeSemantics silencia
+              // el ruido interno del gráfico y el rótulo "meses" suelto.
+              Semantics(
+                label: _chartSemanticsLabel(plan),
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    SizedBox(height: 200, child: _BurndownChart(plan: plan)),
+                    const SizedBox(height: 4),
+                    Center(
+                      child: Text(
+                        'meses',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -74,6 +86,16 @@ class DebtBurndownCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Resumen textual de la curva para el lector de pantalla: inicio, punto
+  /// medio y final, con las cifras que el tooltip táctil (inaccesible) muestra.
+  static String _chartSemanticsLabel(StrategyPlan plan) {
+    final serie = plan.balanceByMonth;
+    final mid = serie.length ~/ 2;
+    return 'Curva de la deuda: empieza en ${Money(serie.first).format()}, '
+        'va en ${Money(serie[mid]).format()} a mitad del plan (mes $mid) '
+        'y llega a cero en el mes ${plan.totalMonths}. Eje horizontal en meses.';
   }
 }
 

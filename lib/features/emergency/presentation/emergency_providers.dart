@@ -45,19 +45,21 @@ final emergencyFundProvider = Provider<EmergencyFund>((ref) {
       SettingsRepository.emergencyMonthsDefault;
   final now = DateTime.now();
   final anchor = DateTime(now.year, now.month);
-  // Ventana de 3 meses incluido el mes en curso (igual que el ingreso derivado):
-  // así un usuario con poco historial igual ve una estimación.
+  // Los DOS meses pasados promedian; el mes en curso (incompleto: los gastos
+  // gotean) solo sirve de estimación provisional si no hay historial —
+  // incluirlo diluía la meta cada inicio de mes (auditoría final L20).
   final window = [
     DateTime(anchor.year, anchor.month - 2),
     DateTime(anchor.year, anchor.month - 1),
-    anchor,
   ];
   final needs = [
     for (final m in window)
       needExpenseTotal(
           ref.watch(monthTransactionsProvider(m)).value ?? const []),
   ];
-  final avg = averageMonthlyNeed(needs);
+  final currentNeed = needExpenseTotal(
+      ref.watch(monthTransactionsProvider(anchor)).value ?? const []);
+  final avg = averageMonthlyNeed(needs, currentMonth: currentNeed);
   return EmergencyFund(
     monthlyNeed: avg ?? 0,
     months: months,

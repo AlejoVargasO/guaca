@@ -71,6 +71,15 @@ abstract final class WelcomeTutorial {
     if (!context.mounted) return;
 
     final keys = ref.read(tutorialKeysProvider);
+    // Volver al TOPE del Inicio antes de medir: en un replay desde Ajustes con
+    // la lista scrolleada, las primeras anclas (héroe, flujo) no estaban
+    // montadas y sus pasos se omitían en silencio (auditoría final L25).
+    final scroll = keys.dashboardScroll;
+    if (scroll.hasClients && scroll.offset > 0) {
+      scroll.jumpTo(0);
+      await SchedulerBinding.instance.endOfFrame;
+      if (!context.mounted) return;
+    }
     final steps = full ? _completo(keys) : _esencial(keys);
     final targets = _buildTargets(context, keys, steps);
     if (targets.isEmpty) return;
@@ -114,15 +123,26 @@ abstract final class WelcomeTutorial {
       navRect = navObj.localToGlobal(Offset.zero) & navObj.size;
     }
 
+    // DOS pasadas: primero qué pasos tienen ancla medible, y la numeración va
+    // sobre ESA lista. Si algo queda sin montar, el contador no salta números
+    // ("3 de 14" → "7 de 14") ni infla el total, y "¡Listo!" cae en el último
+    // globo que de verdad se muestra (auditoría final L25).
+    final visible = <_Step>[
+      for (final s in steps)
+        if ((s.key != null && s.key!.currentContext != null) ||
+            (s.key == null && s.navIndex != null && navRect != null))
+          s,
+    ];
+
     final targets = <TargetFocus>[];
-    for (var i = 0; i < steps.length; i++) {
-      final s = steps[i];
-      final isLast = i == steps.length - 1;
+    for (var i = 0; i < visible.length; i++) {
+      final s = visible[i];
+      final isLast = i == visible.length - 1;
       final content = TargetContent(
         align: s.align,
         builder: (ctx, controller) => _Bubble(
           step: i + 1,
-          total: steps.length,
+          total: visible.length,
           title: s.title,
           body: s.body,
           isLast: isLast,
@@ -132,7 +152,6 @@ abstract final class WelcomeTutorial {
       );
 
       if (s.key != null) {
-        if (s.key!.currentContext == null) continue; // no montado: lo omitimos
         targets.add(TargetFocus(
           identify: 'step-$i',
           keyTarget: s.key,
@@ -140,8 +159,8 @@ abstract final class WelcomeTutorial {
           radius: 16,
           contents: [content],
         ));
-      } else if (s.navIndex != null && navRect != null) {
-        final itemW = navRect.width / 5;
+      } else {
+        final itemW = navRect!.width / 5;
         final rect = Rect.fromLTWH(
           navRect.left + s.navIndex! * itemW,
           navRect.top,
