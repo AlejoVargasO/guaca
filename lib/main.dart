@@ -4,9 +4,13 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'core/diagnostics/diagnostic_log.dart';
+import 'core/diagnostics/diagnostic_providers.dart';
 import 'core/notifications/notification_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/security/app_lock.dart';
@@ -15,27 +19,67 @@ import 'features/recurring/presentation/recurring_providers.dart';
 import 'features/settings/data/backup_service.dart' show BackupService;
 
 void main() {
+  // Informe de diagnóstico LOCAL: los errores capturados abajo se persisten
+  // para que el usuario pueda enviarlos a mano desde Ajustes → Ayuda. Se crea
+  // fuera de la zona (su construcción es pura; los loaders son lazy porque el
+  // binding aún no existe) para que el handler de zona también lo alcance.
+  final diagnosticLog = DiagnosticLog(
+    getApplicationSupportDirectory,
+    versionLoader: () => PackageInfo.fromPlatform().then(
+      (info) => '${info.version}+${info.buildNumber}',
+    ),
+  );
   // Captura central de errores no atrapados (build, gestos, futures) para que un
   // fallo en release no deje pantalla en blanco sin rastro y todo error tenga un
   // único punto de registro (hallazgo N48).
-  runZonedGuarded(() {
-    WidgetsFlutterBinding.ensureInitialized();
-    FlutterError.onError = (details) {
-      FlutterError.presentError(details);
-      developer.log('FlutterError no atrapado',
-          name: 'guaca', error: details.exception, stackTrace: details.stack);
-    };
-    WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
-      developer.log('Error de plataforma no atrapado',
-          name: 'guaca', error: error, stackTrace: stack);
-      return true; // lo dimos por manejado (registrado)
-    };
-    // ProviderScope es la raíz de Riverpod: habilita los providers en toda la app.
-    runApp(const ProviderScope(child: GuacaApp()));
-  }, (error, stack) {
-    developer.log('Error no atrapado en la zona raíz',
-        name: 'guaca', error: error, stackTrace: stack);
-  });
+  runZonedGuarded(
+    () {
+      WidgetsFlutterBinding.ensureInitialized();
+      FlutterError.onError = (details) {
+        FlutterError.presentError(details);
+        developer.log(
+          'FlutterError no atrapado',
+          name: 'guaca',
+          error: details.exception,
+          stackTrace: details.stack,
+        );
+        unawaited(
+          diagnosticLog.record(
+            details.exception,
+            details.stack,
+            source: 'flutter',
+          ),
+        );
+      };
+      WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+        developer.log(
+          'Error de plataforma no atrapado',
+          name: 'guaca',
+          error: error,
+          stackTrace: stack,
+        );
+        unawaited(diagnosticLog.record(error, stack, source: 'plataforma'));
+        return true; // lo dimos por manejado (registrado)
+      };
+      // ProviderScope es la raíz de Riverpod: habilita los providers en toda la app.
+      runApp(
+        ProviderScope(
+          observers: [DiagnosticProviderObserver(diagnosticLog)],
+          overrides: [diagnosticLogProvider.overrideWithValue(diagnosticLog)],
+          child: const GuacaApp(),
+        ),
+      );
+    },
+    (error, stack) {
+      developer.log(
+        'Error no atrapado en la zona raíz',
+        name: 'guaca',
+        error: error,
+        stackTrace: stack,
+      );
+      unawaited(diagnosticLog.record(error, stack, source: 'zona raíz'));
+    },
+  );
 }
 
 /// Raíz de la aplicación Guaca.
@@ -60,14 +104,22 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
         tz_data.initializeTimeZones();
         tz.setLocalLocation(tz.getLocation('America/Bogota'));
       } catch (e, s) {
-        developer.log('No se pudo inicializar la zona horaria',
-            name: 'guaca', error: e, stackTrace: s);
+        developer.log(
+          'No se pudo inicializar la zona horaria',
+          name: 'guaca',
+          error: e,
+          stackTrace: s,
+        );
       }
       try {
         await ref.read(notificationServiceProvider).requestPermission();
       } catch (e, s) {
-        developer.log('No se pudo pedir permiso de notificaciones',
-            name: 'guaca', error: e, stackTrace: s);
+        developer.log(
+          'No se pudo pedir permiso de notificaciones',
+          name: 'guaca',
+          error: e,
+          stackTrace: s,
+        );
       }
       // Motor de recurrencias: auto-registra lo vencido y (re)agenda los
       // recordatorios. Accesorio: un fallo aquí NO debe romper el arranque.
@@ -85,8 +137,12 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
             .read(paymentReminderServiceProvider)
             .refreshSchedule(now: DateTime.now());
       } catch (e, s) {
-        developer.log('No se pudo correr el motor de recurrencias',
-            name: 'guaca', error: e, stackTrace: s);
+        developer.log(
+          'No se pudo correr el motor de recurrencias',
+          name: 'guaca',
+          error: e,
+          stackTrace: s,
+        );
       }
     });
   }

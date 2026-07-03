@@ -23,6 +23,8 @@ lib/
     router/                  go_router (una ruta '/')
     theme/                   AppTheme, AppColors (con variantes por brillo)
     security/                Bloqueo de app (AppLockGate + local_auth, huella/PIN del sistema)
+    diagnostics/             Informe de diagnóstico LOCAL (DiagnosticLog + observer de Riverpod):
+                             errores técnicos redactados que el usuario envía a mano desde Ajustes
     tutorial/                Tour de bienvenida (welcome_tutorial, tutorial_keys)
     widgets/                 Widgets compartidos (FriendlyErrorView, LabeledFigure, ...)
   features/<feature>/
@@ -54,7 +56,8 @@ lib/
 - `categories` — gestión de categorías (kind ingreso/gasto, archivado, **cubo 50/30/20** vía la
   columna `bucket`).
 - `settings` — ingreso manual, tasas editables, export CSV/JSON, repetir tutorial, **preset 50/30/20
-  ↔ 70/20/10** y config del fondo de emergencia (en `UserSettings`).
+  ↔ 70/20/10**, config del fondo de emergencia (en `UserSettings`) y el **informe de diagnóstico**
+  (ver/enviar/borrar los errores técnicos registrados por `core/diagnostics`).
 - `recurring` — **motor de recurrencias** (`RecurringRule`), recordatorios programados y
   el resumen "Pagos fijos" del Inicio. (Oleada 1.)
 - `emergency` — **fondo de emergencia autocalculado** (gastos de cubo "necesidad" × N meses;

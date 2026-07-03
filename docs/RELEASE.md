@@ -98,3 +98,9 @@ No se puede compilar iOS en Windows; el proyecto ya quedó preparado
   Organizer/App Store Connect. Decisión consciente: **cero SDKs de terceros**
   (Sentry/Crashlytics) para sostener "No se recopilan datos" — revisar tras el
   primer mes si hace falta más visibilidad.
+- Los errores de Dart que NO tumban el proceso (invisibles para vitals) quedan
+  en el **informe de diagnóstico local**: pide al tester/usuario que lo envíe
+  desde **Ajustes → Ayuda → Informe de diagnóstico** (solo errores técnicos
+  redactados; el archivo no sale del teléfono salvo que él lo envíe). Úsalo
+  como flujo estándar durante el closed testing: "¿algo falló? mándame el
+  informe".

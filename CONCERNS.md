@@ -133,6 +133,14 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   desde v3–v11 ("no such column" — auditoría final H2). Los tests de migración rebajan con
   `downgradeToV11` (forma física REAL de una v11); si añades columnas a `transactions` en v18+,
   añádelas también ahí.
+- **Crash reporting: decisión consciente de CERO SDKs de terceros** (Sentry/Crashlytics romperían
+  "No se recopilan datos"). La visibilidad viene de dos fuentes: (1) **Android vitals** (crashes
+  nativos, gratis, lo recolecta Play — no la app) y (2) el **informe de diagnóstico LOCAL**
+  (`lib/core/diagnostics/`): los errores de Dart que NO tumban el proceso (build roto, provider
+  fallido — invisibles para vitals) se persisten redactados (cifras tachadas, stack intacto) y el
+  usuario los envía A MANO desde Ajustes → Ayuda (mismo principio que el respaldo JSON: la app no
+  transmite nada sola). Hooks en `main.dart` + `DiagnosticProviderObserver` (Riverpod). Si algún
+  día se agrega un SDK de crash: actualizar Data Safety, `privacidad.html` y la ficha ANTES.
 
 ## Suscripciones y alerta de gustos (Oleada 2 s5)
 - La heurística exige **~1 cobro/mes** (un pago semanal/quincenal NO es suscripción: su "~$X/mes"

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:guaca/core/diagnostics/diagnostic_providers.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/security/app_lock.dart';
 import 'package:guaca/core/tutorial/tutorial_keys.dart';
@@ -26,9 +27,9 @@ class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   static Future<void> open(BuildContext context) {
-    return Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SettingsScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
   }
 
   @override
@@ -55,8 +56,8 @@ class SettingsScreen extends ConsumerWidget {
               manualIncome != null
                   ? '${Money(manualIncome).format()} (fijado a mano)'
                   : derivedIncome != null
-                      ? '${Money(derivedIncome).format()} (estimado de tus movimientos)'
-                      : 'Sin definir',
+                  ? '${Money(derivedIncome).format()} (estimado de tus movimientos)'
+                  : 'Sin definir',
             ),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () => _editIncome(context, ref, manualIncome),
@@ -79,43 +80,59 @@ class SettingsScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
               'Actualízalas cuando la Superfinanciera publique nuevos valores.',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           _RateTile(
             label: 'Usura de consumo y ordinario',
             valueText: usuraConsumo != null ? formatEa(usuraConsumo) : '—',
-            onTap: () => _editRate(context, ref,
-                key: 'usura.consumo',
-                label: 'Usura consumo',
-                current: usuraConsumo,
-                isRate: true),
+            onTap: () => _editRate(
+              context,
+              ref,
+              key: 'usura.consumo',
+              label: 'Usura consumo',
+              current: usuraConsumo,
+              isRate: true,
+            ),
           ),
           _RateTile(
             label: 'Usura de crédito de bajo monto',
             valueText: usuraBajo != null ? formatEa(usuraBajo) : '—',
-            onTap: () => _editRate(context, ref,
-                key: 'usura.bajo_monto',
-                label: 'Usura bajo monto',
-                current: usuraBajo,
-                isRate: true),
+            onTap: () => _editRate(
+              context,
+              ref,
+              key: 'usura.bajo_monto',
+              label: 'Usura bajo monto',
+              current: usuraBajo,
+              isRate: true,
+            ),
           ),
           _RateTile(
             label: 'UVT',
             valueText: uvt != null ? Money(uvt.round()).format() : '—',
-            onTap: () => _editRate(context, ref,
-                key: 'uvt', label: 'UVT', current: uvt, isRate: false),
+            onTap: () => _editRate(
+              context,
+              ref,
+              key: 'uvt',
+              label: 'UVT',
+              current: uvt,
+              isRate: false,
+            ),
           ),
           _RateTile(
             label: '4×1000 (GMF)',
             valueText: gmfRate != null ? _formatPct(gmfRate) : '—',
-            onTap: () => _editRate(context, ref,
-                key: 'gmf.rate',
-                label: '4×1000 (GMF)',
-                current: gmfRate,
-                isRate: true,
-                rateSuffix: '%'),
+            onTap: () => _editRate(
+              context,
+              ref,
+              key: 'gmf.rate',
+              label: '4×1000 (GMF)',
+              current: gmfRate,
+              isRate: true,
+              rateSuffix: '%',
+            ),
           ),
 
           const Divider(),
@@ -131,26 +148,29 @@ class SettingsScreen extends ConsumerWidget {
           // soporte: comprobando (sin afirmar en falso), soportado, y sin
           // soporte — donde APAGAR sigue permitido para no dejar un bloqueo
           // atascado en la BD (review F3).
-          Builder(builder: (context) {
-            final supported = ref.watch(appLockSupportedProvider).value;
-            final enabled = ref.watch(appLockEnabledProvider).value ?? false;
-            final subtitle = switch (supported) {
-              null => 'Comprobando…',
-              true => 'Pide tu huella o el PIN del teléfono al abrir',
-              false => enabled
-                  ? 'Tu teléfono ya no puede autenticar: apaga el bloqueo'
-                  : 'Tu teléfono no tiene huella ni PIN configurado',
-            };
-            return SwitchListTile(
-              secondary: const Icon(Icons.fingerprint),
-              title: const Text('Bloquear la app'),
-              subtitle: Text(subtitle),
-              value: enabled,
-              onChanged: (supported == true || enabled)
-                  ? (v) => _toggleAppLock(context, ref, v)
-                  : null,
-            );
-          }),
+          Builder(
+            builder: (context) {
+              final supported = ref.watch(appLockSupportedProvider).value;
+              final enabled = ref.watch(appLockEnabledProvider).value ?? false;
+              final subtitle = switch (supported) {
+                null => 'Comprobando…',
+                true => 'Pide tu huella o el PIN del teléfono al abrir',
+                false =>
+                  enabled
+                      ? 'Tu teléfono ya no puede autenticar: apaga el bloqueo'
+                      : 'Tu teléfono no tiene huella ni PIN configurado',
+              };
+              return SwitchListTile(
+                secondary: const Icon(Icons.fingerprint),
+                title: const Text('Bloquear la app'),
+                subtitle: Text(subtitle),
+                value: enabled,
+                onChanged: (supported == true || enabled)
+                    ? (v) => _toggleAppLock(context, ref, v)
+                    : null,
+              );
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.table_view_outlined),
             title: const Text('Exportar movimientos (CSV)'),
@@ -160,7 +180,9 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.backup_outlined),
             title: const Text('Exportar copia completa (JSON)'),
-            subtitle: const Text('Guarda o comparte una copia de todos tus datos'),
+            subtitle: const Text(
+              'Guarda o comparte una copia de todos tus datos',
+            ),
             onTap: () => _exportJson(context, ref),
           ),
           ListTile(
@@ -168,7 +190,8 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Restaurar copia (JSON)'),
             // N19 cerrado: exportar → cambiar de teléfono → restaurar.
             subtitle: const Text(
-                'Reemplaza los datos actuales por los de un respaldo'),
+              'Reemplaza los datos actuales por los de un respaldo',
+            ),
             onTap: () => _restoreJson(context, ref),
           ),
 
@@ -185,6 +208,15 @@ class SettingsScreen extends ConsumerWidget {
               ref.read(tutorialReplayRequestProvider.notifier).request();
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Informe de diagnóstico'),
+            subtitle: const Text(
+              'Si algo falla, envíanos los errores técnicos',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _diagnosticReport(context, ref),
+          ),
           const SizedBox(height: 24),
         ],
       ),
@@ -192,7 +224,10 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _editIncome(
-      BuildContext context, WidgetRef ref, int? current) async {
+    BuildContext context,
+    WidgetRef ref,
+    int? current,
+  ) async {
     final value = await _promptMoney(context, 'Ingreso mensual neto', current);
     if (value == null) return;
     final repo = ref.read(settingsRepositoryProvider);
@@ -204,7 +239,10 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _editBucketPreset(
-      BuildContext context, WidgetRef ref, BucketPreset current) async {
+    BuildContext context,
+    WidgetRef ref,
+    BucketPreset current,
+  ) async {
     final chosen = await showDialog<BucketPreset>(
       context: context,
       builder: (_) => SimpleDialog(
@@ -242,13 +280,16 @@ class SettingsScreen extends ConsumerWidget {
     final result = await showDialog<({double value, DateTime from})>(
       context: context,
       builder: (_) => _RateEditorDialog(
-          label: label,
-          current: current,
-          isRate: isRate,
-          rateSuffix: rateSuffix),
+        label: label,
+        current: current,
+        isRate: isRate,
+        rateSuffix: rateSuffix,
+      ),
     );
     if (result == null) return;
-    await ref.read(financialParametersRepositoryProvider).setParameter(
+    await ref
+        .read(financialParametersRepositoryProvider)
+        .setParameter(
           key: key,
           effectiveFrom: result.from,
           value: result.value,
@@ -257,30 +298,96 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _exportCsv(BuildContext context, WidgetRef ref) => _export(
-        context,
-        build: () => ref.read(backupServiceProvider).buildTransactionsCsv(),
-        filename: 'guaca-movimientos.csv',
-        subject: 'Movimientos de Guaca',
-      );
+    context,
+    build: () => ref.read(backupServiceProvider).buildTransactionsCsv(),
+    filename: 'guaca-movimientos.csv',
+    subject: 'Movimientos de Guaca',
+  );
 
   Future<void> _exportJson(BuildContext context, WidgetRef ref) => _export(
-        context,
-        build: () => ref.read(backupServiceProvider).buildJsonBackup(),
-        filename: 'guaca-respaldo.json',
-        subject: 'Respaldo de Guaca',
+    context,
+    build: () => ref.read(backupServiceProvider).buildJsonBackup(),
+    filename: 'guaca-respaldo.json',
+    subject: 'Respaldo de Guaca',
+  );
+
+  /// El informe de diagnóstico es LOCAL y solo sale del teléfono por esta vía:
+  /// el usuario lo lee/borra/envía a voluntad (mismo principio que el respaldo
+  /// JSON — la app no transmite nada sola, coherente con "no recolectamos").
+  Future<void> _diagnosticReport(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final log = ref.read(diagnosticLogProvider);
+    final count = await log.entryCount();
+    if (!context.mounted) return;
+    if (count == 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No hay errores registrados. ¡Buena señal!'),
+        ),
       );
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Informe de diagnóstico'),
+        content: Text(
+          'La app registró $count ${count == 1 ? 'error técnico' : 'errores técnicos'}. '
+          'El informe solo trae el tipo de error y su rastro en el código: '
+          'nunca tus montos, cuentas ni movimientos.\n\n'
+          'Envíalo al soporte de Guaca para ayudarnos a encontrar el problema.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('borrar'),
+            child: const Text('Borrar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('enviar'),
+            child: const Text('Enviar'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case 'enviar':
+        await _export(
+          context,
+          build: log.read,
+          filename: 'guaca-diagnostico.txt',
+          subject: 'Informe de diagnóstico de Guaca',
+        );
+      case 'borrar':
+        await log.clear();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Informe borrado.')),
+        );
+      default:
+        break;
+    }
+  }
 
   /// Activar exige autenticarse UNA vez (así nadie activa un bloqueo que el
   /// dueño no pueda pasar, ni se activa por un toque accidental).
   Future<void> _toggleAppLock(
-      BuildContext context, WidgetRef ref, bool enable) async {
+    BuildContext context,
+    WidgetRef ref,
+    bool enable,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
     if (enable) {
       final ok = await ref.read(appLockServiceProvider).authenticate();
       if (!ok) {
-        messenger.showSnackBar(const SnackBar(
-            content:
-                Text('No se pudo verificar. El bloqueo sigue apagado.')));
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo verificar. El bloqueo sigue apagado.'),
+          ),
+        );
         return;
       }
     }
@@ -299,9 +406,11 @@ class SettingsScreen extends ConsumerWidget {
     // restore esté en curso (review F3). Se libera pase lo que pase.
     BackupService.restoreInFlight = true;
     try {
-      final file = await fs.openFile(acceptedTypeGroups: const [
-        fs.XTypeGroup(label: 'Respaldo de Guaca', extensions: ['json']),
-      ]);
+      final file = await fs.openFile(
+        acceptedTypeGroups: const [
+          fs.XTypeGroup(label: 'Respaldo de Guaca', extensions: ['json']),
+        ],
+      );
       if (file == null || !context.mounted) return;
       final content = await file.readAsString();
 
@@ -317,9 +426,10 @@ class SettingsScreen extends ConsumerWidget {
         builder: (dialogContext) => AlertDialog(
           title: const Text('¿Restaurar este respaldo?'),
           content: Text(
-              'El archivo trae $accCount cuentas y $txCount movimientos. '
-              'Se REEMPLAZAN todos los datos actuales de Guaca. Esta acción '
-              'no se puede deshacer.'),
+            'El archivo trae $accCount cuentas y $txCount movimientos. '
+            'Se REEMPLAZAN todos los datos actuales de Guaca. Esta acción '
+            'no se puede deshacer.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -343,11 +453,13 @@ class SettingsScreen extends ConsumerWidget {
         builder: (_) => const PopScope(
           canPop: false,
           child: AlertDialog(
-            content: Row(children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 16),
-              Expanded(child: Text('Restaurando tu respaldo…')),
-            ]),
+            content: Row(
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(width: 16),
+                Expanded(child: Text('Restaurando tu respaldo…')),
+              ],
+            ),
           ),
         ),
       );
@@ -378,17 +490,25 @@ class SettingsScreen extends ConsumerWidget {
         // El restore quedó bien; el barrido se repite en el próximo resume.
       }
 
-      messenger.showSnackBar(SnackBar(
-        content: Text('Respaldo restaurado: ${summary.transactions} '
-            'movimientos y ${summary.accounts} cuentas.'),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Respaldo restaurado: ${summary.transactions} '
+            'movimientos y ${summary.accounts} cuentas.',
+          ),
+        ),
+      );
     } on RestoreException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('No se pudo restaurar. El archivo puede estar dañado; '
-            'tus datos actuales no se tocaron.'),
-      ));
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo restaurar. El archivo puede estar dañado; '
+            'tus datos actuales no se tocaron.',
+          ),
+        ),
+      );
     } finally {
       BackupService.restoreInFlight = false;
     }
@@ -415,7 +535,9 @@ class SettingsScreen extends ConsumerWidget {
       );
     } catch (e) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo exportar. Inténtalo de nuevo.')),
+        const SnackBar(
+          content: Text('No se pudo exportar. Inténtalo de nuevo.'),
+        ),
       );
     }
   }
@@ -473,8 +595,10 @@ class _MoneyPromptDialogState extends State<_MoneyPromptDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        decoration:
-            const InputDecoration(prefixText: r'$ ', labelText: 'Monto'),
+        decoration: const InputDecoration(
+          prefixText: r'$ ',
+          labelText: 'Monto',
+        ),
         keyboardType: TextInputType.number,
         inputFormatters: [ThousandsSeparatorInputFormatter()],
       ),
@@ -504,8 +628,9 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Text(
         title,
-        style: theme.textTheme.titleSmall
-            ?.copyWith(color: theme.colorScheme.primary),
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
       ),
     );
   }
@@ -623,8 +748,8 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
       text: c == null
           ? ''
           : widget.isRate
-              ? _trim((c * 100).toStringAsFixed(2))
-              : groupThousands(c.round()),
+          ? _trim((c * 100).toStringAsFixed(2))
+          : groupThousands(c.round()),
     );
   }
 
@@ -685,10 +810,7 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _save,
-          child: const Text('Guardar'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Guardar')),
       ],
     );
   }
@@ -706,8 +828,9 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
   void _save() {
     final double? value;
     if (widget.isRate) {
-      final raw =
-          _controller.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+      final raw = _controller.text
+          .replaceAll(',', '.')
+          .replaceAll(RegExp(r'[^0-9.]'), '');
       final pct = double.tryParse(raw);
       value = pct == null ? null : pct / 100;
     } else {
@@ -716,9 +839,11 @@ class _RateEditorDialogState extends State<_RateEditorDialog> {
     if (value == null || value <= 0) {
       // Antes se cerraba en silencio como si hubiera guardado y la app seguía
       // con el valor viejo. Ahora avisa y no cierra (hallazgo N49).
-      setState(() => _error = widget.isRate
-          ? 'Escribe una tasa válida mayor que 0'
-          : 'Escribe un valor válido mayor que 0');
+      setState(
+        () => _error = widget.isRate
+            ? 'Escribe una tasa válida mayor que 0'
+            : 'Escribe un valor válido mayor que 0',
+      );
       return;
     }
     Navigator.of(context).pop((value: value, from: _from));
