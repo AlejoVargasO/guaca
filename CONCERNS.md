@@ -12,9 +12,15 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
 - **"Tu dinero" = activos − deudas** (incluye el pendiente de compras a cuotas). Patrimonio neto
   en el tiempo = `NetWorthSnapshots` (**foto** mensual; nunca reconstruir del historial).
 - **NO auto-saldar** una tarjeta cuyo rotativo llega a 0 si tiene **compras a cuotas activas** o
-  **cuota de manejo** (> 0): quedaría huérfano el plan / se cortaría el cobro en silencio.
+  **cuota de manejo** (> 0): quedaría huérfano el plan / se cortaría el cobro en silencio. El
+  saldado se **re-evalúa** cuando una de esas condiciones desaparece (última cuota MSI, quitar la
+  cuota de manejo, editar el saldo) y se **reabre** si alguna vuelve — regla única en
+  `_reevaluateCreditSettled` (auditoría final M7; sin esto la tarjeta quedaba atascada en activas).
 - Toda mutación de dinero pasa por `TransactionRepository` (reversa exacta al editar/borrar);
-  `_applyCreditDelta` **rechaza** (no capa) pagos que dejen la deuda < 0.
+  `_applyCreditDelta` **rechaza** (no capa, con `CreditOverpaymentException` que la UI traduce a
+  copy útil) operaciones que dejen la deuda < 0. El invariante se valida sobre el **ESTADO FINAL**
+  de la transacción de BD, no por paso intermedio: `updateTransaction` aplica el efecto **neto** por
+  entidad — editar la nota de un gasto con tarjeta ya pagada es legal (auditoría final H1).
 
 ## Dinero y saldos
 - `Credit.currentBalance` es la deuda como magnitud **positiva** (un gasto con tarjeta la sube; un
@@ -35,12 +41,23 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
 
 ## Fechas / recurrencias
 - **Fin de mes:** `DateTime(2026, 2, 31)` **desborda** a marzo en Dart. Topa siempre con
-  `daysInMonth` / `clamp` (ver `recurrence_schedule.dart`). Aplica a `dayOfMonth` de recurrencias y a
-  `Credit.paymentDueDay` (día del mes 1–31, NO una fecha: deriva la fecha en Dart, no en SQL).
+  `daysInMonth` / `clamp` (ver `recurrence_schedule.dart`). Aplica a `dayOfMonth` de recurrencias, a
+  `Credit.paymentDueDay` (día del mes 1–31, NO una fecha: deriva la fecha en Dart, no en SQL) y a la
+  fecha estimada de cuotas MSI (`installment_plan.nextDueDate`).
 - `nextDueDate` se guarda a **medianoche**; compara contra "hoy" truncado a medianoche.
-- Auto-registro de recurrencias: **no hay catch-up masivo** — al vencer se crea **una** ocurrencia y se
-  salta al próximo vencimiento futuro. El avance de la regla ocurre **antes** de crear el movimiento
-  (preferimos perder una ocurrencia rarísima a duplicar dinero; no hay `ruleId` en `Transaction` aún).
+- Auto-registro de recurrencias: el motor SÍ hace **catch-up** (una ocurrencia por periodo perdido,
+  cada una fechada en su vencimiento). La garantía anti-duplicado (auditoría final H0): el catch-up
+  de cada regla y su avance commitean **juntos en UNA transacción**, y el barrido está **serializado**
+  (`_inFlight`, como la cuota de manejo) — boot/resume solapados comparten una sola pasada. La
+  confirmación manual (`registerOnce`) avanza la regla ANTES de crear, con **concurrencia optimista**
+  (`markExecuted` devuelve 0 filas si otra confirmación ganó → no se crea el movimiento). No hay
+  `ruleId` en `Transaction` aún.
+- **Editar una regla preserva su calendario vivo** si no se tocó fecha/frecuencia/día (H4): re-fechar
+  `nextDueDate` al `startDate` re-materializaba TODAS las ocurrencias pasadas. `updateRule` además
+  clampa el vencimiento después de `lastExecutedDate` para cualquier caller ingenuo.
+- **Cuentas archivadas**: sus reglas quedan fuera de TODAS las superficies (pendientes/previsión del
+  Inicio, recordatorios, `dueAsOf`) vía el join de `watchActiveRules`, no solo del motor; la pantalla
+  de gestión las marca "(cuenta archivada)" y `registerOnce` las rechaza sin quemar la ocurrencia (M8).
 
 ## Notificaciones
 - `zonedSchedule` **exige fecha futura** (lanza si es pasada): el scheduler solo agenda fechas futuras;
@@ -55,6 +72,11 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   OEM) no debe abortar el resto de la programación de la sesión.
 - Recordatorios con **alarma inexacta** (`inexactAllowWhileIdle`): a propósito, para no pedir el permiso
   de alarma exacta de Android 12+ (mejor para la revisión de Play). Toleran ± minutos.
+- **Con el bloqueo de app activo, los avisos NO llevan montos** (solo nivel y porcentaje): la bandeja
+  es legible sin pasar el gate (auditoría final L26). En la duda (consulta fallida), se redacta.
+- El gancho `onExpenseCreated`/`onExpenseRecorded` está cableado en TODAS las vías que crean gastos:
+  entry sheet (incl. costos ligados de una transferencia, al crear y al borrar), motor de
+  recurrencias, cuota de manejo y cuotas MSI (auditoría final M11). Si añades otra vía, conéctala.
 - Filosofía: **pocas alertas valiosas > muchas ruidosas**; informar, no juzgar (sin "grading").
 
 ## Build / tooling
@@ -65,8 +87,9 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
 - En **tests**, las notificaciones se mockean con un noop (un `show`/`zonedSchedule` real lanza
   `MissingPluginException`); abrir el `AppDatabase` real falla por `path_provider` → usa
   `NativeDatabase.memory()` o overridea `databaseProvider` / los providers que tocan la DB.
-- Widget tests del Dashboard: el `ListView` es perezoso; con muchas tarjetas, las de abajo
-  ("Movimientos recientes") no se construyen en el alto por defecto (600px) → usa un viewport alto.
+- El `ListView` del Inicio lleva `cacheExtent: 3000` (todas sus tarjetas se montan siempre): lo
+  exigen el tour Completo (los pasos de tarjetas bajo el fold se omitían en pantallas cortas —
+  auditoría final L25) y de paso los widget tests con viewport corto. No lo quites.
 
 ## Entorno
 - Emulador `Pixel_8` a **4 GB RAM** (con 2 GB el Low Memory Killer mataba la app en la pestaña Deudas).
@@ -74,20 +97,42 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   a `files/guaca.sqlite` (app parada, borrando `-wal`/`-shm`). Capturas: `adb exec-out screencap -p`
   vía **Bash** (PowerShell `>` corrompe el PNG por UTF-16).
 
-## Restaurar respaldo y bloqueo de app (pulido F3)
+## Restaurar respaldo y bloqueo de app (pulido F3 + auditoría final)
 - `restoreJsonBackup` REEMPLAZA todo en una transacción; `inspectBackup` valida ANTES del diálogo.
   **Rechaza pre-v12** (cuentas-tarjeta con signo viejo = N1 de vuelta); v12–v15 reciben re-siembra
-  idempotente de "Comisiones y cargos" y `gmf.rate`. Errores al usuario SIEMPRE vía
-  `RestoreException` (español); lo demás cae al copy genérico.
+  idempotente de "Comisiones y cargos" y `gmf.rate`. Un respaldo v13–v16 con cuotas MSI (esa era no
+  exportaba `installment_purchases`) restaura saneando la referencia colgante a NULL — la cuota queda
+  como gasto normal (M10). Errores al usuario SIEMPRE vía `RestoreException` (español); lo demás cae
+  al copy genérico. `buildJsonBackup`/`buildTransactionsCsv` leen TODO en **una transacción** (foto
+  atómica: un barrido concurrente no puede colar un saldo sin su movimiento — L21).
 - **`BackupService.restoreInFlight`**: los barridos (recurrencias/cuota de manejo, en boot y resume)
   DEBEN consultarlo — el picker manda la app a segundo plano y el resume barrería el mundo viejo
   sobre los datos restaurados. El flujo de restaurar re-barre al terminar.
-- `AppLockGate` vive en el `builder` del MaterialApp (cubre todas las rutas). Activar en caliente NO
-  re-bloquea (la sesión ya se autenticó); si el equipo pierde huella+PIN se auto-apaga el ajuste (no
-  dejar al dueño fuera de SUS datos). Limitación aceptada: la miniatura de Recientes muestra el
-  último frame (FLAG_SECURE diferido: rompería las capturas del usuario).
+- `AppLockGate` vive en el `builder` del MaterialApp (cubre todas las rutas) y **TAPA sin
+  desmontar**: el contenido queda montado bajo la cortina (Stack + ExcludeFocus/Semantics). NO
+  volver al swap child↔pantalla: destruía el Navigator (rutas imperativas, formularios) y el flujo
+  de restaurar —cuyo picker pasa por segundo plano— abortaba en silencio (auditoría final H6).
+- Activar en caliente NO re-bloquea (la sesión ya se autenticó). El auto-apagado del ajuste solo
+  dispara con un `false` REAL de `isDeviceSupported` (el equipo perdió huella+PIN), avisando con
+  SnackBar; si la CONSULTA falla (`null`), fail-closed: sigue bloqueada y se reintenta (M15).
+  Limitación aceptada: la miniatura de Recientes muestra el último frame (FLAG_SECURE diferido:
+  rompería las capturas del usuario).
 - Los tests de widgets NO deben tocar BD real (fake-async se cuelga): override de
   `appLockEnabledProvider`/`settingsRepositoryProvider` con dobles.
+
+## Release (Android)
+- **`android:allowBackup="false"` + `dataExtractionRules`** (nube y device-to-device deshabilitados):
+  sin esto, Android Auto Backup subía `guaca.sqlite` a Google Drive por defecto, contradiciendo la
+  promesa "tus datos no salen del teléfono" de la ficha y la política de privacidad, y restauraba
+  una BD vieja al reinstalar (auditoría final H5). NO reactivarlo sin actualizar `privacidad.html` y
+  la ficha. El respaldo JSON manual de Ajustes es EL camino de migración.
+- Pendiente hermano en iOS (antes del build de Codemagic): Application Support se respalda a iCloud
+  por defecto — excluir la BD (`isExcludedFromBackup`) o actualizar la política.
+- La migración v11→v12 calcula `newColumns` contra el **esquema físico** (`PRAGMA table_info`): el
+  `alterTable` recrea con el esquema COMPILADO y listar columnas a mano rompía la actualización
+  desde v3–v11 ("no such column" — auditoría final H2). Los tests de migración rebajan con
+  `downgradeToV11` (forma física REAL de una v11); si añades columnas a `transactions` en v18+,
+  añádelas también ahí.
 
 ## Suscripciones y alerta de gustos (Oleada 2 s5)
 - La heurística exige **~1 cobro/mes** (un pago semanal/quincenal NO es suscripción: su "~$X/mes"

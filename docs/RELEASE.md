@@ -13,6 +13,14 @@
 - **target/compileSdk 36** (requisito Play para apps nuevas desde 31-ago-2026).
 - **AAB firmado**: `flutter build appbundle --release` →
   `build/app/outputs/bundle/release/app-release.aab`.
+  ⚠️ Regenera el AAB si el último build es anterior a la **auditoría final**
+  (commits `acde1d9..`): incluye `android:allowBackup="false"` (los datos
+  financieros NO deben subir a Google Drive vía Auto Backup — coherente con la
+  ficha y la política) y los 33 arreglos de la auditoría. Verifícalo en el
+  manifest mergeado del AAB si tienes dudas.
+- **Sin Auto Backup a propósito** (`allowBackup=false` + `dataExtractionRules`):
+  el camino de migración de teléfono es el respaldo JSON de Ajustes. No lo
+  reactives sin actualizar `privacidad.html` y la ficha.
 - **Identidad**: íconos adaptive+monochrome+iOS, splash, nombre "Guaca"
   (regenerables: `flutter test tool/generate_brand_assets_test.dart` +
   `dart run flutter_launcher_icons` + `dart run flutter_native_splash:create`).
@@ -59,6 +67,10 @@ No se puede compilar iOS en Windows; el proyecto ya quedó preparado
      key → build & publish a **TestFlight**.
    - Desde abril de 2026 los uploads exigen **Xcode 26 / SDK iOS 26**: en el
      workflow elige la imagen de build con Xcode 26.x.
+   - ⚠️ Pendiente ANTES del primer build: en iOS el directorio Application
+     Support (donde vive `guaca.sqlite`) se respalda a **iCloud** por defecto —
+     el hermano del Auto Backup de Android que ya se deshabilitó. Excluir la BD
+     del respaldo (`isExcludedFromBackup`) o actualizar `privacidad.html`.
 3. **App Privacy** en App Store Connect: "Data Not Collected" (no recolectamos
    nada). Rating: cuestionario nuevo → **4+**. Sin cuentas → no aplica el
    requisito de "account deletion".
