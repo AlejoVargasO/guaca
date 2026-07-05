@@ -33,7 +33,8 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _amount;
-  late final TextEditingController _principal; // solo préstamo, modo edición (N12)
+  late final TextEditingController
+  _principal; // solo préstamo, modo edición (N12)
   late final TextEditingController _rate;
   late final TextEditingController _minValue;
   late final TextEditingController _minFloor;
@@ -70,18 +71,18 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
           ? groupThousands(c!.principalOriginal!)
           : '',
     );
-    _rate = TextEditingController(
-      text: c != null ? _pct(c.tasaEa) : '',
-    );
+    _rate = TextEditingController(text: c != null ? _pct(c.tasaEa) : '');
     _minValue = TextEditingController(
       text: c == null
           ? ''
           : (c.minPaymentType == MinPaymentType.fixedAmount
-              ? groupThousands((c.minPaymentValue ?? 0).round())
-              : _pct(c.minPaymentValue ?? 0)),
+                ? groupThousands((c.minPaymentValue ?? 0).round())
+                : _pct(c.minPaymentValue ?? 0)),
     );
     _minFloor = TextEditingController(
-      text: c?.minPaymentFloor != null ? groupThousands(c!.minPaymentFloor!) : '',
+      text: c?.minPaymentFloor != null
+          ? groupThousands(c!.minPaymentFloor!)
+          : '',
     );
     _term = TextEditingController(text: c?.termMonths?.toString() ?? '');
     _limit = TextEditingController(
@@ -124,13 +125,16 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
   int _money(TextEditingController c) => moneyOrZero(c.text);
 
   double _rateFraction() {
-    final raw = _rate.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+    final raw = _rate.text
+        .replaceAll(',', '.')
+        .replaceAll(RegExp(r'[^0-9.]'), '');
     return (double.tryParse(raw) ?? 0) / 100;
   }
 
   double _minFraction() {
-    final raw =
-        _minValue.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+    final raw = _minValue.text
+        .replaceAll(',', '.')
+        .replaceAll(RegExp(r'[^0-9.]'), '');
     return (double.tryParse(raw) ?? 0) / 100;
   }
 
@@ -159,8 +163,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             id: widget.credit!.id,
             name: _name.text.trim(),
             // null = el usuario no tocó el saldo: no pisar el valor vivo (L18).
-            currentBalance:
-                _money(_amount) == _initialBalance ? null : _money(_amount),
+            currentBalance: _money(_amount) == _initialBalance
+                ? null
+                : _money(_amount),
             tasaEa: _rateFraction(),
             creditLimit: _money(_limit) > 0 ? _money(_limit) : null,
             cutDay: _day(_cutDay),
@@ -192,11 +197,13 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             id: widget.credit!.id,
             name: _name.text.trim(),
             // null = el usuario no tocó el saldo: no pisar el valor vivo (L18).
-            currentBalance:
-                _money(_amount) == _initialBalance ? null : _money(_amount),
+            currentBalance: _money(_amount) == _initialBalance
+                ? null
+                : _money(_amount),
             // Monto original editable (N12): cae al saldo actual si quedó vacío.
-            principal:
-                _money(_principal) > 0 ? _money(_principal) : _money(_amount),
+            principal: _money(_principal) > 0
+                ? _money(_principal)
+                : _money(_amount),
             tasaEa: _rateFraction(),
             termMonths: _money(_term),
             paymentDueDay: _day(_dueDay),
@@ -216,7 +223,8 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No se pudo guardar el crédito. Inténtalo de nuevo.')),
+          content: Text('No se pudo guardar el crédito. Inténtalo de nuevo.'),
+        ),
       );
       return;
     }
@@ -238,19 +246,23 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(widget.isEditing ? 'Editar crédito' : 'Nuevo crédito',
-                  style: theme.textTheme.titleLarge),
+              Text(
+                widget.isEditing ? 'Editar crédito' : 'Nuevo crédito',
+                style: theme.textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               SegmentedButton<CreditType>(
                 segments: const [
                   ButtonSegment(
-                      value: CreditType.creditCard,
-                      label: Text('Tarjeta'),
-                      icon: Icon(Icons.credit_card)),
+                    value: CreditType.creditCard,
+                    label: Text('Tarjeta'),
+                    icon: Icon(Icons.credit_card),
+                  ),
                   ButtonSegment(
-                      value: CreditType.loan,
-                      label: Text('Préstamo'),
-                      icon: Icon(Icons.account_balance_outlined)),
+                    value: CreditType.loan,
+                    label: Text('Préstamo'),
+                    icon: Icon(Icons.account_balance_outlined),
+                  ),
                 ],
                 selected: {_type},
                 // En edición no se cambia el tipo (campos distintos por tipo).
@@ -262,7 +274,8 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
               TextFormField(
                 controller: _name,
                 decoration: const InputDecoration(
-                    labelText: 'Nombre (p. ej. Visa Bancolombia)'),
+                  labelText: 'Nombre (p. ej. Visa Bancolombia)',
+                ),
                 textCapitalization: TextCapitalization.sentences,
                 // La columna name de crédito admite máx. 60 (N7).
                 inputFormatters: [LengthLimitingTextInputFormatter(60)],
@@ -273,12 +286,18 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
               TextFormField(
                 controller: _amount,
                 decoration: InputDecoration(
-                  labelText: 'Saldo actual',
+                  // "Deuda", no "Saldo": el 1er tester real puso aquí su cupo
+                  // DISPONIBLE (la cifra grande de la app del banco) y la
+                  // utilización salió al revés. El helper trae la fórmula.
+                  labelText: isCard ? 'Deuda actual' : 'Saldo actual',
                   prefixText: r'$ ',
                   // Una tarjeta nueva sin deuda es un caso NORMAL (debe existir
                   // como Credit para anotar compras con tarjeta).
-                  helperText:
-                      isCard ? 'Si la tarjeta es nueva, deja 0.' : null,
+                  helperText: isCard
+                      ? 'Lo que DEBES hoy, no tu cupo disponible '
+                            '(deuda = cupo total − disponible). Tarjeta nueva: 0.'
+                      : null,
+                  helperMaxLines: 3,
                 ),
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsSeparatorInputFormatter()],
@@ -286,17 +305,22 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 // planes/cuota activos — estado que el propio modelo produce);
                 // el préstamo exige >0 porque en creación este campo define la
                 // cuota francesa (auditoría final M13).
-                validator: (v) => validateMoney(v,
-                    requirePositive: _type != CreditType.creditCard,
-                    emptyMessage: 'Escribe el monto'),
+                validator: (v) => validateMoney(
+                  v,
+                  requirePositive: _type != CreditType.creditCard,
+                  emptyMessage: 'Escribe el monto',
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _rate,
                 decoration: const InputDecoration(
-                    labelText: 'Tasa de interés', suffixText: '% E.A.'),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                  labelText: 'Tasa de interés',
+                  suffixText: '% E.A.',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 validator: (_) {
                   final ea = _rateFraction();
                   if (ea <= 0) return 'Escribe la tasa anual';
@@ -312,11 +336,13 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 decoration: const InputDecoration(labelText: 'Modalidad'),
                 items: const [
                   DropdownMenuItem(
-                      value: CreditModality.consumo,
-                      child: Text('Consumo / ordinario')),
+                    value: CreditModality.consumo,
+                    child: Text('Consumo / ordinario'),
+                  ),
                   DropdownMenuItem(
-                      value: CreditModality.bajoMonto,
-                      child: Text('Crédito de bajo monto')),
+                    value: CreditModality.bajoMonto,
+                    child: Text('Crédito de bajo monto'),
+                  ),
                 ],
                 onChanged: (v) =>
                     setState(() => _modality = v ?? CreditModality.consumo),
@@ -326,11 +352,13 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 SegmentedButton<MinPaymentType>(
                   segments: const [
                     ButtonSegment(
-                        value: MinPaymentType.percentOfBalance,
-                        label: Text('Mínimo %')),
+                      value: MinPaymentType.percentOfBalance,
+                      label: Text('Mínimo %'),
+                    ),
                     ButtonSegment(
-                        value: MinPaymentType.fixedAmount,
-                        label: Text('Mínimo fijo')),
+                      value: MinPaymentType.fixedAmount,
+                      label: Text('Mínimo fijo'),
+                    ),
                   ],
                   selected: {_minType},
                   onSelectionChanged: (s) => setState(() => _minType = s.first),
@@ -340,14 +368,16 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                   controller: _minValue,
                   decoration: InputDecoration(
                     labelText: 'Pago mínimo',
-                    prefixText:
-                        _minType == MinPaymentType.fixedAmount ? r'$ ' : null,
+                    prefixText: _minType == MinPaymentType.fixedAmount
+                        ? r'$ '
+                        : null,
                     suffixText: _minType == MinPaymentType.percentOfBalance
                         ? '% del saldo'
                         : null,
                   ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: (_) {
                     final ok = _minType == MinPaymentType.fixedAmount
                         ? _money(_minValue) > 0
@@ -385,10 +415,12 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                       child: TextFormField(
                         controller: _cutDay,
                         decoration: const InputDecoration(
-                            labelText: 'Día de corte', hintText: '1–31'),
+                          labelText: 'Día de corte',
+                          hintText: '1–31',
+                        ),
                         keyboardType: TextInputType.number,
                         inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly
+                          FilteringTextInputFormatter.digitsOnly,
                         ],
                       ),
                     ),
@@ -397,10 +429,12 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                       child: TextFormField(
                         controller: _dueDay,
                         decoration: const InputDecoration(
-                            labelText: 'Día límite pago', hintText: '1–31'),
+                          labelText: 'Día límite pago',
+                          hintText: '1–31',
+                        ),
                         keyboardType: TextInputType.number,
                         inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly
+                          FilteringTextInputFormatter.digitsOnly,
                         ],
                       ),
                     ),
@@ -434,15 +468,19 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                     ),
                     keyboardType: TextInputType.number,
                     inputFormatters: [ThousandsSeparatorInputFormatter()],
-                    validator: (v) =>
-                        validateMoney(v, emptyMessage: 'Escribe el monto original'),
+                    validator: (v) => validateMoney(
+                      v,
+                      emptyMessage: 'Escribe el monto original',
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
                 TextFormField(
                   controller: _term,
                   decoration: const InputDecoration(
-                      labelText: 'Plazo', suffixText: 'meses'),
+                    labelText: 'Plazo',
+                    suffixText: 'meses',
+                  ),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   validator: (_) =>
@@ -452,7 +490,9 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 TextFormField(
                   controller: _dueDay,
                   decoration: const InputDecoration(
-                      labelText: 'Día de pago (opcional)', hintText: '1–31'),
+                    labelText: 'Día de pago (opcional)',
+                    hintText: '1–31',
+                  ),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 ),

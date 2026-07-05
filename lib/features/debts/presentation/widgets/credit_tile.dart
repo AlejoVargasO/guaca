@@ -38,12 +38,14 @@ class CreditTile extends ConsumerWidget {
     // listan en su propia sección. Solo aplica a tarjetas.
     final plans = isCard
         ? (ref.watch(installmentPlansForCreditProvider(credit.id)).value ??
-                const <InstallmentPurchase>[])
-            .where((p) => !p.isSettled)
-            .toList()
+                  const <InstallmentPurchase>[])
+              .where((p) => !p.isSettled)
+              .toList()
         : const <InstallmentPurchase>[];
-    final installmentDebt =
-        plans.fold<int>(0, (sum, p) => sum + remainingBalance(p).pesos);
+    final installmentDebt = plans.fold<int>(
+      0,
+      (sum, p) => sum + remainingBalance(p).pesos,
+    );
 
     return Card(
       child: InkWell(
@@ -70,14 +72,17 @@ class CreditTile extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(credit.name,
-                            style: theme.textTheme.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
+                        Text(
+                          credit.name,
+                          style: theme.textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         Text(
                           '${isCard ? 'Tarjeta' : 'Préstamo'} · ${formatEa(credit.tasaEa)}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant),
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -86,21 +91,32 @@ class CreditTile extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Text('Saldo',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              // "Deuda", no "Saldo": en una tarjeta "saldo" se confunde con el
+              // disponible que muestra la app del banco (hallazgo del 1er
+              // tester); currentBalance es lo que se DEBE.
+              Text(
+                'Deuda',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
                   Money(credit.currentBalance).format(),
-                  style: theme.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              if (isCard) _CardExtras(credit: credit, installmentDebt: installmentDebt),
+              if (isCard)
+                _CardExtras(credit: credit, installmentDebt: installmentDebt),
               const SizedBox(height: 12),
-              if (isCard) _CardTrap(credit: credit) else _LoanInfo(credit: credit),
+              if (isCard)
+                _CardTrap(credit: credit)
+              else
+                _LoanInfo(credit: credit),
               if (plans.isNotEmpty) InstallmentPlansSection(plans: plans),
             ],
           ),
@@ -125,20 +141,26 @@ class _CardExtras extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall
-        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final children = <Widget>[];
 
     if (credit.creditLimit != null) {
-      final available = availableCupo(credit, installmentDebt: installmentDebt)!;
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          'Cupo ${Money(credit.creditLimit!).format()} · Disponible '
-          '${Money(available).format()}',
-          style: muted,
+      final available = availableCupo(
+        credit,
+        installmentDebt: installmentDebt,
+      )!;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Cupo ${Money(credit.creditLimit!).format()} · Disponible '
+            '${Money(available).format()}',
+            style: muted,
+          ),
         ),
-      ));
+      );
     }
 
     final util = cupoUtilization(credit, installmentDebt: installmentDebt);
@@ -147,48 +169,58 @@ class _CardExtras extends StatelessWidget {
       final color = level.colorFor(theme.brightness);
       final pct = (util * 100).round();
       children.add(const SizedBox(height: 8));
-      children.add(Semantics(
-        excludeSemantics: true,
-        label:
-            'Utilización del cupo: $pct por ciento, ${level.label}. ${level.hint}',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('Utilización del cupo',
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                const Spacer(),
-                Text('$pct% · ${level.label}',
+      children.add(
+        Semantics(
+          excludeSemantics: true,
+          label:
+              'Utilización del cupo: $pct por ciento, ${level.label}. ${level.hint}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Utilización del cupo',
                     style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700, color: color)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: LinearProgressIndicator(
-                value: util.clamp(0.0, 1.0),
-                minHeight: 6,
-                color: color,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$pct% · ${level.label}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            if (level.hint.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(level.hint, style: muted),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: LinearProgressIndicator(
+                  value: util.clamp(0.0, 1.0),
+                  minHeight: 6,
+                  color: color,
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                ),
+              ),
+              if (level.hint.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(level.hint, style: muted),
+              ],
             ],
-          ],
+          ),
         ),
-      ));
+      );
     }
 
     final cut = credit.cutDay;
     final due = credit.paymentDueDay;
     String? dateLine;
     if (cut != null && due != null) {
-      dateLine = 'Corta el día $cut · paga antes del día $due '
+      dateLine =
+          'Corta el día $cut · paga antes del día $due '
           '(paga el total para no pagar intereses).';
     } else if (due != null) {
       dateLine = 'Pago el día $due de cada mes.';
@@ -203,10 +235,12 @@ class _CardExtras extends StatelessWidget {
     final fee = credit.cuotaManejo ?? 0;
     if (fee > 0) {
       children.add(const SizedBox(height: 6));
-      children.add(Text(
-        'Cuota de manejo ${Money(fee).format()}/mes — te cuesta solo por tenerla.',
-        style: muted,
-      ));
+      children.add(
+        Text(
+          'Cuota de manejo ${Money(fee).format()}/mes — te cuesta solo por tenerla.',
+          style: muted,
+        ),
+      );
     }
 
     if (children.isEmpty) return const SizedBox.shrink();
@@ -230,9 +264,12 @@ class _UsuraChip extends StatelessWidget {
       children: [
         Icon(level.icon, size: 16, color: color),
         const SizedBox(width: 4),
-        Text(level.label,
-            style: theme.textTheme.labelSmall
-                ?.copyWith(color: theme.colorScheme.onSurface)),
+        Text(
+          level.label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
       ],
     );
   }
@@ -252,8 +289,7 @@ class _LoanInfo extends StatelessWidget {
       annualEffectiveRate: credit.tasaEa,
       payment: cuota,
     );
-    final restoText =
-        restantes == null ? '' : ' · faltan ~$restantes meses';
+    final restoText = restantes == null ? '' : ' · faltan ~$restantes meses';
     return Text(
       'Cuota ${cuota.format()}/mes$restoText',
       style: theme.textTheme.bodyMedium,
@@ -273,9 +309,12 @@ class _CardTrap extends StatelessWidget {
     if (outcome == null) {
       // Sin regla de mínimo, el plan/DTI tratan la tarjeta como "solo interés"
       // (no como gratis); reflejarlo aquí para no contradecir esas vistas (N25).
-      return Text('Mínimo no configurado: el plan asume solo el interés.',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant));
+      return Text(
+        'Mínimo no configurado: el plan asume solo el interés.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
     }
     final min = creditMonthlyPayment(credit);
     final danger = theme.brightness == Brightness.dark
@@ -291,8 +330,9 @@ class _CardTrap extends StatelessWidget {
             child: Text(
               'Pagando solo el mínimo (${min.format()}), esta deuda no se acaba: '
               'el interés crece más rápido que el abono.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurface),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
             ),
           ),
         ],
@@ -301,14 +341,14 @@ class _CardTrap extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Pago mínimo: ${min.format()}',
-            style: theme.textTheme.bodyMedium),
+        Text('Pago mínimo: ${min.format()}', style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
         Text(
           'Pagando solo el mínimo: ${outcome.months} meses y '
           '${outcome.totalInterest.format()} en intereses.',
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
