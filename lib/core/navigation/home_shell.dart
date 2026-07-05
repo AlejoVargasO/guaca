@@ -80,50 +80,58 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           index: tab.index,
           children: [for (final t in HomeTab.values) _screenFor(t)],
         ),
-        bottomNavigationBar: NavigationBar(
-          key: keys.navBar,
-          selectedIndex: tab.index,
-          onDestinationSelected: (i) =>
-              ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),
-          destinations: [for (final t in HomeTab.values) _destinationFor(t)],
+        // Escala de fuente ACOTADA solo para la barra: con la fuente del
+        // sistema grande, "Movimientos"/"Presupuesto" partían la última letra
+        // a otro renglón (hallazgo del 1er tester). Las etiquetas de pestaña
+        // son ayudas de reconocimiento (el ícono manda y TalkBack anuncia el
+        // nombre completo), así que acotar a 1.1 no sacrifica accesibilidad.
+        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.1,
+          child: NavigationBar(
+            key: keys.navBar,
+            selectedIndex: tab.index,
+            onDestinationSelected: (i) =>
+                ref.read(homeTabProvider.notifier).select(HomeTab.values[i]),
+            destinations: [for (final t in HomeTab.values) _destinationFor(t)],
+          ),
         ),
       ),
     );
   }
 
   Widget _screenFor(HomeTab tab) => switch (tab) {
-        HomeTab.inicio => const DashboardScreen(),
-        HomeTab.movimientos => const TransactionsScreen(),
-        HomeTab.deudas => const DebtsScreen(),
-        HomeTab.presupuesto => const BudgetScreen(),
-        HomeTab.cuentas => const AccountsScreen(),
-      };
+    HomeTab.inicio => const DashboardScreen(),
+    HomeTab.movimientos => const TransactionsScreen(),
+    HomeTab.deudas => const DebtsScreen(),
+    HomeTab.presupuesto => const BudgetScreen(),
+    HomeTab.cuentas => const AccountsScreen(),
+  };
 
   NavigationDestination _destinationFor(HomeTab tab) => switch (tab) {
-        HomeTab.inicio => const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Inicio',
-          ),
-        HomeTab.movimientos => const NavigationDestination(
-            icon: Icon(Icons.swap_vert_outlined),
-            selectedIcon: Icon(Icons.swap_vert),
-            label: 'Movimientos',
-          ),
-        HomeTab.deudas => const NavigationDestination(
-            icon: Icon(Icons.credit_card_outlined),
-            selectedIcon: Icon(Icons.credit_card),
-            label: 'Deudas',
-          ),
-        HomeTab.presupuesto => const NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            selectedIcon: Icon(Icons.savings),
-            label: 'Presupuesto',
-          ),
-        HomeTab.cuentas => const NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Cuentas',
-          ),
-      };
+    HomeTab.inicio => const NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Inicio',
+    ),
+    HomeTab.movimientos => const NavigationDestination(
+      icon: Icon(Icons.swap_vert_outlined),
+      selectedIcon: Icon(Icons.swap_vert),
+      label: 'Movimientos',
+    ),
+    HomeTab.deudas => const NavigationDestination(
+      icon: Icon(Icons.credit_card_outlined),
+      selectedIcon: Icon(Icons.credit_card),
+      label: 'Deudas',
+    ),
+    HomeTab.presupuesto => const NavigationDestination(
+      icon: Icon(Icons.savings_outlined),
+      selectedIcon: Icon(Icons.savings),
+      label: 'Presupuesto',
+    ),
+    HomeTab.cuentas => const NavigationDestination(
+      icon: Icon(Icons.account_balance_wallet_outlined),
+      selectedIcon: Icon(Icons.account_balance_wallet),
+      label: 'Cuentas',
+    ),
+  };
 }

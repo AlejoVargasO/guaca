@@ -2,14 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/features/transactions/domain/month_summary.dart';
 
-/// El número héroe del Dashboard: **el saldo total** (lo que el usuario tiene
-/// ahora mismo, sumando todas sus cuentas). Debajo, una sola línea de apoyo con
-/// el flujo neto del mes, para no romper el principio de "un número primario".
+/// El número héroe del Dashboard: **lo que hay en las cuentas** (los activos).
+/// Debajo, cuando hay deudas, el desglose honesto — "Deudas −$X · Neto $Y" —
+/// y la línea del flujo del mes.
+///
+/// Antes el número grande era el NETO (activos − deudas): con más deuda que
+/// plata quedaba un negativo enorme que desanimaba sin explicar nada (pedido
+/// del 1er tester). El neto no se esconde: baja a la línea de desglose, y
+/// sigue siendo la cifra que persiste la curva de patrimonio de Reportes.
 ///
 /// Usa `primaryContainer`/`onPrimaryContainer` del tema: Material 3 garantiza el
 /// contraste en claro y oscuro, así que es accesible sin afinar colores a mano.
 class BalanceHero extends StatelessWidget {
-  final Money total;
+  /// Suma de las cuentas activas (el número grande).
+  final Money accounts;
+
+  /// Deuda total (créditos + pendiente de compras a cuotas). Si es 0 la línea
+  /// de desglose no aparece (usuario sin deudas: tarjeta limpia).
+  final Money debt;
+
   final MonthSummary month;
 
   /// El resumen del mes aún está cargando (primer frame en arranque frío). Sin
@@ -24,7 +35,8 @@ class BalanceHero extends StatelessWidget {
 
   const BalanceHero({
     super.key,
-    required this.total,
+    required this.accounts,
+    required this.debt,
     required this.month,
     this.loading = false,
     this.balanceLoading = false,
@@ -34,6 +46,7 @@ class BalanceHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final onContainer = theme.colorScheme.onPrimaryContainer;
+    final net = Money(accounts.pesos - debt.pesos);
 
     return Card(
       color: theme.colorScheme.primaryContainer,
@@ -56,7 +69,7 @@ class BalanceHero extends StatelessWidget {
               // REEMPLAZA los guiones para el lector en vez de concatenarse
               // con ellos (review F3).
               child: Text(
-                balanceLoading ? '— — —' : total.format(),
+                balanceLoading ? '— — —' : accounts.format(),
                 semanticsLabel: balanceLoading ? 'Cargando tu dinero' : null,
                 style: theme.textTheme.displaySmall?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -66,6 +79,26 @@ class BalanceHero extends StatelessWidget {
                 ),
               ),
             ),
+            // Desglose de deudas + neto: solo cuando hay deuda y las fuentes ya
+            // cargaron (con carga a medias sería un desglose falso).
+            if (!balanceLoading && debt.pesos != 0) ...[
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Deudas −${debt.format()}  ·  '
+                  'Neto ${net.isNegative ? '−' : ''}${net.abs.format()}',
+                  semanticsLabel:
+                      'Deudas: ${debt.format()}. '
+                      'Neto: ${net.isNegative ? 'menos ' : ''}${net.abs.format()}.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: onContainer.withValues(alpha: 0.85),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             _MonthHint(month: month, color: onContainer, loading: loading),
           ],
@@ -99,8 +132,9 @@ class _MonthHint extends StatelessWidget {
     if (loading) {
       return Text(
         'Cargando este mes…',
-        style: theme.textTheme.bodyMedium
-            ?.copyWith(color: color.withValues(alpha: 0.7)),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: color.withValues(alpha: 0.7),
+        ),
       );
     }
 
@@ -124,8 +158,10 @@ class _MonthHint extends StatelessWidget {
         Flexible(
           child: Text(
             'Este mes: $sign${net.abs.format()}',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: color, fontWeight: FontWeight.w600),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

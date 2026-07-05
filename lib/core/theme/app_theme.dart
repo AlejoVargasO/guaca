@@ -31,9 +31,7 @@ abstract final class AppTheme {
       cardTheme: base.cardTheme.copyWith(
         elevation: 0,
         color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -48,6 +46,23 @@ abstract final class AppTheme {
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
+        ),
+      ),
+      // Labels de la barra inferior un punto más chicos que el default M3
+      // (12sp): "Movimientos" y "Presupuesto" partían la última letra a otro
+      // renglón en ranuras de 1/5 de pantalla (hallazgo del 1er tester). Se
+      // complementa con el clamp de escala del NavigationBar en HomeShell.
+      navigationBarTheme: base.navigationBarTheme.copyWith(
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          ),
         ),
       ),
     );

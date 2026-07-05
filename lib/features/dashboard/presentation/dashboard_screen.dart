@@ -197,7 +197,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => const FriendlyErrorView(),
         data: (accounts) {
-          final total = ref.watch(totalBalanceProvider);
+          final accountsTotal = ref.watch(accountsBalanceProvider);
+          final totalDebt = ref.watch(totalDebtProvider);
           final month = ref.watch(currentMonthProvider);
           final summary = ref.watch(currentMonthSummaryProvider);
           // ¿El resumen del mes aún carga? (arranque frío: las cuentas resuelven
@@ -225,7 +226,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             children: [
               BalanceHero(
                 key: tutKeys.balanceHero,
-                total: total,
+                accounts: accountsTotal,
+                debt: totalDebt,
                 month: summary,
                 loading: summaryLoading,
                 balanceLoading: !ref.watch(totalBalanceReadyProvider),

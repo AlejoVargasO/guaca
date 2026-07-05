@@ -53,23 +53,57 @@ final totalBalanceProvider = Provider<Money>((ref) {
 /// OJO: el grabador de patrimonio (`recordableNetWorthProvider`) es a propósito
 /// MÁS estricto (`hasValue`): un número degradado por un stream en error se
 /// puede MOSTRAR, pero nunca se PERSISTE en la curva mensual (review F3).
-final totalBalanceReadyProvider = Provider<bool>((ref) =>
-    !ref.watch(accountsProvider).isLoading &&
-    !ref.watch(creditsProvider).isLoading &&
-    !ref.watch(installmentPurchasesProvider).isLoading);
+final totalBalanceReadyProvider = Provider<bool>(
+  (ref) =>
+      !ref.watch(accountsProvider).isLoading &&
+      !ref.watch(creditsProvider).isLoading &&
+      !ref.watch(installmentPurchasesProvider).isLoading,
+);
 
-/// Cálculo **puro** de "Tu dinero" (activos − deudas): suma el saldo con signo de
-/// las cuentas y **resta** el saldo rotativo de los créditos y el **pendiente** de
-/// las compras a cuotas. Aislado del provider para poder probarlo sin streams.
+/// Suma pura de los saldos con signo de las cuentas activas: los ACTIVOS.
+/// Es el número grande del héroe del Inicio (pedido del 1er tester: con más
+/// deuda que plata, el héroe en negativo desanimaba; ahora muestra lo que hay
+/// en cuentas y el neto va debajo como desglose).
+Money accountsBalanceOf(Iterable<Account> accounts) => Money(
+  accounts.fold<int>(0, (sum, account) => sum + signedBalance(account)),
+);
+
+/// Deuda total pura: saldo rotativo de créditos + pendiente de compras a
+/// cuotas. El desglose del héroe y la resta de [totalBalanceOf].
+Money totalDebtOf(
+  Iterable<Credit> credits,
+  Iterable<InstallmentPurchase> plans,
+) {
+  final debts = credits.fold<int>(0, (sum, c) => sum + c.currentBalance);
+  final installmentDebt = plans.fold<int>(
+    0,
+    (sum, p) => sum + remainingBalance(p).pesos,
+  );
+  return Money(debts + installmentDebt);
+}
+
+/// Cálculo **puro** de "Tu dinero" NETO (activos − deudas). Sigue siendo la
+/// cifra que persiste la curva de patrimonio (`recordableNetWorthProvider`) —
+/// el rediseño del héroe fue de PRESENTACIÓN, no de modelo. Aislado del
+/// provider para poder probarlo sin streams.
 Money totalBalanceOf(
   Iterable<Account> accounts,
   Iterable<Credit> credits,
   Iterable<InstallmentPurchase> plans,
-) {
-  final assets =
-      accounts.fold<int>(0, (sum, account) => sum + signedBalance(account));
-  final debts = credits.fold<int>(0, (sum, c) => sum + c.currentBalance);
-  final installmentDebt =
-      plans.fold<int>(0, (sum, p) => sum + remainingBalance(p).pesos);
-  return Money(assets - debts - installmentDebt);
-}
+) => Money(
+  accountsBalanceOf(accounts).pesos - totalDebtOf(credits, plans).pesos,
+);
+
+/// Activos del héroe (reactivo): la suma de las cuentas activas.
+final accountsBalanceProvider = Provider<Money>((ref) {
+  return accountsBalanceOf(ref.watch(accountsProvider).value ?? const []);
+});
+
+/// Deuda total (reactivo): créditos + pendiente de compras a cuotas.
+final totalDebtProvider = Provider<Money>((ref) {
+  return totalDebtOf(
+    ref.watch(creditsProvider).value ?? const <Credit>[],
+    ref.watch(installmentPurchasesProvider).value ??
+        const <InstallmentPurchase>[],
+  );
+});

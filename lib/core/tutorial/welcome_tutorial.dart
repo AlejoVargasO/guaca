@@ -272,8 +272,9 @@ abstract final class WelcomeTutorial {
         key: k.balanceHero,
         title: 'Tu dinero',
         body:
-            'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
-            'créditos restan. El número que importa de un vistazo.',
+            'Lo que tienes en tus cuentas. Si debes algo, debajo aparecen '
+            'tus deudas y el neto (cuentas menos deudas): el panorama '
+            'completo de un vistazo.',
       ),
       _Step(
         key: k.firstSteps,
@@ -327,8 +328,8 @@ abstract final class WelcomeTutorial {
         key: k.balanceHero,
         title: 'Tu dinero',
         body:
-            'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
-            'créditos restan. Un solo número honesto.',
+            'Lo que tienes en tus cuentas, y debajo tus deudas y el neto '
+            '(cuentas menos deudas). Honesto y de un vistazo.',
       ),
       _Step(
         key: k.firstSteps,

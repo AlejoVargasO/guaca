@@ -367,23 +367,28 @@ class _CreditFormSheetState extends ConsumerState<CreditFormSheet> {
                 TextFormField(
                   controller: _minValue,
                   decoration: InputDecoration(
-                    labelText: 'Pago mínimo',
+                    // Estimación y OPCIONAL (hallazgo del 1er tester): en la
+                    // vida real el banco recalcula el mínimo cada mes según el
+                    // consumo — aquí no es una regla dura, es el insumo de las
+                    // simulaciones. Vacío = no se muestra la trampa (los
+                    // consumidores de cardMinRule ya manejan la ausencia).
+                    labelText: 'Pago mínimo (estimado)',
                     prefixText: _minType == MinPaymentType.fixedAmount
                         ? r'$ '
                         : null,
                     suffixText: _minType == MinPaymentType.percentOfBalance
                         ? '% del saldo'
                         : null,
+                    helperText:
+                        'El banco lo recalcula cada mes según tu consumo: pon '
+                        'el del último extracto o un estimado. Lo usamos para '
+                        'simular la trampa del pago mínimo y tu plan de '
+                        'salida. Puedes dejarlo vacío.',
+                    helperMaxLines: 4,
                   ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  validator: (_) {
-                    final ok = _minType == MinPaymentType.fixedAmount
-                        ? _money(_minValue) > 0
-                        : _minFraction() > 0;
-                    return ok ? null : 'Escribe el pago mínimo';
-                  },
                 ),
                 if (_minType == MinPaymentType.percentOfBalance) ...[
                   const SizedBox(height: 12),

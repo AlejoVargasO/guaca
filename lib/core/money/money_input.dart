@@ -18,6 +18,8 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
   static final NumberFormat _grouping = NumberFormat.decimalPattern('es_CO');
 
+  static final RegExp _nonDigit = RegExp(r'[^0-9]');
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
@@ -28,18 +30,55 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     final negative =
         allowNegative && (raw.startsWith('-') || raw.startsWith('−'));
+    final isDeletion = raw.length < oldValue.text.length;
 
     // Descarta una parte decimal pegada (Excel/banco): la coma decimal de es_CO,
     // o un punto con 1-2 dígitos al final (los miles van en grupos de 3). El COP
     // es entero, así que '1.234,56' → '1.234' en vez de fundirse en '123.456'
-    // (≈100x). El tecleo normal nunca trae decimales (este formatter las quita).
+    // (≈100x). SOLO al escribir/pegar: al BORRAR esta heurística confundía el
+    // grupo de miles recién truncado con decimales ('1.053.492' − backspace →
+    // '1.053.49' → cortaba '.49' y desaparecían 3 dígitos de un golpe —
+    // hallazgo del 1er tester: "borra por lote").
     var body = raw;
-    final coma = body.lastIndexOf(',');
-    if (coma != -1) body = body.substring(0, coma);
-    final dec = RegExp(r'\.\d{1,2}$').firstMatch(body);
-    if (dec != null) body = body.substring(0, dec.start);
+    if (!isDeletion) {
+      final coma = body.lastIndexOf(',');
+      if (coma != -1) body = body.substring(0, coma);
+      final dec = RegExp(r'\.\d{1,2}$').firstMatch(body);
+      if (dec != null) body = body.substring(0, dec.start);
+    }
 
-    final digits = body.replaceAll(RegExp(r'[^0-9]'), '');
+    var digits = body.replaceAll(_nonDigit, '');
+
+    // Posición del cursor medida en DÍGITOS a su izquierda (los separadores no
+    // cuentan), para reubicarlo tras reformatear.
+    final selBase = newValue.selection.baseOffset;
+    final cursor = selBase < 0 ? raw.length : selBase.clamp(0, raw.length);
+    var digitsLeft = raw.substring(0, cursor).replaceAll(_nonDigit, '').length;
+
+    // Borrar un SEPARADOR era una tecla muerta: el punto se regeneraba al
+    // reformatear y el monto no cambiaba. Si la eliminación no quitó ningún
+    // dígito, se quita también el dígito vecino (el anterior con backspace,
+    // el siguiente con suprimir), como se espera de un campo de dinero.
+    if (isDeletion && digits.isNotEmpty) {
+      final oldDigits = oldValue.text.replaceAll(_nonDigit, '').length;
+      final oldCursor = oldValue.selection.baseOffset;
+      if (digits.length == oldDigits) {
+        if (oldCursor >= 0 && cursor >= oldCursor) {
+          // Suprimir (hacia adelante): borra el dígito siguiente.
+          if (digitsLeft < digits.length) {
+            digits =
+                digits.substring(0, digitsLeft) +
+                digits.substring(digitsLeft + 1);
+          }
+        } else if (digitsLeft > 0) {
+          // Backspace: borra el dígito anterior al cursor.
+          digits =
+              digits.substring(0, digitsLeft - 1) +
+              digits.substring(digitsLeft);
+          digitsLeft--;
+        }
+      }
+    }
 
     if (digits.isEmpty) {
       // Solo el signo, todavía sin dígitos.
@@ -55,14 +94,9 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     final formatted = (negative ? '-' : '') + _grouping.format(value);
 
-    // Preserva la posición del cursor: cuenta los dígitos a la izquierda del
-    // cursor en la entrada y reubica el cursor tras esa misma cantidad de
-    // dígitos en el texto formateado, en vez de saltar siempre al final (lo que
-    // impedía corregir un dígito en medio de un monto largo).
-    final selBase = newValue.selection.baseOffset;
-    final cursor = selBase < 0 ? raw.length : selBase.clamp(0, raw.length);
-    final digitsLeft =
-        raw.substring(0, cursor).replaceAll(RegExp(r'[^0-9]'), '').length;
+    // Reubica el cursor tras la misma cantidad de dígitos en el texto
+    // formateado, en vez de saltar siempre al final (lo que impedía corregir
+    // un dígito en medio de un monto largo).
     var offset = 0;
     var seen = 0;
     while (offset < formatted.length && seen < digitsLeft) {
