@@ -442,7 +442,8 @@ abstract final class WelcomeTutorial {
         key: k.settingsButton,
         title: 'Ajustes y este tour',
         body:
-            'Aquí editas la usura/UVT, exportas y restauras tu respaldo (para '
+            'Aquí editas la usura/UVT (o activas que la usura se actualice '
+            'sola por internet), exportas y restauras tu respaldo (para '
             'cambiar de teléfono sin perder nada), bloqueas la app con tu '
             'huella o el PIN del teléfono, y puedes repetir este tutorial '
             'cuando quieras.',

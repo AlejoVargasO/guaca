@@ -56,8 +56,10 @@ lib/
 - `categories` — gestión de categorías (kind ingreso/gasto, archivado, **cubo 50/30/20** vía la
   columna `bucket`).
 - `settings` — ingreso manual, tasas editables, export CSV/JSON, repetir tutorial, **preset 50/30/20
-  ↔ 70/20/10**, config del fondo de emergencia (en `UserSettings`) y el **informe de diagnóstico**
-  (ver/enviar/borrar los errores técnicos registrados por `core/diagnostics`).
+  ↔ 70/20/10**, config del fondo de emergencia (en `UserSettings`), el **informe de diagnóstico**
+  (ver/enviar/borrar los errores técnicos registrados por `core/diagnostics`) y la **actualización
+  opcional de la usura por internet** (`rates_update_service`: dataset TIBC de la SFC en
+  datos.gov.co, opt-in apagado por defecto, 1 consulta/día).
 - `recurring` — **motor de recurrencias** (`RecurringRule`), recordatorios programados y
   el resumen "Pagos fijos" del Inicio. (Oleada 1.)
 - `emergency` — **fondo de emergencia autocalculado** (gastos de cubo "necesidad" × N meses;

@@ -17,6 +17,8 @@ import 'core/security/app_lock.dart';
 import 'core/theme/app_theme.dart';
 import 'features/recurring/presentation/recurring_providers.dart';
 import 'features/settings/data/backup_service.dart' show BackupService;
+import 'features/settings/presentation/settings_providers.dart'
+    show ratesUpdateServiceProvider;
 
 void main() {
   // Informe de diagnóstico LOCAL: los errores capturados abajo se persisten
@@ -139,6 +141,19 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
       } catch (e, s) {
         developer.log(
           'No se pudo correr el motor de recurrencias',
+          name: 'guaca',
+          error: e,
+          stackTrace: s,
+        );
+      }
+      // Tasas de usura por internet: SOLO si el usuario activó el opt-in en
+      // Ajustes, máx. 1 intento/día. Accesorio y silencioso: nunca afecta el
+      // arranque ni requiere red.
+      try {
+        await ref.read(ratesUpdateServiceProvider).maybeAutoUpdate();
+      } catch (e, s) {
+        developer.log(
+          'No se pudo actualizar las tasas',
           name: 'guaca',
           error: e,
           stackTrace: s,

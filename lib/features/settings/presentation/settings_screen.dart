@@ -79,11 +79,26 @@ class SettingsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Actualízalas cuando la Superfinanciera publique nuevos valores.',
+              'La usura puede actualizarse sola (abajo). La UVT cambia una vez '
+              'al año (DIAN): esa sí actualízala a mano.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+          ),
+          // Opt-in EXPLÍCITO (política §9): apagado por defecto; al encender
+          // consulta de una vez y da retroalimentación. Es lectura de datos
+          // públicos (datos.gov.co) — ningún dato del usuario sale del
+          // teléfono.
+          SwitchListTile(
+            secondary: const Icon(Icons.cloud_download_outlined),
+            title: const Text('Actualizar la usura por internet'),
+            subtitle: const Text(
+              'Consulta la tasa oficial (datos.gov.co) una vez al día al '
+              'abrir la app. No envía ningún dato tuyo.',
+            ),
+            value: ref.watch(ratesAutoUpdateProvider).value ?? false,
+            onChanged: (v) => _toggleRatesAutoUpdate(context, ref, v),
           ),
           _RateTile(
             label: 'Usura de consumo y ordinario',
@@ -370,6 +385,40 @@ class SettingsScreen extends ConsumerWidget {
       default:
         break;
     }
+  }
+
+  /// Enciende/apaga la actualización de tasas. Al encender consulta DE UNA
+  /// (retroalimentación inmediata: el usuario ve que funcionó o que no hay
+  /// red); después queda el hook diario del arranque.
+  Future<void> _toggleRatesAutoUpdate(
+    BuildContext context,
+    WidgetRef ref,
+    bool enable,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await ref.read(settingsRepositoryProvider).setRatesAutoUpdate(enable);
+    if (!enable) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Consultando la tasa oficial…')),
+    );
+    final service = ref.read(ratesUpdateServiceProvider);
+    final rates = await service.updateNow();
+    if (rates != null) {
+      await ref
+          .read(settingsRepositoryProvider)
+          .setLastRatesCheck(DateTime.now());
+    }
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          rates != null
+              ? 'Usura actualizada: consumo ${formatEa(rates.consumoEa)}'
+              : 'No se pudo consultar (¿sin internet?). Se intentará al abrir '
+                    'la app.',
+        ),
+      ),
+    );
   }
 
   /// Activar exige autenticarse UNA vez (así nadie activa un bloqueo que el

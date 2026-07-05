@@ -147,6 +147,13 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   desde v3–v11 ("no such column" — auditoría final H2). Los tests de migración rebajan con
   `downgradeToV11` (forma física REAL de una v11); si añades columnas a `transactions` en v18+,
   añádelas también ahí.
+- **Permiso INTERNET: existe SOLO para la actualización opcional de la usura** (`rates_update_service`,
+  opt-in en Ajustes apagado por defecto — la política §9 lo exige; máx. 1 consulta/día; dataset
+  público TIBC `pare-7x5i` de la SFC en datos.gov.co; usura = TIBC × 1,5; rango sano 3–60% para que
+  un dato corrupto del portal no pise las tasas). Es lectura de datos públicos SIN datos del usuario:
+  Data Safety sigue "No se recopilan datos" y `privacidad.html` §1 lo divulga. La UVT queda manual
+  (cambia 1 vez/año, DIAN, sin dataset). Cualquier OTRA función con red debe repetir este patrón:
+  opt-in + política ANTES + fallo silencioso.
 - **Crash reporting: decisión consciente de CERO SDKs de terceros** (Sentry/Crashlytics romperían
   "No se recopilan datos"). La visibilidad viene de dos fuentes: (1) **Android vitals** (crashes
   nativos, gratis, lo recolecta Play — no la app) y (2) el **informe de diagnóstico LOCAL**

@@ -67,19 +67,19 @@ class BackupService {
     late final Map<int, String> categories;
     late final Map<int, String> credits;
     await _db.transaction(() async {
-      txs = await (_db.select(_db.transactions)
-            ..orderBy([(t) => OrderingTerm.asc(t.date)]))
-          .get();
+      txs = await (_db.select(
+        _db.transactions,
+      )..orderBy([(t) => OrderingTerm.asc(t.date)])).get();
       accounts = {
-        for (final a in await _db.select(_db.accounts).get()) a.id: a.name
+        for (final a in await _db.select(_db.accounts).get()) a.id: a.name,
       };
       categories = {
-        for (final c in await _db.select(_db.categories).get()) c.id: c.name
+        for (final c in await _db.select(_db.categories).get()) c.id: c.name,
       };
       // Tras la unificación N36/N37 el "lado" de un movimiento puede ser una
       // tarjeta (gasto con tarjeta o pago de tarjeta), no una cuenta.
       credits = {
-        for (final c in await _db.select(_db.credits).get()) c.id: c.name
+        for (final c in await _db.select(_db.credits).get()) c.id: c.name,
       };
     });
 
@@ -89,8 +89,7 @@ class BackupService {
       // neutralizarla en columnas de texto libre (cuenta/categoría/nota). N32.
       var s = v;
       if (s.isNotEmpty && '=+-@\t\r'.contains(s[0])) s = "'$s";
-      final needsQuote =
-          s.contains(',') || s.contains('"') || s.contains('\n');
+      final needsQuote = s.contains(',') || s.contains('"') || s.contains('\n');
       final body = s.replaceAll('"', '""');
       return needsQuote ? '"$body"' : body;
     }
@@ -126,15 +125,17 @@ class BackupService {
             ? 'Sin categoría'
             : (categories[t.categoryId] ?? '');
       }
-      rows.add([
-        fecha,
-        tipo,
-        monto,
-        // Columna "cuenta": la cuenta o, en un gasto con tarjeta, la tarjeta.
-        esc(sideName(t.accountId, t.creditId)),
-        esc(categoria),
-        esc(t.note ?? ''),
-      ].join(','));
+      rows.add(
+        [
+          fecha,
+          tipo,
+          monto,
+          // Columna "cuenta": la cuenta o, en un gasto con tarjeta, la tarjeta.
+          esc(sideName(t.accountId, t.creditId)),
+          esc(categoria),
+          esc(t.note ?? ''),
+        ].join(','),
+      );
     }
     return rows.join('\n');
   }
@@ -156,7 +157,7 @@ class BackupService {
       final rows = await _db.select(table).get();
       return [
         for (final r in rows)
-          (r as dynamic).toJson(serializer: serializer) as Map<String, dynamic>
+          (r as dynamic).toJson(serializer: serializer) as Map<String, dynamic>,
       ];
     }
 
@@ -165,12 +166,14 @@ class BackupService {
     // de recurrencias o la cuota de manejo escriben movimiento + saldo juntos)
     // podía colarse entre dos tablas y dejar un respaldo con el saldo
     // post-cobro pero sin su movimiento (auditoría final L21).
-    final data = await _db.transaction(() async => <String, dynamic>{
-          'app': 'guaca',
-          'schemaVersion': _db.schemaVersion,
-          for (final table in _db.allTables)
-            table.actualTableName: await dump(table),
-        });
+    final data = await _db.transaction(
+      () async => <String, dynamic>{
+        'app': 'guaca',
+        'schemaVersion': _db.schemaVersion,
+        for (final table in _db.allTables)
+          table.actualTableName: await dump(table),
+      },
+    );
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
@@ -184,22 +187,26 @@ class BackupService {
       decoded = jsonDecode(json);
     } on FormatException {
       throw const RestoreException(
-          'El archivo no es un respaldo válido de Guaca.');
+        'El archivo no es un respaldo válido de Guaca.',
+      );
     }
     if (decoded is! Map<String, dynamic> || decoded['app'] != 'guaca') {
       throw const RestoreException(
-          'El archivo no es un respaldo válido de Guaca.');
+        'El archivo no es un respaldo válido de Guaca.',
+      );
     }
     final version = decoded['schemaVersion'];
     if (version is! int) {
       // Sin versión legible NO es "más nuevo": es un archivo dañado/editado.
       throw const RestoreException(
-          'El archivo no es un respaldo válido de Guaca.');
+        'El archivo no es un respaldo válido de Guaca.',
+      );
     }
     if (version > _db.schemaVersion) {
       throw const RestoreException(
-          'Este respaldo es de una versión más nueva de Guaca. '
-          'Actualiza la app y vuelve a intentarlo.');
+        'Este respaldo es de una versión más nueva de Guaca. '
+        'Actualiza la app y vuelve a intentarlo.',
+      );
     }
     // Pre-v12 las tarjetas vivían como CUENTAS (tarjetaCredito) con el signo
     // invertido: restaurarlas crudas re-introduciría la corrupción de dinero
@@ -207,8 +214,9 @@ class BackupService {
     // rechazar es lo honesto (review F3, HIGH).
     if (version < 12) {
       throw const RestoreException(
-          'Este respaldo es de una versión demasiado antigua de Guaca y no se '
-          'puede restaurar con seguridad.');
+        'Este respaldo es de una versión demasiado antigua de Guaca y no se '
+        'puede restaurar con seguridad.',
+      );
     }
 
     // Normaliza claves viejas (camelCase) al nombre SQL actual y valida la
@@ -220,14 +228,16 @@ class BackupService {
       if (key == 'app' || key == 'schemaVersion') return;
       if (value is! List) {
         throw RestoreException(
-            'El respaldo está dañado: la sección "$key" no tiene el formato '
-            'esperado.');
+          'El respaldo está dañado: la sección "$key" no tiene el formato '
+          'esperado.',
+        );
       }
       for (final row in value) {
         if (row is! Map<String, dynamic>) {
           throw RestoreException(
-              'El respaldo está dañado: una fila de "$key" no tiene el '
-              'formato esperado.');
+            'El respaldo está dañado: una fila de "$key" no tiene el '
+            'formato esperado.',
+          );
         }
       }
       data[_legacyKeys[key] ?? key] = value;
@@ -262,9 +272,9 @@ class BackupService {
 
     final s = _ReadableDateSerializer();
     List<Map<String, dynamic>> rows(String table) => [
-          for (final r in data[table] ?? const [])
-            if (r is Map<String, dynamic>) r,
-        ];
+      for (final r in data[table] ?? const [])
+        if (r is Map<String, dynamic>) r,
+    ];
 
     final counts = <String, int>{};
     await _db.transaction(() async {
@@ -307,8 +317,9 @@ class BackupService {
           // Tipos rotos dentro de una fila: mensaje en ESPAÑOL y tranquilizador
           // (el rollback de la transacción garantiza que es verdad).
           throw const RestoreException(
-              'No se pudo restaurar. El archivo puede estar dañado; tus datos '
-              'actuales no se tocaron.');
+            'No se pudo restaurar. El archivo puede estar dañado; tus datos '
+            'actuales no se tocaron.',
+          );
         }
         await _db.batch((b) => b.insertAll(table, parsed));
         counts[table.actualTableName] = parsed.length;
@@ -318,23 +329,37 @@ class BackupService {
       // Compatibilidad con respaldos viejos: `gmfExempt` (v16) es la única
       // columna NO nullable añadida después de crear su tabla — sin este
       // default el fromJson de un respaldo pre-v16 revienta.
-      await restore(_db.accounts,
-          (m) => Account.fromJson({'gmfExempt': false, ...m}, serializer: s));
-      await restore(_db.financialParameters,
-          (m) => FinancialParameter.fromJson(m, serializer: s));
       await restore(
-          _db.userSettings, (m) => UserSetting.fromJson(m, serializer: s));
+        _db.accounts,
+        (m) => Account.fromJson({'gmfExempt': false, ...m}, serializer: s),
+      );
+      await restore(
+        _db.financialParameters,
+        (m) => FinancialParameter.fromJson(m, serializer: s),
+      );
+      await restore(
+        _db.userSettings,
+        (m) => UserSetting.fromJson(m, serializer: s),
+      );
       await restore(_db.credits, (m) => Credit.fromJson(m, serializer: s));
       await restore(
-          _db.informalDebts, (m) => InformalDebt.fromJson(m, serializer: s));
-      await restore(_db.informalDebtEntries,
-          (m) => InformalDebtEntry.fromJson(m, serializer: s));
+        _db.informalDebts,
+        (m) => InformalDebt.fromJson(m, serializer: s),
+      );
+      await restore(
+        _db.informalDebtEntries,
+        (m) => InformalDebtEntry.fromJson(m, serializer: s),
+      );
       await restore(_db.budgets, (m) => Budget.fromJson(m, serializer: s));
       await restore(
-          _db.recurringRules, (m) => RecurringRule.fromJson(m, serializer: s));
+        _db.recurringRules,
+        (m) => RecurringRule.fromJson(m, serializer: s),
+      );
       await restore(_db.goals, (m) => Goal.fromJson(m, serializer: s));
-      await restore(_db.installmentPurchases,
-          (m) => InstallmentPurchase.fromJson(m, serializer: s));
+      await restore(
+        _db.installmentPurchases,
+        (m) => InstallmentPurchase.fromJson(m, serializer: s),
+      );
       // Un respaldo v13–v16 (la era que enumeraba tablas a mano) exporta las
       // transacciones con `installmentPurchaseId` pero SIN la sección
       // `installment_purchases`: esa referencia colgante reventaba el commit
@@ -353,22 +378,29 @@ class BackupService {
             : m;
         return Transaction.fromJson(sane, serializer: s);
       });
-      await restore(_db.netWorthSnapshots,
-          (m) => NetWorthSnapshot.fromJson(m, serializer: s));
       await restore(
-          _db.creditPayments, (m) => CreditPayment.fromJson(m, serializer: s));
+        _db.netWorthSnapshots,
+        (m) => NetWorthSnapshot.fromJson(m, serializer: s),
+      );
+      await restore(
+        _db.creditPayments,
+        (m) => CreditPayment.fromJson(m, serializer: s),
+      );
 
       // Un respaldo v12–v15 no trae la categoría "Comisiones y cargos" ni la
       // tasa del 4×1000 (los seeds de beforeOpen solo corren con tablas
       // VACÍAS, y aquí acaban de llenarse): se re-siembran idempotentes, igual
       // que sus migraciones v15/v16 — sin esto la cuota de manejo caía "sin
       // clasificar" y el 4×1000 quedaba apagado en silencio (review F3, HIGH).
-      final fee =
-          kDefaultCategories.firstWhere((c) => c.name == kFeeCategoryName);
-      final feeRows = await _db.customSelect(
-        'SELECT id FROM categories WHERE name = ? AND kind = ?',
-        variables: [Variable(fee.name), Variable(fee.kind.name)],
-      ).get();
+      final fee = kDefaultCategories.firstWhere(
+        (c) => c.name == kFeeCategoryName,
+      );
+      final feeRows = await _db
+          .customSelect(
+            'SELECT id FROM categories WHERE name = ? AND kind = ?',
+            variables: [Variable(fee.name), Variable(fee.kind.name)],
+          )
+          .get();
       if (feeRows.isEmpty) {
         await _db.customStatement(
           'INSERT INTO categories '
@@ -378,11 +410,15 @@ class BackupService {
           [fee.name, fee.kind.name, fee.icon, fee.color, fee.bucket?.name],
         );
       }
-      final hasGmf = await _db.customSelect(
-        "SELECT key FROM financial_parameters WHERE key = 'gmf.rate'",
-      ).get();
+      final hasGmf = await _db
+          .customSelect(
+            "SELECT key FROM financial_parameters WHERE key = 'gmf.rate'",
+          )
+          .get();
       if (hasGmf.isEmpty) {
-        await _db.into(_db.financialParameters).insert(
+        await _db
+            .into(_db.financialParameters)
+            .insert(
               FinancialParametersCompanion.insert(
                 key: 'gmf.rate',
                 effectiveFrom: DateTime(2026, 1, 1),

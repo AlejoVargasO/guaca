@@ -71,11 +71,15 @@ finanzas personales, presupuesto, deudas, gastos, ahorro
 
 ### Data Safety (Seguridad de los datos)
 - ¿Recopila o comparte datos de usuario? → **No**.
-- Cifrado en tránsito → No aplica (no hay transmisión).
+- Cifrado en tránsito → No aplica (no hay transmisión de datos del usuario).
 - ¿Se pueden solicitar eliminación de datos? → No aplica (no recolectamos).
 - Resultado en la ficha: **"No se recopilan datos"**.
-(El respaldo JSON lo genera y guarda el usuario por su cuenta: NO cuenta como
-recolección.)
+(El respaldo JSON y el informe de diagnóstico los genera y envía el usuario
+por su cuenta: NO cuentan como recolección.)
+- Nota sobre el permiso INTERNET: existe solo para la actualización OPCIONAL
+  de la usura (opt-in en Ajustes, apagada por defecto) — una consulta de solo
+  LECTURA del dataset público de la Superfinanciera en datos.gov.co, sin
+  ningún dato del usuario. No cambia ninguna respuesta de Data Safety.
 
 ### Funciones financieras (Financial Features Declaration)
 - **"Mi app no ofrece funciones financieras"** (My app doesn't provide any

@@ -9,6 +9,11 @@
     <!-- Bloqueo de la app con huella/cara (local_auth). El PIN/patrón del
          equipo como respaldo no necesita permiso adicional. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- SOLO para la actualización OPCIONAL de la usura (opt-in en Ajustes,
+         apagada por defecto): consulta de solo lectura del dataset público de
+         la Superfinanciera en datos.gov.co. Ningún dato del usuario sale del
+         teléfono; Data Safety sigue siendo "No se recopilan datos". -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- allowBackup=false: sin él, Android Auto Backup subía la base financiera
          completa (guaca.sqlite) a Google Drive por defecto — contradiciendo la
          promesa central de la ficha y la política de privacidad ("tus datos no
