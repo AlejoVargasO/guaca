@@ -97,6 +97,13 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   doble carga de Gradle deja al emulador sin CPU: ANR del System UI.)
 - En Riverpod 3 el tipo `Override` (para tiparlo en firmas) vive en `flutter_riverpod/misc.dart`; el
   paquete principal no lo re-exporta.
+- **`tutorial_coach_mark` tiene tres trampas** (bug del primer tester real): el globo crece SIN
+  límite hacia su `align` (se sale de pantalla sin overflow visible), el tap en el velo solo
+  funciona con `enableOverlayTab: true` POR target (el callback `onClickOverlay` solo no hace nada),
+  y NO scrollea el objetivo a la vista. Por eso el tour corre como mini-tours secuenciales
+  (`welcome_tutorial.dart`): `ensureVisible` antes de cada paso, lado del globo por espacio MEDIDO y
+  altura acotada con cuerpo scrolleable. `integration_test/tour_test.dart` verifica botón-en-pantalla
+  en cada paso; correrlo también con `adb shell wm size 1080x1920` (teléfonos cortos).
 
 ## Entorno
 - Emulador `Pixel_8` a **4 GB RAM** (con 2 GB el Low Memory Killer mataba la app en la pestaña Deudas).

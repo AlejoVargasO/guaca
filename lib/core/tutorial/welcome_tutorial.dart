@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,17 +10,16 @@ import 'package:guaca/core/tutorial/tutorial_keys.dart';
 import 'package:guaca/features/debts/presentation/debt_providers.dart'
     show settingsRepositoryProvider;
 
-/// Un paso del tour: a qué elemento apunta y qué dice.
+/// Un paso del tour: a qué elemento apunta y qué dice. (El lado del globo no
+/// se declara: se decide midiendo dónde hay más espacio al mostrar el paso.)
 class _Step {
   final GlobalKey? key; // objetivo por GlobalKey (hero, FAB, íconos)
   final int? navIndex; // o por posición: ítem de la barra inferior (0..4)
-  final ContentAlign align;
   final String title;
   final String body;
   const _Step({
     this.key,
     this.navIndex,
-    required this.align,
     required this.title,
     required this.body,
   });
@@ -31,7 +32,9 @@ abstract final class WelcomeTutorial {
   /// Al arrancar: si el usuario nunca lo vio, ofrece el tour (Esencial /
   /// Completo / Ahora no). Llamar tras el primer frame del Inicio.
   static Future<void> maybeShowOnLaunch(
-      BuildContext context, WidgetRef ref) async {
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final repo = ref.read(settingsRepositoryProvider);
     bool completed;
     try {
@@ -59,6 +62,14 @@ abstract final class WelcomeTutorial {
   }
 
   /// Inicia el tour (también desde Ajustes con [full] elegido por el usuario).
+  ///
+  /// Un MINI-TOUR por paso (en vez de un TutorialCoachMark con N objetivos):
+  /// es lo que permite scrollear cada ancla a la vista ANTES de enfocarla —
+  /// el paquete no lo hace solo, y las tarjetas bajo el fold quedaban con el
+  /// foco (y a veces el globo entero) fuera de la pantalla. Además el globo se
+  /// ubica del lado con MÁS espacio real, medido en el momento, y con altura
+  /// acotada: el "Siguiente" nunca vuelve a quedar por fuera (bug del primer
+  /// tester en su teléfono: "flujo del mes" desbordado y el tour atascado).
   static Future<void> start(
     BuildContext context,
     WidgetRef ref, {
@@ -81,44 +92,10 @@ abstract final class WelcomeTutorial {
       if (!context.mounted) return;
     }
     final steps = full ? _completo(keys) : _esencial(keys);
-    final targets = _buildTargets(context, keys, steps);
-    if (targets.isEmpty) return;
 
-    Future<void> markDone() =>
-        ref.read(settingsRepositoryProvider).setTutorialCompleted(true);
-
-    late final TutorialCoachMark tutorial;
-    tutorial = TutorialCoachMark(
-      targets: targets,
-      colorShadow: const Color(0xFF0B3D2E), // verde muy oscuro (marca)
-      opacityShadow: 0.9,
-      paddingFocus: 8,
-      textSkip: 'Saltar',
-      textStyleSkip: const TextStyle(
-        color: Colors.white,
-        fontWeight: FontWeight.w600,
-      ),
-      onClickOverlay: (_) => tutorial.next(), // tocar fuera también avanza
-      onFinish: markDone,
-      onSkip: () {
-        markDone();
-        return true;
-      },
-    );
-    tutorial.show(context: context);
-  }
-
-  // --- Construcción de objetivos ---
-
-  static List<TargetFocus> _buildTargets(
-    BuildContext context,
-    TutorialKeys keys,
-    List<_Step> steps,
-  ) {
     // Rectángulo de la barra inferior, para derivar la posición de cada pestaña.
     Rect? navRect;
-    final navCtx = keys.navBar.currentContext;
-    final navObj = navCtx?.findRenderObject();
+    final navObj = keys.navBar.currentContext?.findRenderObject();
     if (navObj is RenderBox && navObj.hasSize) {
       navRect = navObj.localToGlobal(Offset.zero) & navObj.size;
     }
@@ -142,50 +119,149 @@ abstract final class WelcomeTutorial {
       for (final s in steps)
         if (mountable(s)) s,
     ];
+    if (visible.isEmpty) return;
 
-    final targets = <TargetFocus>[];
+    var finishedOrSkipped = false;
     for (var i = 0; i < visible.length; i++) {
       final s = visible[i];
-      final isLast = i == visible.length - 1;
-      final content = TargetContent(
-        align: s.align,
-        builder: (ctx, controller) => _Bubble(
-          step: i + 1,
-          total: visible.length,
-          title: s.title,
-          body: s.body,
-          isLast: isLast,
-          // next() en el último objetivo dispara onFinish y cierra el tour.
-          onNext: controller.next,
-        ),
-      );
 
-      if (s.key != null) {
-        targets.add(TargetFocus(
-          identify: 'step-$i',
-          keyTarget: s.key,
-          shape: ShapeLightFocus.RRect,
-          radius: 16,
-          contents: [content],
-        ));
-      } else {
-        final itemW = navRect!.width / 5;
-        final rect = Rect.fromLTWH(
-          navRect.left + s.navIndex! * itemW,
-          navRect.top,
-          itemW,
-          navRect.height,
-        );
-        targets.add(TargetFocus(
-          identify: 'step-$i',
-          targetPosition: TargetPosition(rect.size, rect.topLeft),
-          shape: ShapeLightFocus.RRect,
-          radius: 18,
-          contents: [content],
-        ));
+      // 1) Ancla a la vista: si vive en un scrollable (las tarjetas del
+      //    Inicio), scrollearla cerca del tope deja el máximo espacio para el
+      //    globo. Para el FAB, los íconos del AppBar y la barra es un no-op.
+      final anchorCtx = s.key?.currentContext;
+      if (anchorCtx != null) {
+        try {
+          await Scrollable.ensureVisible(
+            anchorCtx,
+            alignment: 0.2,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+          );
+        } catch (_) {}
+        await SchedulerBinding.instance.endOfFrame;
       }
+      if (!context.mounted) return;
+
+      // 2) Medir DESPUÉS del scroll y armar el objetivo de este paso.
+      final target = _targetFor(
+        context,
+        s,
+        navRect: navRect,
+        step: i + 1,
+        total: visible.length,
+      );
+      if (target == null) continue; // el ancla se desmontó: sigue el tour
+
+      // 3) Mostrar el mini-tour del paso y esperar a que el usuario avance
+      //    (Siguiente / tocar el foco / tocar el velo) o toque "Saltar".
+      final advance = Completer<bool>();
+      TutorialCoachMark(
+        targets: [target],
+        colorShadow: const Color(0xFF0B3D2E), // verde muy oscuro (marca)
+        opacityShadow: 0.9,
+        paddingFocus: 8,
+        // Sin pulso: la animación infinita del halo impide que los E2E
+        // asienten (pumpAndSettle) y el halo estático se ve igual de bien.
+        pulseEnable: false,
+        focusAnimationDuration: const Duration(milliseconds: 300),
+        unFocusAnimationDuration: const Duration(milliseconds: 150),
+        textSkip: 'Saltar',
+        textStyleSkip: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+        onFinish: () {
+          if (!advance.isCompleted) advance.complete(true);
+        },
+        onSkip: () {
+          if (!advance.isCompleted) advance.complete(false);
+          return true;
+        },
+      ).show(context: context);
+      final keepGoing = await advance.future;
+      if (!keepGoing || !context.mounted) {
+        finishedOrSkipped = true;
+        break;
+      }
+      if (i == visible.length - 1) finishedOrSkipped = true;
     }
-    return targets;
+
+    if (finishedOrSkipped) {
+      await ref.read(settingsRepositoryProvider).setTutorialCompleted(true);
+    }
+  }
+
+  // --- Construcción del objetivo de un paso ---
+
+  static TargetFocus? _targetFor(
+    BuildContext context,
+    _Step s, {
+    required Rect? navRect,
+    required int step,
+    required int total,
+  }) {
+    // Rectángulo del ancla: el widget con llave, o la porción de la barra.
+    final Rect rect;
+    if (s.key != null) {
+      final obj = s.key!.currentContext?.findRenderObject();
+      if (obj is! RenderBox || !obj.hasSize) return null;
+      rect = obj.localToGlobal(Offset.zero) & obj.size;
+    } else {
+      final itemW = navRect!.width / 5;
+      rect = Rect.fromLTWH(
+        navRect.left + s.navIndex! * itemW,
+        navRect.top,
+        itemW,
+        navRect.height,
+      );
+    }
+
+    // El globo va del lado con MÁS espacio, medido con la misma geometría del
+    // paquete (el contenido nace en centro ± (0.6·alto + paddingFocus)), y su
+    // altura queda acotada a ese espacio: si el texto no cabe (pantalla chica,
+    // fuente grande), el cuerpo scrollea y el botón sigue visible.
+    final screenH = MediaQuery.of(context).size.height;
+    final halo = rect.height * 0.6 + 8; // paddingFocus = 8
+    final below = screenH - (rect.center.dy + halo);
+    final above = rect.center.dy - halo;
+    final align = below >= above ? ContentAlign.bottom : ContentAlign.top;
+    final maxHeight = ((align == ContentAlign.bottom ? below : above) - 24)
+        .clamp(120.0, 460.0);
+
+    final content = TargetContent(
+      align: align,
+      builder: (ctx, controller) => _Bubble(
+        step: step,
+        total: total,
+        title: s.title,
+        body: s.body,
+        isLast: step == total,
+        maxHeight: maxHeight,
+        // next() con un solo objetivo dispara onFinish del mini-tour.
+        onNext: controller.next,
+      ),
+    );
+
+    if (s.key != null) {
+      return TargetFocus(
+        identify: 'step-$step',
+        keyTarget: s.key,
+        shape: ShapeLightFocus.RRect,
+        radius: 16,
+        // Tocar el velo también avanza (sin este flag, el GestureDetector del
+        // velo ni se monta y el callback onClickOverlay jamás dispara).
+        enableOverlayTab: true,
+        contents: [content],
+      );
+    }
+    return TargetFocus(
+      identify: 'step-$step',
+      targetPosition: TargetPosition(rect.size, rect.topLeft),
+      shape: ShapeLightFocus.RRect,
+      radius: 18,
+      enableOverlayTab: true,
+      contents: [content],
+    );
   }
 
   // --- Guiones ---
@@ -194,51 +270,51 @@ abstract final class WelcomeTutorial {
     return [
       _Step(
         key: k.balanceHero,
-        align: ContentAlign.bottom,
         title: 'Tu dinero',
-        body: 'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
+        body:
+            'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
             'créditos restan. El número que importa de un vistazo.',
       ),
       _Step(
         key: k.firstSteps,
-        align: ContentAlign.bottom,
         title: 'Primeros pasos',
-        body: 'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
+        body:
+            'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
             'y pon tu primer tope. Todo lo que hagas queda de verdad — al '
             'marcar los tres, Guaca ya está andando.',
       ),
       _Step(
         key: k.addMovimiento,
-        align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (puedes pagar con '
+        body:
+            'Con “+ Movimiento” anotas un ingreso o un gasto (puedes pagar con '
             'una tarjeta), o una transferencia entre tus cuentas (un retiro, '
             'pagar la tarjeta), en segundos.',
       ),
       const _Step(
         navIndex: 1,
-        align: ContentAlign.top,
         title: 'Movimientos',
-        body: 'Tu historial, mes a mes. Aquí editas o borras cualquier registro.',
+        body:
+            'Tu historial, mes a mes. Aquí editas o borras cualquier registro.',
       ),
       const _Step(
         navIndex: 2,
-        align: ContentAlign.top,
         title: 'Deudas',
-        body: 'Tus créditos y el gota a gota: te muestran el costo real y un '
+        body:
+            'Tus créditos y el gota a gota: te muestran el costo real y un '
             'plan para salir.',
       ),
       const _Step(
         navIndex: 3,
-        align: ContentAlign.top,
         title: 'Presupuesto',
-        body: 'Pon un tope por categoría; el semáforo te avisa antes de pasarte.',
+        body:
+            'Pon un tope por categoría; el semáforo te avisa antes de pasarte.',
       ),
       const _Step(
         navIndex: 4,
-        align: ContentAlign.top,
         title: 'Cuentas',
-        body: 'Tu efectivo, banco y billeteras (tus tarjetas viven en Deudas). El '
+        body:
+            'Tu efectivo, banco y billeteras (tus tarjetas viven en Deudas). El '
             'saldo de cada una alimenta “Tu dinero”. Repite este tour cuando '
             'quieras desde Ajustes.',
       ),
@@ -249,96 +325,95 @@ abstract final class WelcomeTutorial {
     return [
       _Step(
         key: k.balanceHero,
-        align: ContentAlign.bottom,
         title: 'Tu dinero',
-        body: 'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
+        body:
+            'Tu saldo total: tus cuentas suman y las deudas de tus tarjetas y '
             'créditos restan. Un solo número honesto.',
       ),
       _Step(
         key: k.firstSteps,
-        align: ContentAlign.bottom,
         title: 'Primeros pasos',
-        body: 'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
+        body:
+            'Tu guía de arranque: crea tu cuenta, anota tu primer movimiento '
             'y pon tu primer tope. Todo lo que hagas queda de verdad — al '
             'marcar los tres, Guaca ya está andando.',
       ),
       _Step(
         key: k.monthFlow,
-        align: ContentAlign.bottom,
         title: 'El flujo del mes',
-        body: 'Cuánto entró y cuánto salió este mes, y el neto. Te dice si vas '
+        body:
+            'Cuánto entró y cuánto salió este mes, y el neto. Te dice si vas '
             'ahorrando o gastando de más.',
       ),
       _Step(
         key: k.buckets,
-        align: ContentAlign.bottom,
         title: 'Tu 50/30/20',
-        body: 'De un vistazo, cómo repartes tu plata: necesidades, gustos y '
+        body:
+            'De un vistazo, cómo repartes tu plata: necesidades, gustos y '
             'ahorro, frente a lo recomendado. Clasifícalo dándole un “cubo” a '
             'cada categoría; cámbialo a 70/20/10 en Ajustes si el dinero está '
             'ajustado.',
       ),
       _Step(
         key: k.emergencyFund,
-        align: ContentAlign.bottom,
         title: 'Tu fondo de emergencia',
-        body: 'Tu colchón para imprevistos. Lo calculamos solos: tus gastos '
+        body:
+            'Tu colchón para imprevistos. Lo calculamos solos: tus gastos '
             'esenciales (necesidades) por varios meses. Liga una cuenta de ahorro '
             'y ve tu avance hacia la meta.',
       ),
       _Step(
         key: k.goals,
-        align: ContentAlign.bottom,
         title: 'Tus metas de ahorro',
-        body: 'Ahorra para tus sueños (un viaje, el carro, diciembre): pones el '
+        body:
+            'Ahorra para tus sueños (un viaje, el carro, diciembre): pones el '
             'monto y la fecha, ligas una cuenta de ahorro y te decimos cuánto '
             'apartar cada mes.',
       ),
       _Step(
         key: k.recurrences,
-        align: ContentAlign.top,
         title: 'Pagos que se repiten',
-        body: 'Programa tus pagos e ingresos fijos (arriendo, nómina, '
+        body:
+            'Programa tus pagos e ingresos fijos (arriendo, nómina, '
             'suscripciones): te recordamos la fecha —o los anotamos solos— y te '
             'avisamos del corte y del límite de tus tarjetas para que pagues el '
             'total a tiempo y no pagues intereses.',
       ),
       _Step(
         key: k.addMovimiento,
-        align: ContentAlign.top,
         title: 'Registrar es de un toque',
-        body: 'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta o '
+        body:
+            'Con “+ Movimiento” anotas un ingreso o un gasto (monto, cuenta o '
             'tarjeta, categoría), o una transferencia: un retiro de efectivo o el '
             'pago de la tarjeta, sin inflar tus gastos. En una transferencia puedes '
             'sumar su 4×1000 y la comisión, y ver cuánto te costó.',
       ),
       _Step(
         key: k.reportsButton,
-        align: ContentAlign.bottom,
         title: 'Reportes',
-        body: 'Gráficos: tu patrimonio mes a mes (si vas subiendo o bajando), '
+        body:
+            'Gráficos: tu patrimonio mes a mes (si vas subiendo o bajando), '
             'en qué se va tu plata, tu flujo de varios meses y el avance de tus '
             'deudas. Y caza posibles suscripciones que pagas cada mes, por si '
             'ya no las usas.',
       ),
       const _Step(
         navIndex: 0,
-        align: ContentAlign.top,
         title: 'Inicio',
         body: 'Siempre vuelves aquí: el resumen de todo.',
       ),
       const _Step(
         navIndex: 1,
-        align: ContentAlign.top,
         title: 'Movimientos',
-        body: 'Tu historial, mes a mes. Toca cualquiera para editarlo o borrarlo; '
+        body:
+            'Tu historial, mes a mes. Toca cualquiera para editarlo o borrarlo; '
             'navega entre meses con las flechas.',
       ),
       const _Step(
         navIndex: 2,
-        align: ContentAlign.top,
         title: 'Deudas y la trampa del gota a gota',
-        body: 'Convierte cualquier tasa a Efectiva Anual (¡un 20% mensual son '
+        body:
+            'Convierte cualquier tasa a Efectiva Anual (¡un 20% mensual son '
             '791% al año!), te alerta si supera la usura, y arma un plan (bola de '
             'nieve o avalancha) para salir. Aquí también registras tus compras a '
             'cuotas y MSI: la cuota cuenta cada mes y ves cuánto te falta. Si tu '
@@ -348,25 +423,25 @@ abstract final class WelcomeTutorial {
       ),
       const _Step(
         navIndex: 3,
-        align: ContentAlign.top,
         title: 'Presupuesto con semáforo',
-        body: 'Verde, amarillo o rojo según lo gastado. Te notifica al cruzar el '
+        body:
+            'Verde, amarillo o rojo según lo gastado. Te notifica al cruzar el '
             '85% y el 100% del tope de cada categoría, y lo mismo con el total '
             'de tus "gustos" del mes frente al tope sugerido de tu preset '
             '(cuando la app conoce tu ingreso).',
       ),
       const _Step(
         navIndex: 4,
-        align: ContentAlign.top,
         title: 'Cuentas',
-        body: 'Tu efectivo, banco y billeteras. El saldo de cada una alimenta “Tu '
+        body:
+            'Tu efectivo, banco y billeteras. El saldo de cada una alimenta “Tu '
             'dinero”. (Tus tarjetas de crédito viven en Deudas.)',
       ),
       _Step(
         key: k.settingsButton,
-        align: ContentAlign.bottom,
         title: 'Ajustes y este tour',
-        body: 'Aquí editas la usura/UVT, exportas y restauras tu respaldo (para '
+        body:
+            'Aquí editas la usura/UVT, exportas y restauras tu respaldo (para '
             'cambiar de teléfono sin perder nada), bloqueas la app con tu '
             'huella o el PIN del teléfono, y puedes repetir este tutorial '
             'cuando quieras.',
@@ -405,13 +480,17 @@ abstract final class WelcomeTutorial {
 enum _Choice { esencial, completo }
 
 /// El globo explicativo de cada paso: tarjeta clara sobre el velo oscuro, con
-/// título, texto, indicador de progreso y el botón para avanzar.
+/// título, texto, indicador de progreso y el botón para avanzar. Su altura
+/// está acotada al espacio real disponible ([maxHeight]): si el texto no cabe
+/// (pantalla chica, fuente del sistema grande), el CUERPO scrollea y el
+/// título y el botón "Siguiente" quedan siempre visibles.
 class _Bubble extends StatelessWidget {
   final int step;
   final int total;
   final String title;
   final String body;
   final bool isLast;
+  final double maxHeight;
   final VoidCallback onNext;
 
   const _Bubble({
@@ -420,6 +499,7 @@ class _Bubble extends StatelessWidget {
     required this.title,
     required this.body,
     required this.isLast,
+    required this.maxHeight,
     required this.onNext,
   });
 
@@ -427,7 +507,7 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 320),
+      constraints: BoxConstraints(maxWidth: 320, maxHeight: maxHeight),
       child: Card(
         color: theme.colorScheme.surface,
         elevation: 6,
@@ -440,7 +520,11 @@ class _Bubble extends StatelessWidget {
             children: [
               Text(title, style: theme.textTheme.titleMedium),
               const SizedBox(height: 6),
-              Text(body, style: theme.textTheme.bodyMedium),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(body, style: theme.textTheme.bodyMedium),
+                ),
+              ),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
