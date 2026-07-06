@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/core/widgets/sheet_insets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -132,7 +133,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = sheetBottomInset(context);
     final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
     final savings =
         accounts.where((a) => a.type == AccountType.ahorro).toList();

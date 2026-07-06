@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/core/widgets/sheet_insets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -131,7 +132,7 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = sheetBottomInset(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),

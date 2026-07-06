@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/core/widgets/sheet_insets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -104,7 +105,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = sheetBottomInset(context);
     final iconKeys = kCategoryIcons.keys.toList();
 
     return Padding(

@@ -51,7 +51,12 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
                   onChanged: notifier.setStrategy,
                 ),
                 const SizedBox(height: 12),
-                _StrategyComparison(debts: debts, extra: settings.extra),
+                _StrategyComparison(
+                  debts: debts,
+                  extra: settings.extra,
+                  selected: settings.strategy,
+                  onSelect: notifier.setStrategy,
+                ),
                 const SizedBox(height: 24),
                 Text(
                   'Simuladores',
@@ -180,10 +185,18 @@ class _ExtraSelector extends StatelessWidget {
 class _StrategyComparison extends StatelessWidget {
   final List<PlanDebt> debts;
   final int extra;
-  const _StrategyComparison({required this.debts, required this.extra});
+  final PayoffStrategy selected;
+  final ValueChanged<PayoffStrategy> onSelect;
+  const _StrategyComparison({
+    required this.debts,
+    required this.extra,
+    required this.selected,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final baseline = minimumOnlyBaseline(debts);
     final plans = {
       for (final s in PayoffStrategy.values)
@@ -193,13 +206,52 @@ class _StrategyComparison extends StatelessWidget {
           extraPerMonth: extra,
         ),
     };
+    // Con pocas deudas es normal que ambas estrategias ordenen IGUAL (la más
+    // pequeña es también la más costosa) y den el mismo resultado: decirlo
+    // evita que el selector parezca "muerto" (hallazgo del 1er tester).
+    final values = plans.values.toList();
+    final identicalResults = values.every(
+      (p) =>
+          p.feasible == values.first.feasible &&
+          p.totalMonths == values.first.totalMonths &&
+          p.totalInterest == values.first.totalInterest,
+    );
 
     return Column(
       children: [
+        if (identicalResults && debts.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Con tus deudas de hoy, ambas estrategias dan el mismo '
+                    'resultado (el orden de pago coincide). La diferencia '
+                    'aparece cuando la deuda más pequeña no es la más costosa.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (final s in PayoffStrategy.values)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _StrategyCard(plan: plans[s]!, baseline: baseline),
+            child: _StrategyCard(
+              plan: plans[s]!,
+              baseline: baseline,
+              selected: s == selected,
+              onTap: () => onSelect(s),
+            ),
           ),
       ],
     );
@@ -209,7 +261,17 @@ class _StrategyComparison extends StatelessWidget {
 class _StrategyCard extends StatelessWidget {
   final StrategyPlan plan;
   final MinimumOnlyBaseline baseline;
-  const _StrategyCard({required this.plan, required this.baseline});
+
+  /// ¿Es la estrategia elegida arriba? Borde e insignia "Tu plan": sin esto,
+  /// cambiar el selector no producía NINGÚN cambio visible aquí.
+  final bool selected;
+  final VoidCallback onTap;
+  const _StrategyCard({
+    required this.plan,
+    required this.baseline,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -217,51 +279,82 @@ class _StrategyCard extends StatelessWidget {
     final strategy = plan.strategy;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(strategy.icon, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(strategy.label, style: theme.textTheme.titleMedium),
-                      Text(
-                        strategy.tagline,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: selected
+            ? BorderSide(color: theme.colorScheme.primary, width: 2)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(strategy.icon, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strategy.label,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text(
+                          strategy.tagline,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Tu plan',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                ],
+              ),
+              const Divider(height: 24),
+              if (!plan.feasible)
+                _InfeasibleNote(monthlyBudget: plan.monthlyBudget)
+              else ...[
+                _MetricRow(
+                  icon: Icons.event_available,
+                  label: 'Libre de deudas',
+                  value:
+                      '${formatMonths(plan.totalMonths!)} · ${freeDateLabel(plan.totalMonths!)}',
                 ),
+                const SizedBox(height: 8),
+                _MetricRow(
+                  icon: Icons.percent,
+                  label: 'Intereses que pagarías',
+                  value: Money(plan.totalInterest).format(),
+                ),
+                const SizedBox(height: 12),
+                _SavingsNote(plan: plan, baseline: baseline),
               ],
-            ),
-            const Divider(height: 24),
-            if (!plan.feasible)
-              _InfeasibleNote(monthlyBudget: plan.monthlyBudget)
-            else ...[
-              _MetricRow(
-                icon: Icons.event_available,
-                label: 'Libre de deudas',
-                value:
-                    '${formatMonths(plan.totalMonths!)} · ${freeDateLabel(plan.totalMonths!)}',
-              ),
-              const SizedBox(height: 8),
-              _MetricRow(
-                icon: Icons.percent,
-                label: 'Intereses que pagarías',
-                value: Money(plan.totalInterest).format(),
-              ),
-              const SizedBox(height: 12),
-              _SavingsNote(plan: plan, baseline: baseline),
             ],
-          ],
+          ),
         ),
       ),
     );

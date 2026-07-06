@@ -436,8 +436,10 @@ abstract final class WelcomeTutorial {
         navIndex: 4,
         title: 'Cuentas',
         body:
-            'Tu efectivo, banco y billeteras. El saldo de cada una alimenta “Tu '
-            'dinero”. (Tus tarjetas de crédito viven en Deudas.)',
+            'Tu efectivo, banco, billeteras y CDTs. El saldo de cada una '
+            'alimenta “Tu dinero”, y si una cuenta rinde (Nu, un CDT) márcale '
+            'su tasa y verás cuánto genera al mes. (Tus tarjetas de crédito '
+            'viven en Deudas.)',
       ),
       _Step(
         key: k.settingsButton,
@@ -452,29 +454,40 @@ abstract final class WelcomeTutorial {
     ];
   }
 
+  /// Botones APILADOS a ancho completo con jerarquía uniforme (lleno → tonal
+  /// → texto): en fila variaban de estilo y se desalineaban con fuente grande
+  /// o pantallas angostas (hallazgo del 1er tester).
   static Future<_Choice?> _askChoice(BuildContext context) {
     return showDialog<_Choice>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
         title: const Text('¿Te muestro cómo funciona GUACA?'),
-        content: const Text(
-          'Un recorrido corto por la app, señalando cada parte. Elige el ritmo:',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Un recorrido corto por la app, señalando cada parte. '
+              'Elige el ritmo:',
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(_Choice.esencial),
+              child: const Text('Esencial · lo básico en 7 pasos'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonal(
+              onPressed: () => Navigator.of(ctx).pop(_Choice.completo),
+              child: const Text('Completo · todas las funciones'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Ahora no'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Ahora no'),
-          ),
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(_Choice.completo),
-            child: const Text('Completo'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(_Choice.esencial),
-            child: const Text('Esencial'),
-          ),
-        ],
       ),
     );
   }

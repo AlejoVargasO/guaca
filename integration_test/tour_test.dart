@@ -25,7 +25,7 @@ void main() {
     await pumpGuaca(tester, db: db);
 
     expect(find.text('¿Te muestro cómo funciona GUACA?'), findsOneWidget);
-    await tapText(tester, 'Completo');
+    await tapText(tester, 'Completo · todas las funciones');
 
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
     Finder button() {

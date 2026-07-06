@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/core/widgets/sheet_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
 import 'package:guaca/core/database/default_categories.dart';
@@ -554,7 +555,7 @@ class _TransactionEntrySheetState extends ConsumerState<TransactionEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = sheetBottomInset(context);
     // Una **cuota de una compra a cuotas** (installmentPurchaseId) no se edita
     // desde aquí: el editor genérico no carga ese vínculo y, al guardar, revertiría
     // el avance del plan sin reaplicarlo (corrompe el pendiente). Se muestra en

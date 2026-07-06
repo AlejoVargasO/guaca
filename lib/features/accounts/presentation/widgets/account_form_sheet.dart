@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:guaca/core/widgets/sheet_insets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/database/app_database.dart';
@@ -35,6 +36,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _balanceController;
+  late final TextEditingController _rateController;
   late AccountType _type;
   String? _institutionCode;
   late bool _gmfExempt;
@@ -48,6 +50,9 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     _balanceController = TextEditingController(
       text: a != null ? groupThousands(a.balance) : '',
     );
+    _rateController = TextEditingController(
+      text: a?.interestRateEa != null ? _pctText(a!.interestRateEa!) : '',
+    );
     _type = a?.type ?? AccountType.efectivo;
     _institutionCode = a?.institutionCode;
     _gmfExempt = a?.gmfExempt ?? false;
@@ -57,12 +62,36 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
   bool get _needsInstitution =>
       _type == AccountType.cuentaBancaria ||
       _type == AccountType.billetera ||
-      _type == AccountType.ahorro;
+      _type == AccountType.ahorro ||
+      _type == AccountType.cdt;
+
+  /// Tipos que pueden rendir (Nu, bolsillos, CDTs); el efectivo no.
+  bool get _canYield => _type != AccountType.efectivo;
+
+  /// Formatea una fracción E.A. como texto editable ("13" o "12,5").
+  static String _pctText(double fraction) {
+    var s = (fraction * 100).toStringAsFixed(2);
+    if (s.contains('.')) {
+      s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
+    return s.replaceAll('.', ',');
+  }
+
+  double? _rateFraction() {
+    final raw = _rateController.text
+        .replaceAll(',', '.')
+        .replaceAll(RegExp(r'[^0-9.]'), '');
+    if (raw.isEmpty) return null;
+    final pct = double.tryParse(raw);
+    if (pct == null || pct <= 0) return null;
+    return pct / 100;
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
     _balanceController.dispose();
+    _rateController.dispose();
     super.dispose();
   }
 
@@ -72,8 +101,11 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
     // Saldo vacío = 0; si hay texto, el validator ya garantizó que parsea.
     final balance = _balanceController.text.trim().isEmpty
         ? 0
-        : (Money.tryParse(_balanceController.text, allowNegative: true)?.pesos ??
-            0);
+        : (Money.tryParse(
+                _balanceController.text,
+                allowNegative: true,
+              )?.pesos ??
+              0);
 
     // Editar el saldo a mano no recalcula los movimientos: avisamos para que el
     // usuario sepa que va a desacoplar el saldo de su historial.
@@ -95,6 +127,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
 
     try {
       final gmfExempt = _type == AccountType.ahorro && _gmfExempt;
+      final interestRateEa = _canYield ? _rateFraction() : null;
       if (widget.isEditing) {
         await repo.updateAccountFields(
           id: widget.account!.id,
@@ -103,6 +136,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
           institutionCode: institutionCode,
           balance: balance,
           gmfExempt: gmfExempt,
+          interestRateEa: interestRateEa,
         );
       } else {
         await repo.createAccount(
@@ -111,6 +145,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
           institutionCode: institutionCode,
           balance: balance,
           gmfExempt: gmfExempt,
+          interestRateEa: interestRateEa,
         );
       }
     } catch (e) {
@@ -118,7 +153,8 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No se pudo guardar la cuenta. Inténtalo de nuevo.')),
+          content: Text('No se pudo guardar la cuenta. Inténtalo de nuevo.'),
+        ),
       );
       return;
     }
@@ -135,7 +171,9 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
       confirmLabel: 'Archivar',
     );
     if (ok != true) return;
-    await ref.read(accountRepositoryProvider).archiveAccount(widget.account!.id);
+    await ref
+        .read(accountRepositoryProvider)
+        .archiveAccount(widget.account!.id);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -166,7 +204,7 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = sheetBottomInset(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -215,7 +253,9 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
                 // (p. ej. tras un import/sync futuro), cae a null en vez de
                 // romper el Dropdown con "exactly one item" (hallazgo N21).
                 initialValue: institutionByCode(_institutionCode)?.code,
-                decoration: const InputDecoration(labelText: 'Entidad bancaria'),
+                decoration: const InputDecoration(
+                  labelText: 'Entidad bancaria',
+                ),
                 items: [
                   for (final i in kColombianInstitutions)
                     DropdownMenuItem(value: i.code, child: Text(i.name)),
@@ -243,13 +283,42 @@ class _AccountFormSheetState extends ConsumerState<AccountFormSheet> {
                 return null;
               },
             ),
+            if (_canYield) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rateController,
+                decoration: const InputDecoration(
+                  labelText: 'Rentabilidad (opcional)',
+                  suffixText: '% E.A.',
+                  helperText:
+                      'Si la cuenta rinde (Nu, bolsillos, CDT), te mostramos '
+                      'cuánto genera al mes. Los rendimientos que te consigne '
+                      'el banco anótalos como ingreso.',
+                  helperMaxLines: 3,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (v) {
+                  final s = (v ?? '').trim();
+                  if (s.isEmpty) return null; // vacío = no rinde
+                  final raw = s.replaceAll(',', '.').replaceAll('%', '');
+                  final pct = double.tryParse(raw);
+                  if (pct == null || pct <= 0 || pct > 50) {
+                    return 'Escribe una tasa entre 0 y 50% E.A.';
+                  }
+                  return null;
+                },
+              ),
+            ],
             if (_type == AccountType.ahorro) ...[
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Marcada para la exención del 4×1000'),
                 subtitle: const Text(
-                    'Sus débitos no pagan 4×1000 hasta 350 UVT al mes.'),
+                  'Sus débitos no pagan 4×1000 hasta 350 UVT al mes.',
+                ),
                 value: _gmfExempt,
                 onChanged: (v) => setState(() => _gmfExempt = v),
               ),
