@@ -30,8 +30,9 @@ final installmentRepositoryProvider = Provider<InstallmentRepository>((ref) {
   return InstallmentRepository(ref.watch(databaseProvider));
 });
 
-final creditPaymentsRepositoryProvider =
-    Provider<CreditPaymentsRepository>((ref) {
+final creditPaymentsRepositoryProvider = Provider<CreditPaymentsRepository>((
+  ref,
+) {
   return CreditPaymentsRepository(ref.watch(databaseProvider));
 });
 
@@ -40,13 +41,16 @@ final creditPaymentsRepositoryProvider =
 /// pantalla "Ver pagos" mientras está abierta. Reactivo.
 final creditPaymentsProvider = StreamProvider.autoDispose
     .family<List<CreditPaymentView>, int>((ref, creditId) {
-  return ref.watch(creditPaymentsRepositoryProvider).watchPaymentsFor(creditId);
-});
+      return ref
+          .watch(creditPaymentsRepositoryProvider)
+          .watchPaymentsFor(creditId);
+    });
 
 /// Compras a cuotas activas (no saldadas) de todas las tarjetas. Reactivo. Las
 /// usa "Tu dinero" (restan del patrimonio), el cupo (lo ocupan) y el simulador.
-final installmentPurchasesProvider =
-    StreamProvider<List<InstallmentPurchase>>((ref) {
+final installmentPurchasesProvider = StreamProvider<List<InstallmentPurchase>>((
+  ref,
+) {
   return ref.watch(installmentRepositoryProvider).watchActivePlans();
 });
 
@@ -54,8 +58,10 @@ final installmentPurchasesProvider =
 /// mostrar la sección "Compras a cuotas" y calcular el cupo ocupado por planes.
 final installmentPlansForCreditProvider =
     StreamProvider.family<List<InstallmentPurchase>, int>((ref, creditId) {
-  return ref.watch(installmentRepositoryProvider).watchPlansForCredit(creditId);
-});
+      return ref
+          .watch(installmentRepositoryProvider)
+          .watchPlansForCredit(creditId);
+    });
 
 final financialParametersRepositoryProvider =
     Provider<FinancialParametersRepository>((ref) {
@@ -65,6 +71,14 @@ final financialParametersRepositoryProvider =
 /// Créditos formales activos. Reactivo.
 final creditsProvider = StreamProvider<List<Credit>>((ref) {
   return ref.watch(creditRepositoryProvider).watchActiveCredits();
+});
+
+/// TODOS los créditos (incluidos los saldados). Para resolver la fuente de un
+/// pago fijo con tarjeta: una tarjeta saldada sigue existiendo y es usable
+/// (un consumo nuevo reabre deuda) — buscarla solo entre las activas la
+/// marcaría en falso como "eliminada".
+final allCreditsProvider = StreamProvider<List<Credit>>((ref) {
+  return ref.watch(creditRepositoryProvider).watchAllCredits();
 });
 
 /// Solo las **tarjetas de crédito** activas (no préstamos): el selector de
@@ -266,13 +280,12 @@ class PlanSettings {
     int? lumpSum,
     PayoffStrategy? strategy,
     int? targetMonths,
-  }) =>
-      PlanSettings(
-        extra: extra ?? this.extra,
-        lumpSum: lumpSum ?? this.lumpSum,
-        strategy: strategy ?? this.strategy,
-        targetMonths: targetMonths ?? this.targetMonths,
-      );
+  }) => PlanSettings(
+    extra: extra ?? this.extra,
+    lumpSum: lumpSum ?? this.lumpSum,
+    strategy: strategy ?? this.strategy,
+    targetMonths: targetMonths ?? this.targetMonths,
+  );
 }
 
 class PlanSettingsNotifier extends Notifier<PlanSettings> {
@@ -287,7 +300,8 @@ class PlanSettingsNotifier extends Notifier<PlanSettings> {
 
 final planSettingsProvider =
     NotifierProvider<PlanSettingsNotifier, PlanSettings>(
-        PlanSettingsNotifier.new);
+      PlanSettingsNotifier.new,
+    );
 
 /// Las deudas que el usuario **debe**, mapeadas al modelo del simulador: créditos
 /// formales (saldo > 0) + deudas informales que YO debo (`iOweThem`, saldo > 0).
@@ -299,10 +313,11 @@ final planSettingsProvider =
 final planDebtsProvider = Provider<List<PlanDebt>>((ref) {
   return buildPlanDebts(
     credits: ref.watch(creditsProvider).value ?? const <Credit>[],
-    plans: ref.watch(installmentPurchasesProvider).value ??
+    plans:
+        ref.watch(installmentPurchasesProvider).value ??
         const <InstallmentPurchase>[],
-    informal: ref.watch(informalDebtsProvider).value ??
-        const <InformalDebtView>[],
+    informal:
+        ref.watch(informalDebtsProvider).value ?? const <InformalDebtView>[],
   );
 });
 
@@ -343,7 +358,8 @@ final dtiStatusProvider = Provider<DtiStatus?>((ref) {
   // cobra, sube el rotativo y por ende su %-mínimo en ~`%·cuota` (un eco pequeño,
   // acotado); es aceptable —ya cobrada, la cuota ES rotativo y su mínimo se debe—.
   final credits = ref.watch(creditsProvider).value ?? const <Credit>[];
-  final payments = debts.fold<int>(0, (a, d) => a + d.minimumNow) +
+  final payments =
+      debts.fold<int>(0, (a, d) => a + d.minimumNow) +
       totalMonthlyCardFees(credits);
   return DtiStatus(
     monthlyDebtPayments: Money(payments),

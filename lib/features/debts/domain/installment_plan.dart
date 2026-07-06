@@ -17,19 +17,19 @@ import 'package:guaca/features/recurring/domain/recurrence_schedule.dart'
 /// El calendario de amortización del plan (mes a mes). Fuente única para el
 /// pendiente y la próxima cuota. MSI ⇒ `tasaEa == 0` ⇒ cuotas iguales de capital.
 AmortizationPlan installmentSchedule(InstallmentPurchase p) => buildFrenchPlan(
-      principal: Money(p.principal),
-      annualEffectiveRate: p.tasaEa,
-      installments: p.installments,
-    );
+  principal: Money(p.principal),
+  annualEffectiveRate: p.tasaEa,
+  installments: p.installments,
+);
 
 /// La cuota fija "nominal" del plan (lo que el usuario ve como "tu cuota"): MSI
 /// reparte el principal en N; con interés es la cuota francesa. La última cuota
 /// real puede diferir unos pesos por el residuo (ver [nextInstallmentAmount]).
 Money installmentAmount(InstallmentPurchase p) => frenchInstallment(
-      principal: Money(p.principal),
-      monthlyRate: eaToMonthly(p.tasaEa),
-      installments: p.installments,
-    );
+  principal: Money(p.principal),
+  monthlyRate: eaToMonthly(p.tasaEa),
+  installments: p.installments,
+);
 
 /// Saldo **pendiente** tras las cuotas ya pagadas (`installmentsPaid`). Es lo que
 /// el plan resta del cupo disponible y de "Tu dinero" (parte de la deuda de la
@@ -69,6 +69,9 @@ bool isInstallmentComplete(InstallmentPurchase p) =>
 DateTime nextDueDate(InstallmentPurchase p) {
   final n = isInstallmentComplete(p) ? p.installments : p.installmentsPaid + 1;
   final anchor = DateTime(p.purchaseDate.year, p.purchaseDate.month + n, 1);
-  return DateTime(anchor.year, anchor.month,
-      p.purchaseDate.day.clamp(1, daysInMonth(anchor.year, anchor.month)));
+  return DateTime(
+    anchor.year,
+    anchor.month,
+    p.purchaseDate.day.clamp(1, daysInMonth(anchor.year, anchor.month)),
+  );
 }

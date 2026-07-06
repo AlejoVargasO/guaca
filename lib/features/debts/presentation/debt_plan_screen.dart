@@ -281,23 +281,30 @@ class _MetricRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // La etiqueta va con su ancho natural y es el VALOR el que flexa (con
+    // wrap alineado a la derecha): antes era al revés y un valor largo
+    // ("2 años y 3 meses · septiembre de 2028") estrangulaba la etiqueta a
+    // ancho cero — "Libre de deudas" se veía vertical, letra por letra
+    // (hallazgo del 1er tester).
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
         const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        Text(
+          label,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        Text(
-          value,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -472,8 +479,8 @@ class _TargetDateCard extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           TextSpan(
-                              text:
-                                  ' al mes (${strategy.label.toLowerCase()}).'),
+                            text: ' al mes (${strategy.label.toLowerCase()}).',
+                          ),
                         ],
                       ),
                     ),

@@ -39,17 +39,14 @@ class CreditPaymentsScreen extends ConsumerWidget {
           // pagué el año pasado?" sigue teniendo respuesta, y el rótulo
           // "estimado" nunca desaparece (review Slice 4).
           final year = payments.first.transaction.date.year;
-          final totals = yearPaymentTotals(
-            [
-              for (final p in payments)
-                (
-                  date: p.transaction.date,
-                  amount: p.transaction.amount,
-                  interest: p.split?.interestPortion,
-                ),
-            ],
-            year: year,
-          );
+          final totals = yearPaymentTotals([
+            for (final p in payments)
+              (
+                date: p.transaction.date,
+                amount: p.transaction.amount,
+                interest: p.split?.interestPortion,
+              ),
+          ], year: year);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
@@ -113,11 +110,12 @@ class _YearSummaryCard extends StatelessWidget {
             Text(
               totals.withoutSplit > 0
                   ? 'Interés estimado sobre el saldo al momento de cada pago. '
-                      '${totals.withoutSplit == 1 ? 'Un pago anterior no tiene' : '${totals.withoutSplit} pagos anteriores no tienen'} '
-                      'desglose: su monto cuenta en "Pagado".'
+                        '${totals.withoutSplit == 1 ? 'Un pago anterior no tiene' : '${totals.withoutSplit} pagos anteriores no tienen'} '
+                        'desglose: su monto cuenta en "Pagado".'
                   : 'Interés estimado sobre el saldo al momento de cada pago.',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -137,13 +135,16 @@ class _PaymentTile extends StatelessWidget {
     final tx = view.transaction;
     final split = view.split;
     // "15 jun 2026" (sin el punto de la abreviatura, como en Reportes).
-    final date =
-        DateFormat('d MMM y', 'es').format(tx.date).replaceAll('.', '');
-    final source =
-        view.fromAccount != null ? ' · desde ${view.fromAccount!.name}' : '';
+    final date = DateFormat(
+      'd MMM y',
+      'es',
+    ).format(tx.date).replaceAll('.', '');
+    final source = view.fromAccount != null
+        ? ' · desde ${view.fromAccount!.name}'
+        : '';
     final detail = split != null
         ? 'Capital ${Money(tx.amount - split.interestPortion).format()} · '
-            'Interés ${Money(split.interestPortion).format()}'
+              'Interés ${Money(split.interestPortion).format()}'
         : 'Sin desglose (pago anterior a esta versión)';
     return Card(
       child: ListTile(
@@ -170,8 +171,9 @@ class _Empty extends StatelessWidget {
           'Aquí aparecen los pagos hechos desde una cuenta (un abono o una '
           'transferencia hacia él); un abono registrado sin cuenta de origen '
           'baja la deuda pero no deja movimiento.',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           textAlign: TextAlign.center,
         ),
       ),

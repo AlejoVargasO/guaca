@@ -46,7 +46,9 @@ class InformalDebtRepository {
     DateTime? date,
   }) {
     return _db.transaction(() async {
-      final id = await _db.into(_db.informalDebts).insert(
+      final id = await _db
+          .into(_db.informalDebts)
+          .insert(
             InformalDebtsCompanion.insert(
               type: type,
               personName: personName,
@@ -56,7 +58,9 @@ class InformalDebtRepository {
               interestFrequency: Value(interestFrequency),
             ),
           );
-      await _db.into(_db.informalDebtEntries).insert(
+      await _db
+          .into(_db.informalDebtEntries)
+          .insert(
             InformalDebtEntriesCompanion.insert(
               debtId: id,
               amount: initialAmount,
@@ -75,7 +79,9 @@ class InformalDebtRepository {
     DateTime? date,
     String? note,
   }) {
-    return _db.into(_db.informalDebtEntries).insert(
+    return _db
+        .into(_db.informalDebtEntries)
+        .insert(
           InformalDebtEntriesCompanion.insert(
             debtId: debtId,
             amount: amount,
@@ -133,9 +139,9 @@ class InformalDebtRepository {
   /// SQLite está apagado por defecto), aunque la FK declare `cascade`.
   Future<void> deleteDebt(int id) {
     return _db.transaction(() async {
-      await (_db.delete(_db.informalDebtEntries)
-            ..where((e) => e.debtId.equals(id)))
-          .go();
+      await (_db.delete(
+        _db.informalDebtEntries,
+      )..where((e) => e.debtId.equals(id))).go();
       await (_db.delete(_db.informalDebts)..where((d) => d.id.equals(id))).go();
     });
   }

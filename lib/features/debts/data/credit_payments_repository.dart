@@ -32,34 +32,37 @@ class CreditPaymentsRepository {
   /// Incluye pagos desde cuentas archivadas (son historia, no se ocultan).
   /// Reactivo.
   Stream<List<CreditPaymentView>> watchPaymentsFor(int creditId) {
-    final query = _db.select(_db.transactions).join([
-      leftOuterJoin(
-        _db.creditPayments,
-        _db.creditPayments.transactionId.equalsExp(_db.transactions.id),
-      ),
-      leftOuterJoin(
-        _db.accounts,
-        _db.accounts.id.equalsExp(_db.transactions.accountId),
-      ),
-    ])
-      // El filtro exige type=transfer además del destino: un no-transfer con
-      // toCreditId residual (imposible desde la UI, pero el repo no lo forzaba
-      // históricamente) no debe colarse como pago fantasma (review Slice 4).
-      ..where(_db.transactions.toCreditId.equals(creditId) &
-          _db.transactions.type.equalsValue(TransactionType.transfer))
-      ..orderBy([
-        OrderingTerm.desc(_db.transactions.date),
-        OrderingTerm.desc(_db.transactions.id),
-      ]);
+    final query =
+        _db.select(_db.transactions).join([
+            leftOuterJoin(
+              _db.creditPayments,
+              _db.creditPayments.transactionId.equalsExp(_db.transactions.id),
+            ),
+            leftOuterJoin(
+              _db.accounts,
+              _db.accounts.id.equalsExp(_db.transactions.accountId),
+            ),
+          ])
+          // El filtro exige type=transfer además del destino: un no-transfer con
+          // toCreditId residual (imposible desde la UI, pero el repo no lo forzaba
+          // históricamente) no debe colarse como pago fantasma (review Slice 4).
+          ..where(
+            _db.transactions.toCreditId.equals(creditId) &
+                _db.transactions.type.equalsValue(TransactionType.transfer),
+          )
+          ..orderBy([
+            OrderingTerm.desc(_db.transactions.date),
+            OrderingTerm.desc(_db.transactions.id),
+          ]);
     return query.watch().map(
-          (rows) => [
-            for (final row in rows)
-              CreditPaymentView(
-                transaction: row.readTable(_db.transactions),
-                split: row.readTableOrNull(_db.creditPayments),
-                fromAccount: row.readTableOrNull(_db.accounts),
-              ),
-          ],
-        );
+      (rows) => [
+        for (final row in rows)
+          CreditPaymentView(
+            transaction: row.readTable(_db.transactions),
+            split: row.readTableOrNull(_db.creditPayments),
+            fromAccount: row.readTableOrNull(_db.accounts),
+          ),
+      ],
+    );
   }
 }

@@ -27,8 +27,7 @@ class InformalDebtTile extends StatelessWidget {
     final theme = Theme.of(context);
     final debt = view.debt;
     final theyOweMe = debt.type == InformalDebtType.theyOweMe;
-    final dirColor =
-        theyOweMe ? AppColors.income : theme.colorScheme.onSurface;
+    final dirColor = theyOweMe ? AppColors.income : theme.colorScheme.onSurface;
     final ea = informalEa(debt);
 
     return Card(
@@ -45,9 +44,7 @@ class InformalDebtTile extends StatelessWidget {
                   CircleAvatar(
                     backgroundColor: dirColor.withValues(alpha: 0.15),
                     child: Icon(
-                      theyOweMe
-                          ? Icons.call_received
-                          : Icons.call_made,
+                      theyOweMe ? Icons.call_received : Icons.call_made,
                       color: dirColor,
                     ),
                   ),
@@ -56,14 +53,17 @@ class InformalDebtTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(debt.personName,
-                            style: theme.textTheme.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
+                        Text(
+                          debt.personName,
+                          style: theme.textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         Text(
                           theyOweMe ? 'Te debe' : 'Le debes',
                           style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant),
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -72,8 +72,9 @@ class InformalDebtTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       Money(view.balance).format(),
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -132,8 +133,9 @@ class _GotaGota extends StatelessWidget {
         Expanded(
           child: Text(
             '$ratePct% $freqLabel ≈ ${formatEa(ea)}.$suffix',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurface),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ),
       ],

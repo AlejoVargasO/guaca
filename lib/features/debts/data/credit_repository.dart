@@ -25,14 +25,22 @@ class CreditRepository {
         .watch();
   }
 
+  /// TODOS los créditos (activos y saldados). Para resolver la fuente de un
+  /// pago fijo con tarjeta: una saldada sigue existiendo y es usable.
+  Stream<List<Credit>> watchAllCredits() {
+    return (_db.select(
+      _db.credits,
+    )..orderBy([(c) => OrderingTerm.desc(c.createdAt)])).watch();
+  }
+
   /// Reabre un crédito saldado (vuelve a activos). Si quedó en saldo 0, se deja
   /// en 0 para que el usuario lo corrija con "Editar saldo". Si tenía cuota de
   /// manejo, **reagenda** el próximo cobro al siguiente ciclo: así no se dispara
   /// una ráfaga de cargos retroactivos por los meses que estuvo archivada.
   Future<void> reopen(int id) async {
-    final c =
-        await (_db.select(_db.credits)..where((x) => x.id.equals(id)))
-            .getSingleOrNull();
+    final c = await (_db.select(
+      _db.credits,
+    )..where((x) => x.id.equals(id))).getSingleOrNull();
     if (c == null) return;
     final hasFee = c.type == CreditType.creditCard && (c.cuotaManejo ?? 0) > 0;
     await (_db.update(_db.credits)..where((x) => x.id.equals(id))).write(
@@ -40,8 +48,12 @@ class CreditRepository {
         isPaid: const Value(false),
         settledAt: const Value(null),
         cuotaManejoNextCharge: hasFee
-            ? Value(firstCuotaManejoCharge(
-                DateTime.now(), cuotaManejoChargeDay(c.cutDay)))
+            ? Value(
+                firstCuotaManejoCharge(
+                  DateTime.now(),
+                  cuotaManejoChargeDay(c.cutDay),
+                ),
+              )
             : const Value.absent(),
         updatedAt: Value(DateTime.now()),
       ),
@@ -76,7 +88,9 @@ class CreditRepository {
     final nextCharge = (cuotaManejo != null && cuotaManejo > 0)
         ? firstCuotaManejoCharge(DateTime.now(), cuotaManejoChargeDay(cutDay))
         : null;
-    return _db.into(_db.credits).insert(
+    return _db
+        .into(_db.credits)
+        .insert(
           CreditsCompanion.insert(
             type: CreditType.creditCard,
             name: name,
@@ -119,9 +133,9 @@ class CreditRepository {
     int? cuotaManejo,
   }) async {
     await _db.transaction(() async {
-      final existing =
-          await (_db.select(_db.credits)..where((c) => c.id.equals(id)))
-              .getSingleOrNull();
+      final existing = await (_db.select(
+        _db.credits,
+      )..where((c) => c.id.equals(id))).getSingleOrNull();
       if (existing == null) return;
       // Lifecycle del cobro automático: al ACTIVAR la cuota (antes 0/null) se
       // agenda el primer cobro; al DESACTIVAR se borra; si solo cambia el monto,
@@ -134,8 +148,10 @@ class CreditRepository {
       } else if (oldFee > 0 && existing.cuotaManejoNextCharge != null) {
         nextCharge = existing.cuotaManejoNextCharge;
       } else {
-        nextCharge =
-            firstCuotaManejoCharge(DateTime.now(), cuotaManejoChargeDay(cutDay));
+        nextCharge = firstCuotaManejoCharge(
+          DateTime.now(),
+          cuotaManejoChargeDay(cutDay),
+        );
       }
       await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
         CreditsCompanion(
@@ -168,14 +184,17 @@ class CreditRepository {
   /// compras a cuotas activas; se reabre si alguna condición vuelve. Se invoca
   /// tras ediciones que cambian esas condiciones sin pasar por un movimiento.
   Future<void> _reevaluateSettled(int id) async {
-    final credit = await (_db.select(_db.credits)..where((c) => c.id.equals(id)))
-        .getSingleOrNull();
+    final credit = await (_db.select(
+      _db.credits,
+    )..where((c) => c.id.equals(id))).getSingleOrNull();
     if (credit == null) return;
-    final hasPlans = await (_db.select(_db.installmentPurchases)
-          ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
-          ..limit(1))
-        .get();
-    final paid = credit.currentBalance == 0 &&
+    final hasPlans =
+        await (_db.select(_db.installmentPurchases)
+              ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
+              ..limit(1))
+            .get();
+    final paid =
+        credit.currentBalance == 0 &&
         (credit.cuotaManejo ?? 0) == 0 &&
         hasPlans.isEmpty;
     if (paid == credit.isPaid) return;
@@ -198,7 +217,9 @@ class CreditRepository {
     int? paymentDueDay,
     DateTime? startDate,
   }) {
-    return _db.into(_db.credits).insert(
+    return _db
+        .into(_db.credits)
+        .insert(
           CreditsCompanion.insert(
             type: CreditType.loan,
             name: name,
@@ -248,15 +269,18 @@ class CreditRepository {
   /// viva; saldarla dejaría el plan huérfano o cortaría la cuota en silencio).
   Future<void> registerPayment(int id, int amount) {
     return _db.transaction(() async {
-      final credit = await (_db.select(_db.credits)
-            ..where((c) => c.id.equals(id)))
-          .getSingleOrNull();
+      final credit = await (_db.select(
+        _db.credits,
+      )..where((c) => c.id.equals(id))).getSingleOrNull();
       if (credit == null) return;
       final newBalance = credit.currentBalance - amount;
-      final hasPlans = await (_db.select(_db.installmentPurchases)
-            ..where((p) => p.creditId.equals(id) & p.isSettled.equals(false))
-            ..limit(1))
-          .get();
+      final hasPlans =
+          await (_db.select(_db.installmentPurchases)
+                ..where(
+                  (p) => p.creditId.equals(id) & p.isSettled.equals(false),
+                )
+                ..limit(1))
+              .get();
       final paid =
           newBalance <= 0 && hasPlans.isEmpty && (credit.cuotaManejo ?? 0) == 0;
       await (_db.update(_db.credits)..where((c) => c.id.equals(id))).write(
@@ -290,22 +314,38 @@ class CreditRepository {
   /// (tarjeta o préstamo): "La tarjeta tiene movimientos" desconcertaba al
   /// dueño de un préstamo (auditoría final L31).
   Future<void> deleteCredit(Credit credit) async {
-    final noun =
-        credit.type == CreditType.creditCard ? 'La tarjeta' : 'El préstamo';
-    final hasTx = await (_db.select(_db.transactions)
-          ..where(
-              (t) => t.creditId.equals(credit.id) | t.toCreditId.equals(credit.id))
-          ..limit(1))
-        .get();
+    final noun = credit.type == CreditType.creditCard
+        ? 'La tarjeta'
+        : 'El préstamo';
+    final hasTx =
+        await (_db.select(_db.transactions)
+              ..where(
+                (t) =>
+                    t.creditId.equals(credit.id) |
+                    t.toCreditId.equals(credit.id),
+              )
+              ..limit(1))
+            .get();
     if (hasTx.isNotEmpty) {
       throw StateError('$noun tiene movimientos registrados');
     }
-    final hasPlans = await (_db.select(_db.installmentPurchases)
-          ..where((p) => p.creditId.equals(credit.id))
-          ..limit(1))
-        .get();
+    final hasPlans =
+        await (_db.select(_db.installmentPurchases)
+              ..where((p) => p.creditId.equals(credit.id))
+              ..limit(1))
+            .get();
     if (hasPlans.isNotEmpty) {
       throw StateError('$noun tiene compras a cuotas registradas');
+    }
+    // Pagos fijos ligados a la tarjeta (v18): borrarla dejaría reglas
+    // huérfanas (mismo criterio que las cuentas: primero reasignar/borrar).
+    final hasRules =
+        await (_db.select(_db.recurringRules)
+              ..where((r) => r.creditId.equals(credit.id))
+              ..limit(1))
+            .get();
+    if (hasRules.isNotEmpty) {
+      throw StateError('$noun tiene pagos fijos ligados');
     }
     await (_db.delete(_db.credits)..where((c) => c.id.equals(credit.id))).go();
   }

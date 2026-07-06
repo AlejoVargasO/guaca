@@ -79,7 +79,9 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
   }
 
   double _rateFraction() {
-    final raw = _rate.text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+    final raw = _rate.text
+        .replaceAll(',', '.')
+        .replaceAll(RegExp(r'[^0-9.]'), '');
     return (double.tryParse(raw) ?? 0) / 100;
   }
 
@@ -87,8 +89,9 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final repo = ref.read(informalDebtRepositoryProvider);
-    final description =
-        _description.text.trim().isEmpty ? null : _description.text.trim();
+    final description = _description.text.trim().isEmpty
+        ? null
+        : _description.text.trim();
 
     try {
       if (widget.isEditing) {
@@ -117,7 +120,8 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No se pudo guardar la deuda. Inténtalo de nuevo.')),
+          content: Text('No se pudo guardar la deuda. Inténtalo de nuevo.'),
+        ),
       );
       return;
     }
@@ -138,19 +142,23 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(widget.isEditing ? 'Editar deuda' : 'Deuda informal',
-                  style: theme.textTheme.titleLarge),
+              Text(
+                widget.isEditing ? 'Editar deuda' : 'Deuda informal',
+                style: theme.textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               SegmentedButton<InformalDebtType>(
                 segments: const [
                   ButtonSegment(
-                      value: InformalDebtType.iOweThem,
-                      label: Text('Le debo'),
-                      icon: Icon(Icons.call_made)),
+                    value: InformalDebtType.iOweThem,
+                    label: Text('Le debo'),
+                    icon: Icon(Icons.call_made),
+                  ),
                   ButtonSegment(
-                      value: InformalDebtType.theyOweMe,
-                      label: Text('Me deben'),
-                      icon: Icon(Icons.call_received)),
+                    value: InformalDebtType.theyOweMe,
+                    label: Text('Me deben'),
+                    icon: Icon(Icons.call_received),
+                  ),
                 ],
                 selected: {_type},
                 onSelectionChanged: (s) => setState(() => _type = s.first),
@@ -158,8 +166,9 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _person,
-                decoration:
-                    const InputDecoration(labelText: '¿Quién? (nombre)'),
+                decoration: const InputDecoration(
+                  labelText: '¿Quién? (nombre)',
+                ),
                 textCapitalization: TextCapitalization.words,
                 // La columna personName admite máx. 60 (N7).
                 inputFormatters: [LengthLimitingTextInputFormatter(60)],
@@ -174,7 +183,9 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
                 TextFormField(
                   controller: _amount,
                   decoration: const InputDecoration(
-                      labelText: 'Monto', prefixText: r'$ '),
+                    labelText: 'Monto',
+                    prefixText: r'$ ',
+                  ),
                   keyboardType: TextInputType.number,
                   inputFormatters: [ThousandsSeparatorInputFormatter()],
                   validator: (v) =>
@@ -185,8 +196,9 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
               TextFormField(
                 controller: _description,
                 decoration: const InputDecoration(
-                    labelText: 'Motivo (opcional)',
-                    hintText: 'mercado fiado, préstamo para la moto…'),
+                  labelText: 'Motivo (opcional)',
+                  hintText: 'mercado fiado, préstamo para la moto…',
+                ),
                 textCapitalization: TextCapitalization.sentences,
               ),
               const SizedBox(height: 8),
@@ -199,17 +211,22 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
               if (_hasInterest) ...[
                 TextFormField(
                   controller: _rate,
-                  decoration:
-                      const InputDecoration(labelText: 'Tasa', suffixText: '%'),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Tasa',
+                    suffixText: '%',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: (_) {
                     if (!_hasInterest) return null;
                     if (_rateFraction() <= 0) return 'Escribe la tasa';
                     // Tope de tasa: una diaria desorbitada llevaba la E.A. a
                     // Infinity y rompía DTI/Plan/Dashboard/Reportes (N5/N6).
                     final ea = periodicToEa(
-                        _rateFraction(), rateFrequencyOf(_frequency));
+                      _rateFraction(),
+                      rateFrequencyOf(_frequency),
+                    );
                     if (ea >= maxAnnualEffectiveRate) {
                       return 'La tasa es demasiado alta';
                     }
@@ -222,17 +239,25 @@ class _InformalDebtFormSheetState extends ConsumerState<InformalDebtFormSheet> {
                   decoration: const InputDecoration(labelText: 'Cada'),
                   items: const [
                     DropdownMenuItem(
-                        value: InterestFrequency.daily, child: Text('Día')),
+                      value: InterestFrequency.daily,
+                      child: Text('Día'),
+                    ),
                     DropdownMenuItem(
-                        value: InterestFrequency.weekly, child: Text('Semana')),
+                      value: InterestFrequency.weekly,
+                      child: Text('Semana'),
+                    ),
                     DropdownMenuItem(
-                        value: InterestFrequency.biweekly,
-                        child: Text('Quincena')),
+                      value: InterestFrequency.biweekly,
+                      child: Text('Quincena'),
+                    ),
                     DropdownMenuItem(
-                        value: InterestFrequency.monthly, child: Text('Mes')),
+                      value: InterestFrequency.monthly,
+                      child: Text('Mes'),
+                    ),
                   ],
                   onChanged: (v) => setState(
-                      () => _frequency = v ?? InterestFrequency.monthly),
+                    () => _frequency = v ?? InterestFrequency.monthly,
+                  ),
                 ),
               ],
               const SizedBox(height: 24),

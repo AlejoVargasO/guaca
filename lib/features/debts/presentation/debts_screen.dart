@@ -52,8 +52,7 @@ class DebtsScreen extends ConsumerWidget {
           if (hasOwedDebts)
             TextButton.icon(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                    builder: (_) => const DebtPlanScreen()),
+                MaterialPageRoute<void>(builder: (_) => const DebtPlanScreen()),
               ),
               icon: const Icon(Icons.insights_outlined),
               label: const Text('Plan'),
@@ -84,8 +83,11 @@ class DebtsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: CreditTile(
                       credit: c,
-                      usura: usuraCeilingFor(c,
-                          consumo: usuraConsumo, bajoMonto: usuraBajoMonto),
+                      usura: usuraCeilingFor(
+                        c,
+                        consumo: usuraConsumo,
+                        bajoMonto: usuraBajoMonto,
+                      ),
                       onTap: () => _creditActions(context, ref, c),
                     ),
                   ),
@@ -142,7 +144,10 @@ class DebtsScreen extends ConsumerWidget {
   }
 
   Future<void> _creditActions(
-      BuildContext context, WidgetRef ref, Credit credit) async {
+    BuildContext context,
+    WidgetRef ref,
+    Credit credit,
+  ) async {
     final isCard = credit.type == CreditType.creditCard;
     final action = await _pickAction(context, [
       ('editar', Icons.edit_outlined, 'Editar'),
@@ -158,18 +163,25 @@ class DebtsScreen extends ConsumerWidget {
     if (action == 'editar') {
       await CreditFormSheet.show(context, credit: credit);
     } else if (action == 'cuotas') {
-      await InstallmentPurchaseFormSheet.show(context,
-          creditId: credit.id, cardName: credit.name);
+      await InstallmentPurchaseFormSheet.show(
+        context,
+        creditId: credit.id,
+        cardName: credit.name,
+      );
     } else if (action == 'abono') {
       final accounts = ref.read(accountsProvider).value ?? const <Account>[];
       if (accounts.isEmpty) {
         // Sin cuentas: registramos el abono directo (sin movimiento de origen),
         // como antes. El usuario aún no tiene de dónde pagar en la app.
-        final amount = await _promptAmount(context, 'Abono a ${credit.name}',
-            max: credit.currentBalance);
+        final amount = await _promptAmount(
+          context,
+          'Abono a ${credit.name}',
+          max: credit.currentBalance,
+        );
         if (amount != null && amount > 0) {
-          final pay =
-              amount > credit.currentBalance ? credit.currentBalance : amount;
+          final pay = amount > credit.currentBalance
+              ? credit.currentBalance
+              : amount;
           await repo.registerPayment(credit.id, pay);
         }
       } else {
@@ -180,10 +192,13 @@ class DebtsScreen extends ConsumerWidget {
         final result = await _promptCardPayment(context, credit, accounts);
         if (result != null) {
           final (accountId, amount) = result;
-          final pay =
-              amount > credit.currentBalance ? credit.currentBalance : amount;
+          final pay = amount > credit.currentBalance
+              ? credit.currentBalance
+              : amount;
           if (pay > 0) {
-            await ref.read(transactionRepositoryProvider).createTransfer(
+            await ref
+                .read(transactionRepositoryProvider)
+                .createTransfer(
                   amount: pay,
                   fromAccountId: accountId,
                   toCreditId: credit.id,
@@ -213,10 +228,14 @@ class DebtsScreen extends ConsumerWidget {
           // distingue "tiene movimientos" de "tiene compras a cuotas") en vez de
           // dejar caer la excepción cruda y crashear la app.
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('No se puede eliminar: ${e.message}. Salda o termina '
-                  'la deuda para archivarla.'),
-            ));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'No se puede eliminar: ${e.message}. Salda o termina '
+                  'la deuda para archivarla.',
+                ),
+              ),
+            );
           }
         }
       }
@@ -224,7 +243,10 @@ class DebtsScreen extends ConsumerWidget {
   }
 
   Future<void> _informalActions(
-      BuildContext context, WidgetRef ref, InformalDebtView view) async {
+    BuildContext context,
+    WidgetRef ref,
+    InformalDebtView view,
+  ) async {
     final action = await _pickAction(context, [
       ('editar', Icons.edit_outlined, 'Editar'),
       ('abono', Icons.payments_outlined, 'Registrar abono'),
@@ -239,8 +261,7 @@ class DebtsScreen extends ConsumerWidget {
     if (action == 'editar') {
       await InformalDebtFormSheet.show(context, debt: view.debt);
     } else if (action == 'abono') {
-      final amount =
-          await _promptAmount(context, 'Abono', max: view.balance);
+      final amount = await _promptAmount(context, 'Abono', max: view.balance);
       if (amount != null && amount > 0) {
         // Capa el abono al saldo: no deja saldo negativo con encabezado confuso.
         final pay = amount > view.balance ? view.balance : amount;
@@ -252,8 +273,11 @@ class DebtsScreen extends ConsumerWidget {
       // Corrige el saldo a un valor objetivo con un movimiento de ajuste, dando
       // paridad con la edición de saldo de los créditos (un abono mal tecleado
       // ya no obliga a borrar y recrear la deuda). Hallazgo N24.
-      final target =
-          await _promptAmount(context, 'Saldo correcto', initial: view.balance);
+      final target = await _promptAmount(
+        context,
+        'Saldo correcto',
+        initial: view.balance,
+      );
       if (target != null && target >= 0) {
         final delta = target - view.balance;
         if (delta != 0) await repo.addEntry(debtId: id, amount: delta);
@@ -281,8 +305,9 @@ class DebtsScreen extends ConsumerWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('¿Marcar como saldada?'),
         content: Text(
-            '"$name" pasará a "Deudas saldadas". Puedes reabrirla luego si '
-            'hace falta.'),
+          '"$name" pasará a "Deudas saldadas". Puedes reabrirla luego si '
+          'hace falta.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -305,7 +330,8 @@ class DebtsScreen extends ConsumerWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('¿Eliminar?'),
         content: Text(
-            'Se borrará "$name" y su historial. Esta acción no se puede deshacer.'),
+          'Se borrará "$name" y su historial. Esta acción no se puede deshacer.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -323,7 +349,9 @@ class DebtsScreen extends ConsumerWidget {
 
   /// Muestra una lista de acciones y devuelve la clave elegida.
   Future<String?> _pickAction(
-      BuildContext context, List<(String, IconData, String)> options) {
+    BuildContext context,
+    List<(String, IconData, String)> options,
+  ) {
     return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -361,7 +389,10 @@ class DebtsScreen extends ConsumerWidget {
   /// Pide la cuenta de origen y el monto para abonar a un crédito DESDE una
   /// cuenta. Devuelve (cuentaId, monto) o null si se cancela.
   Future<(int, int)?> _promptCardPayment(
-      BuildContext context, Credit credit, List<Account> accounts) {
+    BuildContext context,
+    Credit credit,
+    List<Account> accounts,
+  ) {
     return showDialog<(int, int)>(
       context: context,
       builder: (_) => _CardPaymentDialog(credit: credit, accounts: accounts),
@@ -422,8 +453,9 @@ class _AmountPromptDialogState extends State<_AmountPromptDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(Money.tryParse(_controller.text)?.pesos),
+          onPressed: () => Navigator.of(
+            context,
+          ).pop(Money.tryParse(_controller.text)?.pesos),
           child: const Text('Aceptar'),
         ),
       ],
@@ -541,17 +573,24 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.savings_outlined,
-                size: 64, color: theme.colorScheme.primary),
+            Icon(
+              Icons.savings_outlined,
+              size: 64,
+              color: theme.colorScheme.primary,
+            ),
             const SizedBox(height: 16),
-            Text('Sin deudas registradas',
-                style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+            Text(
+              'Sin deudas registradas',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
             Text(
               'Registra tus tarjetas, préstamos y deudas informales (gota a gota, '
               'fiado, familiares) para ver su costo real y un plan para salir.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
           ],

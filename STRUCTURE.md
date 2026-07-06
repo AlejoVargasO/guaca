@@ -61,7 +61,9 @@ lib/
   opcional de la usura por internet** (`rates_update_service`: dataset TIBC de la SFC en
   datos.gov.co, opt-in apagado por defecto, 1 consulta/día).
 - `recurring` — **motor de recurrencias** (`RecurringRule`), recordatorios programados y
-  el resumen "Pagos fijos" del Inicio. (Oleada 1.)
+  el resumen "Pagos fijos" del Inicio. (Oleada 1.) Desde v18 la fuente puede ser una cuenta
+  **o una tarjeta** (`creditId` — suscripciones/servicios con cargo automático a la tarjeta;
+  el gasto materializado sube su deuda).
 - `emergency` — **fondo de emergencia autocalculado** (gastos de cubo "necesidad" × N meses;
   progreso contra una cuenta de ahorro): tarjeta de Inicio + pantalla de detalle/config. (Oleada 1.)
 - `goals` — **metas de ahorro genéricas** (sinking funds): `Goal` (monto, fecha opc., cuenta de

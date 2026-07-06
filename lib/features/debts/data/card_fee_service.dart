@@ -27,11 +27,14 @@ class CardFeeService {
   /// de presupuesto/gustos — la cuota de manejo es un gasto 100% automático y
   /// sin esto cruzaba el tope en silencio (auditoría final M11). No debe lanzar
   /// (quien lo cablea lo envuelve en try/catch).
-  final Future<void> Function(int? categoryId, DateTime date)?
-      onExpenseCreated;
+  final Future<void> Function(int? categoryId, DateTime date)? onExpenseCreated;
 
-  CardFeeService(this._credits, this._transactions, this._db,
-      {this.onExpenseCreated});
+  CardFeeService(
+    this._credits,
+    this._transactions,
+    this._db, {
+    this.onExpenseCreated,
+  });
 
   /// Pasada en curso, si la hay. Boot y resume pueden invocar el barrido casi a la
   /// vez; sin esto, la segunda leería el mismo `cuotaManejoNextCharge` viejo (antes
@@ -42,8 +45,9 @@ class CardFeeService {
   /// Procesa los cobros de cuota de manejo vencidos a [today]. Devuelve cuántos
   /// gastos creó. Serializado: dos llamadas solapadas comparten una sola pasada.
   Future<int> chargeDueCardFees({required DateTime today}) {
-    return _inFlight ??=
-        _run(today: today).whenComplete(() => _inFlight = null);
+    return _inFlight ??= _run(
+      today: today,
+    ).whenComplete(() => _inFlight = null);
   }
 
   Future<int> _run({required DateTime today}) async {
@@ -97,13 +101,16 @@ class CardFeeService {
   /// Id de la categoría "Comisiones y cargos" (gasto, no archivada). `null` si el
   /// usuario la borró/archivó: el cargo queda sin categoría en vez de fallar.
   Future<int?> _feeCategoryId() async {
-    final rows = await (_db.select(_db.categories)
-          ..where((cat) =>
-              cat.name.equals(kFeeCategoryName) &
-              cat.kind.equalsValue(CategoryKind.expense) &
-              cat.archived.equals(false))
-          ..limit(1))
-        .get();
+    final rows =
+        await (_db.select(_db.categories)
+              ..where(
+                (cat) =>
+                    cat.name.equals(kFeeCategoryName) &
+                    cat.kind.equalsValue(CategoryKind.expense) &
+                    cat.archived.equals(false),
+              )
+              ..limit(1))
+            .get();
     return rows.isEmpty ? null : rows.first.id;
   }
 }

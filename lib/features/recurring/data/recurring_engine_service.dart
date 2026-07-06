@@ -21,6 +21,11 @@ enum RegisterOnceResult {
   /// (los movimientos de cuentas archivadas no se muestran). No se creó nada
   /// ni se avanzó la regla.
   accountArchived,
+
+  /// La tarjeta de la regla ya no existe (defensivo: borrar una tarjeta con
+  /// pagos fijos está bloqueado, pero un respaldo restaurado podría traer la
+  /// regla sin su tarjeta). No se creó nada ni se avanzó la regla.
+  creditMissing,
 }
 
 /// Motor diario de recurrencias: materializa los movimientos de las reglas
@@ -42,11 +47,14 @@ class RecurringEngineService {
   /// Slice 5). Nullable: los tests del motor no lo necesitan. No debe lanzar
   /// (quien lo cablea lo envuelve en try/catch): el movimiento ya quedó
   /// commiteado y el aviso es secundario.
-  final Future<void> Function(int? categoryId, DateTime date)?
-      onExpenseCreated;
+  final Future<void> Function(int? categoryId, DateTime date)? onExpenseCreated;
 
-  RecurringEngineService(this._rules, this._transactions, this._db,
-      {this.onExpenseCreated});
+  RecurringEngineService(
+    this._rules,
+    this._transactions,
+    this._db, {
+    this.onExpenseCreated,
+  });
 
   /// Pasada en curso, si la hay. Boot y resume pueden invocar el barrido casi a
   /// la vez (el diálogo de permisos o el bloqueo de app pausan/reanudan la
@@ -62,8 +70,9 @@ class RecurringEngineService {
   /// cuántos movimientos creó. Serializado: dos llamadas solapadas comparten
   /// una sola pasada.
   Future<int> runDueAutoRegistrations({required DateTime today}) {
-    return _inFlight ??=
-        _run(today: today).whenComplete(() => _inFlight = null);
+    return _inFlight ??= _run(
+      today: today,
+    ).whenComplete(() => _inFlight = null);
   }
 
   Future<int> _run({required DateTime today}) async {
@@ -89,12 +98,18 @@ class RecurringEngineService {
   /// mitad se revierte TODO: no quedan movimientos commiteados con la regla sin
   /// avanzar, que se re-materializarían al reabrir duplicando dinero.
   /// `createTransaction` anida como savepoint.
-  Future<int> _materializeAll(RecurringRule rule, {required DateTime cutoff}) async {
+  Future<int> _materializeAll(
+    RecurringRule rule, {
+    required DateTime cutoff,
+  }) async {
     final endDate = rule.endDate == null
         ? null
         : DateTime(rule.endDate!.year, rule.endDate!.month, rule.endDate!.day);
     var occ = DateTime(
-        rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
+      rule.nextDueDate.year,
+      rule.nextDueDate.month,
+      rule.nextDueDate.day,
+    );
     DateTime? lastExecuted;
     var created = 0;
     // El gancho del aviso va FUERA de la transacción (toca queries de
@@ -109,7 +124,10 @@ class RecurringEngineService {
         await _transactions.createTransaction(
           type: rule.type,
           amount: rule.amount,
+          // Fuente de la regla: cuenta o tarjeta (v18). createTransaction ya
+          // sabe de gastos con tarjeta (sube su deuda, N36/N37).
           accountId: rule.accountId,
+          creditId: rule.creditId,
           categoryId: rule.categoryId,
           date: occ,
           note: 'Recurrente: ${rule.name}',
@@ -120,7 +138,10 @@ class RecurringEngineService {
         lastExecuted = occ;
         created++;
         occ = computeNextDueDate(
-            frequency: rule.frequency, dayOfMonth: rule.dayOfMonth, from: occ);
+          frequency: rule.frequency,
+          dayOfMonth: rule.dayOfMonth,
+          from: occ,
+        );
         guard++;
       }
       final deactivate = endDate != null && occ.isAfter(endDate);
@@ -148,10 +169,15 @@ class RecurringEngineService {
   /// concurrencia optimista ([RecurringRuleRepository.markExecuted] solo escribe
   /// si `nextDueDate` no cambió): un doble tap o una carrera con el motor no
   /// crean el movimiento dos veces.
-  Future<RegisterOnceResult> registerOnce(RecurringRule rule,
-      {required DateTime today}) async {
+  Future<RegisterOnceResult> registerOnce(
+    RecurringRule rule, {
+    required DateTime today,
+  }) async {
     final occurrenceDate = DateTime(
-        rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
+      rule.nextDueDate.year,
+      rule.nextDueDate.month,
+      rule.nextDueDate.day,
+    );
     final endDate = rule.endDate == null
         ? null
         : DateTime(rule.endDate!.year, rule.endDate!.month, rule.endDate!.day);
@@ -159,15 +185,22 @@ class RecurringEngineService {
       await _rules.setActive(rule.id, false);
       return RegisterOnceResult.pastEndDate;
     }
-    // Guard de cuenta archivada ANTES de avanzar la regla (no quemar la
-    // ocurrencia): el movimiento quedaría invisible (el filtro de archivadas lo
-    // oculta de listas y reportes) y el saldo de una cuenta oculta cambiaría en
-    // silencio.
-    final account = await (_db.select(_db.accounts)
-          ..where((a) => a.id.equals(rule.accountId)))
-        .getSingleOrNull();
-    if (account == null || account.archived) {
-      return RegisterOnceResult.accountArchived;
+    // Guard de fuente ANTES de avanzar la regla (no quemar la ocurrencia):
+    // con cuenta archivada el movimiento quedaría invisible y su saldo
+    // cambiaría en silencio; con tarjeta borrada (solo posible vía un respaldo
+    // raro) el createTransaction reventaría después de avanzar.
+    if (rule.creditId != null) {
+      final credit = await (_db.select(
+        _db.credits,
+      )..where((c) => c.id.equals(rule.creditId!))).getSingleOrNull();
+      if (credit == null) return RegisterOnceResult.creditMissing;
+    } else {
+      final account = await (_db.select(
+        _db.accounts,
+      )..where((a) => a.id.equals(rule.accountId!))).getSingleOrNull();
+      if (account == null || account.archived) {
+        return RegisterOnceResult.accountArchived;
+      }
     }
     final advanced = await _rules.markExecuted(rule, today: today);
     if (advanced == 0) return RegisterOnceResult.alreadyExecuted;
@@ -175,6 +208,7 @@ class RecurringEngineService {
       type: rule.type,
       amount: rule.amount,
       accountId: rule.accountId,
+      creditId: rule.creditId,
       categoryId: rule.categoryId,
       date: occurrenceDate,
       note: 'Recurrente: ${rule.name}',

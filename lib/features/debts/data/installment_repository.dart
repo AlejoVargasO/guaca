@@ -47,7 +47,10 @@ class InstallmentRepository {
     }
     if (installments <= 0) {
       throw ArgumentError.value(
-          installments, 'installments', 'debe ser al menos 1');
+        installments,
+        'installments',
+        'debe ser al menos 1',
+      );
     }
     return _db.transaction(() async {
       // Defensa en datos: un plan a cuotas solo cuelga de una **tarjeta de crédito
@@ -55,17 +58,20 @@ class InstallmentRepository {
       // `creditCard` (no un préstamo) ni que esté activa (no saldada/archivada);
       // colgar un plan de un préstamo o de una tarjeta saldada descuadraría cupo y
       // "Tu dinero".
-      final credit = await (_db.select(_db.credits)
-            ..where((c) => c.id.equals(creditId)))
-          .getSingleOrNull();
+      final credit = await (_db.select(
+        _db.credits,
+      )..where((c) => c.id.equals(creditId))).getSingleOrNull();
       if (credit == null || credit.type != CreditType.creditCard) {
         throw StateError('Una compra a cuotas debe cargarse a una tarjeta');
       }
       if (credit.isPaid) {
         throw StateError(
-            'No se puede cargar una compra a cuotas a una tarjeta saldada');
+          'No se puede cargar una compra a cuotas a una tarjeta saldada',
+        );
       }
-      return _db.into(_db.installmentPurchases).insert(
+      return _db
+          .into(_db.installmentPurchases)
+          .insert(
             InstallmentPurchasesCompanion.insert(
               creditId: creditId,
               description: description,
@@ -98,11 +104,14 @@ class InstallmentRepository {
     }
     if (installments <= 0) {
       throw ArgumentError.value(
-          installments, 'installments', 'debe ser al menos 1');
+        installments,
+        'installments',
+        'debe ser al menos 1',
+      );
     }
-    final plan = await (_db.select(_db.installmentPurchases)
-          ..where((p) => p.id.equals(id)))
-        .getSingleOrNull();
+    final plan = await (_db.select(
+      _db.installmentPurchases,
+    )..where((p) => p.id.equals(id))).getSingleOrNull();
     if (plan == null) return;
     // tasaEa es double: comparar con epsilon (no por igualdad exacta).
     final rateChanged = (tasaEa - plan.tasaEa).abs() > 1e-9;
@@ -111,11 +120,13 @@ class InstallmentRepository {
             installments != plan.installments ||
             rateChanged)) {
       throw StateError(
-          'No se puede cambiar el monto, el número de cuotas ni la tasa de un '
-          'plan con cuotas ya pagadas');
+        'No se puede cambiar el monto, el número de cuotas ni la tasa de un '
+        'plan con cuotas ya pagadas',
+      );
     }
-    await (_db.update(_db.installmentPurchases)..where((p) => p.id.equals(id)))
-        .write(
+    await (_db.update(
+      _db.installmentPurchases,
+    )..where((p) => p.id.equals(id))).write(
       InstallmentPurchasesCompanion(
         description: Value(description),
         categoryId: Value(categoryId),
@@ -133,7 +144,8 @@ class InstallmentRepository {
   /// desaparece de "Tu dinero" (sube el patrimonio, como si se condonara la
   /// deuda). Es una acción deliberada; la UI la confirma.
   Future<void> deletePlan(int id) {
-    return (_db.delete(_db.installmentPurchases)..where((p) => p.id.equals(id)))
-        .go();
+    return (_db.delete(
+      _db.installmentPurchases,
+    )..where((p) => p.id.equals(id))).go();
   }
 }

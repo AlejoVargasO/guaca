@@ -29,8 +29,10 @@ DateTime computeNextDueDate({
     case RecurringFrequency.mensual:
       final nextMonth = base.month == 12 ? 1 : base.month + 1;
       final nextYear = base.month == 12 ? base.year + 1 : base.year;
-      final day =
-          (dayOfMonth ?? base.day).clamp(1, daysInMonth(nextYear, nextMonth));
+      final day = (dayOfMonth ?? base.day).clamp(
+        1,
+        daysInMonth(nextYear, nextMonth),
+      );
       return DateTime(nextYear, nextMonth, day);
     case RecurringFrequency.anual:
       final day = base.day.clamp(1, daysInMonth(base.year + 1, base.month));
@@ -49,12 +51,20 @@ DateTime advancePastDate({
   required DateTime after,
 }) {
   final cutoff = DateTime(after.year, after.month, after.day);
-  var next = computeNextDueDate(frequency: frequency, dayOfMonth: dayOfMonth, from: from);
+  var next = computeNextDueDate(
+    frequency: frequency,
+    dayOfMonth: dayOfMonth,
+    from: from,
+  );
   // Tope de seguridad: 600 iteraciones cubre con holgura cualquier hueco real
   // (más de 11 años de recurrencias semanales) sin riesgo de bucle infinito.
   var guard = 0;
   while (!next.isAfter(cutoff) && guard < 600) {
-    next = computeNextDueDate(frequency: frequency, dayOfMonth: dayOfMonth, from: next);
+    next = computeNextDueDate(
+      frequency: frequency,
+      dayOfMonth: dayOfMonth,
+      from: next,
+    );
     guard++;
   }
   return next;
@@ -66,10 +76,16 @@ DateTime advancePastDate({
 DateTime nextDayOfMonthOnOrAfter(int dayOfMonth, DateTime from) {
   final base = DateTime(from.year, from.month, from.day);
   final thisMonth = DateTime(
-      base.year, base.month, dayOfMonth.clamp(1, daysInMonth(base.year, base.month)));
+    base.year,
+    base.month,
+    dayOfMonth.clamp(1, daysInMonth(base.year, base.month)),
+  );
   if (!thisMonth.isBefore(base)) return thisMonth;
   final nextMonth = base.month == 12 ? 1 : base.month + 1;
   final nextYear = base.month == 12 ? base.year + 1 : base.year;
   return DateTime(
-      nextYear, nextMonth, dayOfMonth.clamp(1, daysInMonth(nextYear, nextMonth)));
+    nextYear,
+    nextMonth,
+    dayOfMonth.clamp(1, daysInMonth(nextYear, nextMonth)),
+  );
 }

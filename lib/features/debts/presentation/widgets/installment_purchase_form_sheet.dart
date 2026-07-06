@@ -24,14 +24,17 @@ class InstallmentPurchaseFormSheet extends ConsumerStatefulWidget {
     required this.cardName,
   });
 
-  static Future<void> show(BuildContext context,
-      {required int creditId, required String cardName}) {
+  static Future<void> show(
+    BuildContext context, {
+    required int creditId,
+    required String cardName,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => InstallmentPurchaseFormSheet(
-          creditId: creditId, cardName: cardName),
+      builder: (_) =>
+          InstallmentPurchaseFormSheet(creditId: creditId, cardName: cardName),
     );
   }
 
@@ -111,7 +114,9 @@ class _InstallmentPurchaseFormSheetState
     // y del cupo (auditoría final M12).
     setState(() => _saving = true);
     try {
-      await ref.read(installmentRepositoryProvider).createPlan(
+      await ref
+          .read(installmentRepositoryProvider)
+          .createPlan(
             creditId: widget.creditId,
             description: _descController.text.trim(),
             categoryId: _categoryId,
@@ -123,8 +128,11 @@ class _InstallmentPurchaseFormSheetState
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No se pudo registrar la compra. Inténtalo de nuevo.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo registrar la compra. Inténtalo de nuevo.'),
+        ),
+      );
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -149,9 +157,12 @@ class _InstallmentPurchaseFormSheetState
             children: [
               Text('Comprar a cuotas', style: theme.textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text('Con ${widget.cardName}',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              Text(
+                'Con ${widget.cardName}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _descController,
@@ -164,8 +175,9 @@ class _InstallmentPurchaseFormSheetState
                 // que createPlan falle con un error genérico (igual que las demás
                 // hojas con columnas withLength).
                 inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Escribe qué compraste' : null,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Escribe qué compraste'
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -197,9 +209,11 @@ class _InstallmentPurchaseFormSheetState
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('¿Cobra intereses?'),
-                subtitle: Text(_withInterest
-                    ? 'Compra diferida con interés.'
-                    : 'Meses sin intereses (MSI): 0%.'),
+                subtitle: Text(
+                  _withInterest
+                      ? 'Compra diferida con interés.'
+                      : 'Meses sin intereses (MSI): 0%.',
+                ),
                 value: _withInterest,
                 onChanged: (v) => setState(() => _withInterest = v),
               ),
@@ -212,8 +226,9 @@ class _InstallmentPurchaseFormSheetState
                     hintText: 'Ej: 28,8',
                     suffixText: '% E.A.',
                   ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   onChanged: (_) => setState(() {}),
                   validator: (v) {
                     if (!_withInterest) return null;
@@ -238,8 +253,11 @@ class _InstallmentPurchaseFormSheetState
                 children: [
                   for (final c in categories)
                     ChoiceChip(
-                      avatar: Icon(categoryIcon(c.icon),
-                          size: 18, color: Color(c.color)),
+                      avatar: Icon(
+                        categoryIcon(c.icon),
+                        size: 18,
+                        color: Color(c.color),
+                      ),
                       label: Text(c.name),
                       selected: _categoryId == c.id,
                       onSelected: (sel) =>
@@ -252,7 +270,8 @@ class _InstallmentPurchaseFormSheetState
                 onPressed: _pickDate,
                 icon: const Icon(Icons.calendar_today_outlined),
                 label: Text(
-                    MaterialLocalizations.of(context).formatMediumDate(_date)),
+                  MaterialLocalizations.of(context).formatMediumDate(_date),
+                ),
               ),
               if (cuota != null) ...[
                 const SizedBox(height: 16),
@@ -262,16 +281,18 @@ class _InstallmentPurchaseFormSheetState
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       children: [
-                        Icon(Icons.event_repeat,
-                            color: theme.colorScheme.onSecondaryContainer),
+                        Icon(
+                          Icons.event_repeat,
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'Cuota: ${cuota.format()} × $_installments'
                             '${_withInterest ? '' : ' (sin interés)'}',
                             style: theme.textTheme.titleMedium?.copyWith(
-                                color:
-                                    theme.colorScheme.onSecondaryContainer),
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
                           ),
                         ),
                       ],

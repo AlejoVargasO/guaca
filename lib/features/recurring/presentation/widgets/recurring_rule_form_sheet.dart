@@ -8,17 +8,18 @@ import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/money/money_input.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/categories/presentation/category_icons.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/categories/presentation/category_providers.dart';
 import 'package:guaca/features/recurring/domain/recurrence_schedule.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 
 /// Etiqueta legible de cada frecuencia para el desplegable.
 String frequencyLabel(RecurringFrequency f) => switch (f) {
-      RecurringFrequency.semanal => 'Cada semana',
-      RecurringFrequency.quincenal => 'Cada quincena (14 días)',
-      RecurringFrequency.mensual => 'Cada mes',
-      RecurringFrequency.anual => 'Cada año',
-    };
+  RecurringFrequency.semanal => 'Cada semana',
+  RecurringFrequency.quincenal => 'Cada quincena (14 días)',
+  RecurringFrequency.mensual => 'Cada mes',
+  RecurringFrequency.anual => 'Cada año',
+};
 
 /// Hoja inferior para **crear o editar** un pago/ingreso recurrente.
 class RecurringRuleFormSheet extends ConsumerStatefulWidget {
@@ -50,6 +51,10 @@ class _RecurringRuleFormSheetState
   late final TextEditingController _dayController;
   late TransactionType _type;
   int? _accountId;
+
+  /// Tarjeta de crédito como fuente del GASTO (v18): servicios/suscripciones
+  /// con cargo automático a la tarjeta. Excluyente con [_accountId].
+  int? _creditId;
   int? _categoryId;
   late RecurringFrequency _frequency;
   late DateTime _startDate;
@@ -74,6 +79,7 @@ class _RecurringRuleFormSheetState
         ? TransactionType.income
         : TransactionType.expense;
     _accountId = r?.accountId;
+    _creditId = r?.creditId;
     _categoryId = r?.categoryId;
     _frequency = r?.frequency ?? RecurringFrequency.mensual;
     _startDate = r?.startDate ?? DateTime.now();
@@ -96,8 +102,8 @@ class _RecurringRuleFormSheetState
   /// Cuenta saneada: la elegida si sigue en la lista; si no, la primera (o null).
   int? _resolveAccountId(List<Account> accounts) =>
       accounts.any((a) => a.id == _accountId)
-          ? _accountId
-          : (accounts.isNotEmpty ? accounts.first.id : null);
+      ? _accountId
+      : (accounts.isNotEmpty ? accounts.first.id : null);
 
   Future<void> _pickDate({required bool isStart}) async {
     final now = DateTime.now();
@@ -123,10 +129,24 @@ class _RecurringRuleFormSheetState
     }
   }
 
-  Future<void> _save(List<Account> accounts) async {
+  Future<void> _save(List<Account> accounts, List<Credit> cards) async {
     if (!_formKey.currentState!.validate()) return;
-    final accountId = _resolveAccountId(accounts);
-    if (accountId == null) return;
+    // Fuente: tarjeta elegida (solo gastos) o cuenta saneada; exactamente una.
+    int? accountId;
+    int? creditId;
+    if (_type == TransactionType.expense &&
+        _creditId != null &&
+        cards.any((c) => c.id == _creditId)) {
+      creditId = _creditId;
+    } else {
+      accountId = _resolveAccountId(accounts);
+      if (accountId == null &&
+          _type == TransactionType.expense &&
+          cards.isNotEmpty) {
+        creditId = cards.first.id; // sin cuentas pero con tarjeta: usable
+      }
+    }
+    if (accountId == null && creditId == null) return;
 
     setState(() => _saving = true);
     final repo = ref.read(recurringRuleRepositoryProvider);
@@ -147,7 +167,8 @@ class _RecurringRuleFormSheetState
         // duplicado — auditoría final H4). Si el calendario SÍ cambió, el
         // próximo vencimiento es la primera ocurrencia >= hoy (nunca en el
         // pasado).
-        final calendarUnchanged = _sameDay(_startDate, r.startDate) &&
+        final calendarUnchanged =
+            _sameDay(_startDate, r.startDate) &&
             _frequency == r.frequency &&
             dayOfMonth == r.dayOfMonth;
         final DateTime nextDueDate;
@@ -156,8 +177,11 @@ class _RecurringRuleFormSheetState
         } else {
           final now = DateTime.now();
           final todayMidnight = DateTime(now.year, now.month, now.day);
-          final start =
-              DateTime(_startDate.year, _startDate.month, _startDate.day);
+          final start = DateTime(
+            _startDate.year,
+            _startDate.month,
+            _startDate.day,
+          );
           nextDueDate = start.isBefore(todayMidnight)
               ? advancePastDate(
                   frequency: _frequency,
@@ -174,6 +198,7 @@ class _RecurringRuleFormSheetState
           amount: amount,
           categoryId: categoryId,
           accountId: accountId,
+          creditId: creditId,
           frequency: _frequency,
           dayOfMonth: dayOfMonth,
           startDate: _startDate,
@@ -189,6 +214,7 @@ class _RecurringRuleFormSheetState
           amount: amount,
           categoryId: categoryId,
           accountId: accountId,
+          creditId: creditId,
           frequency: _frequency,
           dayOfMonth: dayOfMonth,
           startDate: _startDate,
@@ -201,7 +227,8 @@ class _RecurringRuleFormSheetState
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No se pudo guardar la regla. Inténtalo de nuevo.')),
+          content: Text('No se pudo guardar la regla. Inténtalo de nuevo.'),
+        ),
       );
       return;
     }
@@ -248,9 +275,41 @@ class _RecurringRuleFormSheetState
       if (ruleAccount != null && !active.any((a) => a.id == ruleAccount.id))
         ruleAccount,
     ];
-    final selectedAccountId = _resolveAccountId(accounts);
 
-    final categories = (_type == TransactionType.expense
+    // Tarjetas como fuente (solo gastos, v18). En edición, si la tarjeta de la
+    // regla quedó saldada (fuera de las activas), se añade para que el
+    // desplegable no quede en blanco — mismo patrón que la cuenta archivada.
+    final activeCards = ref.watch(activeCreditCardsProvider);
+    final allCredits = ref.watch(allCreditsProvider).value ?? const <Credit>[];
+    final Credit? ruleCard = () {
+      final id = widget.rule?.creditId;
+      if (id == null) return null;
+      final matches = allCredits.where((c) => c.id == id);
+      return matches.isEmpty ? null : matches.first;
+    }();
+    final cards = <Credit>[
+      ...activeCards,
+      if (ruleCard != null && !activeCards.any((c) => c.id == ruleCard.id))
+        ruleCard,
+    ];
+
+    final isExpense = _type == TransactionType.expense;
+    // Clave del desplegable combinado: 'a:<id>' cuenta, 'c:<id>' tarjeta.
+    final String? selectedSource = () {
+      if (isExpense &&
+          _creditId != null &&
+          cards.any((c) => c.id == _creditId)) {
+        return 'c:$_creditId';
+      }
+      final accId = _resolveAccountId(accounts);
+      if (accId != null) return 'a:$accId';
+      if (isExpense && cards.isNotEmpty) return 'c:${cards.first.id}';
+      return null;
+    }();
+    final noSource = accounts.isEmpty && (!isExpense || cards.isEmpty);
+
+    final categories =
+        (_type == TransactionType.expense
                 ? ref.watch(expenseCategoriesProvider)
                 : ref.watch(incomeCategoriesProvider))
             .value ??
@@ -288,6 +347,9 @@ class _RecurringRuleFormSheetState
                 onSelectionChanged: (s) => setState(() {
                   _type = s.first;
                   _categoryId = null;
+                  // Un ingreso no puede ir a una tarjeta: al cambiar de tipo
+                  // la fuente vuelve a cuenta.
+                  if (_type == TransactionType.income) _creditId = null;
                 }),
               ),
               const SizedBox(height: 16),
@@ -314,31 +376,61 @@ class _RecurringRuleFormSheetState
                 validator: (v) => validateMoney(v),
               ),
               const SizedBox(height: 12),
-              if (accounts.isEmpty)
+              if (noSource)
                 Card(
                   color: theme.colorScheme.errorContainer,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
-                      'Primero crea una cuenta en la pestaña Cuentas.',
-                      style:
-                          TextStyle(color: theme.colorScheme.onErrorContainer),
+                      isExpense
+                          ? 'Primero crea una cuenta (pestaña Cuentas) o una '
+                                'tarjeta (pestaña Deudas).'
+                          : 'Primero crea una cuenta en la pestaña Cuentas.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
                     ),
                   ),
                 )
               else
-                DropdownButtonFormField<int>(
-                  initialValue: selectedAccountId,
-                  decoration: const InputDecoration(labelText: 'Cuenta'),
+                // Fuente combinada: cuentas y — para gastos — tarjetas (los
+                // servicios/suscripciones suelen cobrarse automático a la
+                // tarjeta; hallazgo del 1er tester). El gasto con tarjeta sube
+                // su deuda, como cualquier compra con tarjeta.
+                DropdownButtonFormField<String>(
+                  // La clave fuerza rebuild al cambiar tipo (los items cambian).
+                  key: ValueKey('source-$_type'),
+                  initialValue: selectedSource,
+                  decoration: InputDecoration(
+                    labelText: isExpense
+                        ? 'Sale de (cuenta o tarjeta)'
+                        : 'Cuenta',
+                  ),
                   items: [
                     for (final a in accounts)
                       DropdownMenuItem(
-                        value: a.id,
-                        child:
-                            Text(a.archived ? '${a.name} (archivada)' : a.name),
+                        value: 'a:${a.id}',
+                        child: Text(
+                          a.archived ? '${a.name} (archivada)' : a.name,
+                        ),
                       ),
+                    if (isExpense)
+                      for (final c in cards)
+                        DropdownMenuItem(
+                          value: 'c:${c.id}',
+                          child: Text('${c.name} · tarjeta'),
+                        ),
                   ],
-                  onChanged: (v) => setState(() => _accountId = v),
+                  onChanged: (v) => setState(() {
+                    if (v == null) return;
+                    if (v.startsWith('c:')) {
+                      _creditId = int.parse(v.substring(2));
+                      _accountId = null;
+                    } else {
+                      _accountId = int.parse(v.substring(2));
+                      _creditId = null;
+                    }
+                  }),
                 ),
               if (_type == TransactionType.expense) ...[
                 const SizedBox(height: 16),
@@ -350,8 +442,11 @@ class _RecurringRuleFormSheetState
                   children: [
                     for (final c in categories)
                       ChoiceChip(
-                        avatar: Icon(categoryIcon(c.icon),
-                            size: 18, color: Color(c.color)),
+                        avatar: Icon(
+                          categoryIcon(c.icon),
+                          size: 18,
+                          color: Color(c.color),
+                        ),
                         label: Text(c.name),
                         selected: _categoryId == c.id,
                         onSelected: (sel) =>
@@ -368,8 +463,7 @@ class _RecurringRuleFormSheetState
                   for (final f in RecurringFrequency.values)
                     DropdownMenuItem(value: f, child: Text(frequencyLabel(f))),
                 ],
-                onChanged: (v) =>
-                    setState(() => _frequency = v ?? _frequency),
+                onChanged: (v) => setState(() => _frequency = v ?? _frequency),
               ),
               if (_frequency == RecurringFrequency.mensual) ...[
                 const SizedBox(height: 12),
@@ -377,7 +471,8 @@ class _RecurringRuleFormSheetState
                   controller: _dayController,
                   decoration: const InputDecoration(
                     labelText: 'Día del mes (opcional)',
-                    hintText: '1 a 31 — si lo dejas vacío, usa el día de inicio',
+                    hintText:
+                        '1 a 31 — si lo dejas vacío, usa el día de inicio',
                   ),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -421,8 +516,9 @@ class _RecurringRuleFormSheetState
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Registrar automáticamente'),
                 subtitle: const Text(
-                    'Si está activo, lo anotamos solo al vencer. Si no, te '
-                    'recordamos para que lo confirmes.'),
+                  'Si está activo, lo anotamos solo al vencer. Si no, te '
+                  'recordamos para que lo confirmes.',
+                ),
                 value: _autoRegister,
                 onChanged: (v) => setState(() => _autoRegister = v),
               ),
@@ -430,15 +526,17 @@ class _RecurringRuleFormSheetState
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Activa'),
-                  subtitle: const Text('Desactívala para pausarla sin borrarla.'),
+                  subtitle: const Text(
+                    'Desactívala para pausarla sin borrarla.',
+                  ),
                   value: _isActive,
                   onChanged: (v) => setState(() => _isActive = v),
                 ),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: _saving || accounts.isEmpty
+                onPressed: _saving || noSource
                     ? null
-                    : () => _save(accounts),
+                    : () => _save(accounts, cards),
                 child: Text(_saving ? 'Guardando…' : 'Guardar pago fijo'),
               ),
               if (widget.isEditing) ...[

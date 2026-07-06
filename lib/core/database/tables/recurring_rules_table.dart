@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'accounts_table.dart';
 import 'categories_table.dart';
+import 'credits_table.dart';
 import 'transactions_table.dart';
 
 /// Cada cuánto se repite una regla. Guardado como texto (`textEnum`): si más
@@ -41,8 +42,16 @@ class RecurringRules extends Table {
   IntColumn get categoryId =>
       integer().nullable().references(Categories, #id)();
 
-  /// Cuenta afectada por el movimiento generado.
-  IntColumn get accountId => integer().references(Accounts, #id)();
+  /// Cuenta afectada por el movimiento generado. Nullable desde v18: un GASTO
+  /// recurrente puede cobrarse a una tarjeta ([creditId]) — servicios y
+  /// suscripciones con cargo automático a la tarjeta (hallazgo del 1er
+  /// tester). Invariante de dominio: exactamente UNO de accountId/creditId.
+  IntColumn get accountId => integer().nullable().references(Accounts, #id)();
+
+  /// Tarjeta de crédito a la que se cobra el gasto generado (sube su deuda,
+  /// como cualquier gasto con tarjeta). Solo aplica a `type = expense`; los
+  /// ingresos recurrentes siempre van a una cuenta.
+  IntColumn get creditId => integer().nullable().references(Credits, #id)();
 
   /// Cada cuánto se repite.
   TextColumn get frequency => textEnum<RecurringFrequency>()();
@@ -63,8 +72,7 @@ class RecurringRules extends Table {
 
   /// `true` = registra el movimiento automáticamente al vencer; `false` (default)
   /// = solo recuerda y el usuario confirma de un toque. Elegir por regla.
-  BoolColumn get autoRegister =>
-      boolean().withDefault(const Constant(false))();
+  BoolColumn get autoRegister => boolean().withDefault(const Constant(false))();
 
   /// Última vez que se materializó/ejecutó (null si nunca).
   DateTimeColumn get lastExecutedDate => dateTime().nullable()();

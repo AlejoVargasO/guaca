@@ -115,8 +115,7 @@ double? usuraCeilingFor(
   Credit c, {
   required double? consumo,
   required double? bajoMonto,
-}) =>
-    c.modality == CreditModality.bajoMonto ? bajoMonto : consumo;
+}) => c.modality == CreditModality.bajoMonto ? bajoMonto : consumo;
 
 /// Pago mensual de referencia del crédito: cuota francesa (préstamo) o pago
 /// mínimo (tarjeta).

@@ -10,8 +10,11 @@ int cuotaManejoChargeDay(int? cutDay) => cutDay ?? 1;
 /// el saldo que el usuario ingresó al crear la tarjeta ya suele incluir la cuota
 /// del ciclo actual, así que no la recobramos. Función pura.
 DateTime firstCuotaManejoCharge(DateTime now, int chargeDay) {
-  final tomorrow =
-      DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+  final tomorrow = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).add(const Duration(days: 1));
   return nextDayOfMonthOnOrAfter(chargeDay, tomorrow);
 }
 
@@ -32,7 +35,10 @@ DateTime firstCuotaManejoCharge(DateTime now, int chargeDay) {
   while (!next.isAfter(cutoff) && guard < 600) {
     due.add(next);
     next = computeNextDueDate(
-        frequency: RecurringFrequency.mensual, dayOfMonth: chargeDay, from: next);
+      frequency: RecurringFrequency.mensual,
+      dayOfMonth: chargeDay,
+      from: next,
+    );
     guard++;
   }
   return (dueDates: due, nextCharge: next);

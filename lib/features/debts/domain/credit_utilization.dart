@@ -8,10 +8,10 @@ enum CupoLevel { low, medium, high }
 /// Deriva el nivel a partir de la fracción usada del cupo. Única fuente de los
 /// umbrales 30/50 (para que el color y el texto no se desincronicen).
 CupoLevel cupoLevelFor(double fraction) => switch (fraction) {
-      _ when fraction > 0.50 => CupoLevel.high,
-      _ when fraction >= 0.30 => CupoLevel.medium,
-      _ => CupoLevel.low,
-    };
+  _ when fraction > 0.50 => CupoLevel.high,
+  _ when fraction >= 0.30 => CupoLevel.medium,
+  _ => CupoLevel.low,
+};
 
 /// Cupo disponible (cupo − saldo rotativo − pendiente de compras a cuotas).
 /// `null` si no se capturó el cupo. Puede ser negativo (sobrecupo); se reporta tal

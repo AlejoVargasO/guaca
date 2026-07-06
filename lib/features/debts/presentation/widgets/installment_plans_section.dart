@@ -26,9 +26,12 @@ class InstallmentPlansSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 24),
-        Text('Compras a cuotas',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        Text(
+          'Compras a cuotas',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: 4),
         for (final p in plans) _PlanRow(plan: p),
       ],
@@ -43,8 +46,9 @@ class _PlanRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall
-        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final paid = plan.installmentsPaid;
     final total = plan.installments;
     final cuota = installmentAmount(plan);
@@ -63,10 +67,12 @@ class _PlanRow extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text(plan.description,
-                    style: theme.textTheme.titleSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                child: Text(
+                  plan.description,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               Text('$paid/$total cuotas', style: muted),
               PopupMenuButton<String>(
@@ -101,7 +107,10 @@ class _PlanRow extends ConsumerWidget {
   }
 
   Future<void> _onAction(
-      BuildContext context, WidgetRef ref, String action) async {
+    BuildContext context,
+    WidgetRef ref,
+    String action,
+  ) async {
     if (action == 'cuota') {
       await _registerCuota(context, ref);
     } else if (action == 'delete') {
@@ -112,8 +121,11 @@ class _PlanRow extends ConsumerWidget {
   Future<void> _registerCuota(BuildContext context, WidgetRef ref) async {
     final accounts = ref.read(accountsProvider).value ?? const <Account>[];
     if (accounts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Primero crea una cuenta para pagar la cuota.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Primero crea una cuenta para pagar la cuota.'),
+        ),
+      );
       return;
     }
     final amount = nextInstallmentAmount(plan).pesos;
@@ -125,7 +137,9 @@ class _PlanRow extends ConsumerWidget {
     if (accountId == null) return;
     final date = DateTime.now();
     try {
-      await ref.read(transactionRepositoryProvider).createTransaction(
+      await ref
+          .read(transactionRepositoryProvider)
+          .createTransaction(
             type: TransactionType.expense,
             amount: amount,
             accountId: accountId,
@@ -135,8 +149,11 @@ class _PlanRow extends ConsumerWidget {
           );
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('No se pudo registrar la cuota. Inténtalo de nuevo.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo registrar la cuota. Inténtalo de nuevo.'),
+          ),
+        );
       }
       return;
     }
@@ -144,11 +161,14 @@ class _PlanRow extends ConsumerWidget {
     // el aviso como cualquier gasto (auditoría final M11). Accesorio: un fallo
     // del aviso no toca la cuota ya commiteada.
     try {
-      await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+      await ref
+          .read(budgetAlertServiceProvider)
+          .onExpenseRecorded(
             categoryId: plan.categoryId,
             date: date,
             monthlyIncome: ref.read(monthlyIncomeProvider).amount,
-            preset: ref.read(bucketPresetProvider).value ??
+            preset:
+                ref.read(bucketPresetProvider).value ??
                 BucketPreset.fiftyThirtyTwenty,
           );
     } catch (_) {}
@@ -163,8 +183,8 @@ class _PlanRow extends ConsumerWidget {
         content: Text(
           'Se borrará "${plan.description}". Las cuotas ya registradas quedan '
           'como gastos normales. ${pendiente.isPositive ? 'El pendiente '
-              '(${pendiente.format()}) dejará de contar como deuda: tu '
-              'patrimonio subirá. ' : ''}Esta acción no se puede deshacer.',
+                    '(${pendiente.format()}) dejará de contar como deuda: tu '
+                    'patrimonio subirá. ' : ''}Esta acción no se puede deshacer.',
         ),
         actions: [
           TextButton(
@@ -190,8 +210,11 @@ class _CuotaDialog extends StatefulWidget {
   final InstallmentPurchase plan;
   final List<Account> accounts;
   final int amount;
-  const _CuotaDialog(
-      {required this.plan, required this.accounts, required this.amount});
+  const _CuotaDialog({
+    required this.plan,
+    required this.accounts,
+    required this.amount,
+  });
 
   @override
   State<_CuotaDialog> createState() => _CuotaDialogState();
@@ -215,8 +238,10 @@ class _CuotaDialogState extends State<_CuotaDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Cuota: ${Money(widget.amount).format()}',
-              style: theme.textTheme.titleMedium),
+          Text(
+            'Cuota: ${Money(widget.amount).format()}',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             initialValue: _accountId,

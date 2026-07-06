@@ -12,9 +12,9 @@ class DebtHistoryScreen extends ConsumerWidget {
   const DebtHistoryScreen({super.key});
 
   static Future<void> open(BuildContext context) {
-    return Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DebtHistoryScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const DebtHistoryScreen()));
   }
 
   @override
@@ -40,7 +40,8 @@ class DebtHistoryScreen extends ConsumerWidget {
                       // interés pagué?" (review Slice 4); antes tocaba
                       // "Reabrir" solo para mirarlo.
                       subtitle: Text(
-                          'Crédito · ${formatEa(c.tasaEa)} · toca para ver sus pagos'),
+                        'Crédito · ${formatEa(c.tasaEa)} · toca para ver sus pagos',
+                      ),
                       onTap: () => CreditPaymentsScreen.open(context, c),
                       trailing: TextButton(
                         onPressed: () =>
@@ -80,8 +81,9 @@ class _Empty extends StatelessWidget {
         padding: const EdgeInsets.all(32),
         child: Text(
           'Aún no has saldado ninguna deuda.',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           textAlign: TextAlign.center,
         ),
       ),

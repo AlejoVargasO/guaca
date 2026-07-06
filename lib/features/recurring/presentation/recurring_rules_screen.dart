@@ -6,6 +6,7 @@ import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/theme/app_colors.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
+import 'package:guaca/features/debts/presentation/debt_providers.dart';
 import 'package:guaca/features/recurring/data/recurring_engine_service.dart';
 import 'package:guaca/features/recurring/presentation/recurring_providers.dart';
 import 'package:guaca/features/recurring/presentation/widgets/recurring_rule_form_sheet.dart';
@@ -84,31 +85,52 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
         ? AppColors.incomeFor(theme.brightness)
         : AppColors.expenseFor(theme.brightness);
     final dueDate = DateTime(
-        rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
+      rule.nextDueDate.year,
+      rule.nextDueDate.month,
+      rule.nextDueDate.day,
+    );
     final isDue = rule.isActive && !dueDate.isAfter(today);
     // ¿La cuenta de la regla está archivada? Registrar sobre ella movería
     // dinero invisible (auditoría final M8): se marca el tile y se oculta el
     // botón de confirmar; la regla sigue editable para reasignarla.
     final allAccounts = ref.watch(allAccountsProvider).value;
-    final accountMatches =
-        (allAccounts ?? const <Account>[]).where((a) => a.id == rule.accountId);
+    final accountMatches = (allAccounts ?? const <Account>[]).where(
+      (a) => a.id == rule.accountId,
+    );
     final accountArchived =
         accountMatches.isNotEmpty && accountMatches.first.archived;
+    // Fuente tarjeta (v18): se muestra "con <tarjeta>" y, si la tarjeta ya no
+    // existe (solo posible vía un respaldo raro; borrarla está bloqueado), se
+    // marca y se bloquea la confirmación — simétrico a la cuenta archivada.
+    // Se busca entre TODOS los créditos: una saldada sigue siendo usable.
+    final allCredits = ref.watch(allCreditsProvider).value;
+    final creditMatches = (allCredits ?? const <Credit>[]).where(
+      (c) => c.id == rule.creditId,
+    );
+    final creditName = creditMatches.isEmpty ? null : creditMatches.first.name;
+    final creditMissing =
+        rule.creditId != null && allCredits != null && creditMatches.isEmpty;
     // Fuera de rango: el vencimiento mostrado ya superó la fecha de fin — el
     // motor jamás la registraría, así que tampoco se ofrece confirmarla.
     final end = rule.endDate;
-    final withinEnd = end == null ||
-        !dueDate.isAfter(DateTime(end.year, end.month, end.day));
+    final withinEnd =
+        end == null || !dueDate.isAfter(DateTime(end.year, end.month, end.day));
     // Solo las reglas en modo recordatorio se confirman a mano; las automáticas
     // se registran solas al abrir la app.
     final canConfirm =
-        isDue && !rule.autoRegister && withinEnd && !accountArchived;
+        isDue &&
+        !rule.autoRegister &&
+        withinEnd &&
+        !accountArchived &&
+        !creditMissing;
 
     final parts = <String>[
       frequencyLabel(rule.frequency),
       'próx. ${MaterialLocalizations.of(context).formatMediumDate(rule.nextDueDate)}',
       rule.autoRegister ? 'Automático' : 'Recordatorio',
+      if (creditName != null) 'con $creditName',
       if (accountArchived) 'cuenta archivada',
+      if (creditMissing) 'tarjeta eliminada',
     ];
 
     return Card(
@@ -117,17 +139,18 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
           ListTile(
             leading: CircleAvatar(
               backgroundColor: color.withValues(alpha: 0.15),
-              child: Icon(isIncome ? Icons.north_east : Icons.south_west,
-                  color: color),
+              child: Icon(
+                isIncome ? Icons.north_east : Icons.south_west,
+                color: color,
+              ),
             ),
-            title: Text(
-              rule.isActive ? rule.name : '${rule.name} (pausada)',
-            ),
+            title: Text(rule.isActive ? rule.name : '${rule.name} (pausada)'),
             subtitle: Text(parts.join(' · ')),
             trailing: Text(
               Money(rule.amount).format(),
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
             onTap: () => RecurringRuleFormSheet.show(context, rule: rule),
           ),
@@ -146,8 +169,7 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
                   ),
                   FilledButton.tonal(
                     onPressed: _confirming ? null : _confirm,
-                    child: Text(
-                        _confirming ? 'Registrando…' : 'Sí, registrar'),
+                    child: Text(_confirming ? 'Registrando…' : 'Sí, registrar'),
                   ),
                 ],
               ),
@@ -175,18 +197,22 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
       } catch (_) {}
       final message = switch (result) {
         RegisterOnceResult.created => 'Registrado: ${rule.name}',
-        RegisterOnceResult.alreadyExecuted =>
-          'Este pago ya estaba registrado.',
+        RegisterOnceResult.alreadyExecuted => 'Este pago ya estaba registrado.',
         RegisterOnceResult.pastEndDate =>
           'Este pago fijo ya pasó su fecha de fin; quedó pausado.',
         RegisterOnceResult.accountArchived =>
           'La cuenta de este pago fijo está archivada. Edítalo para '
               'cambiarla, o desarchiva la cuenta.',
+        RegisterOnceResult.creditMissing =>
+          'La tarjeta de este pago fijo ya no existe. Edítalo para '
+              'cambiar la fuente.',
       };
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo registrar. Inténtalo de nuevo.')),
+        const SnackBar(
+          content: Text('No se pudo registrar. Inténtalo de nuevo.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _confirming = false);
@@ -207,8 +233,11 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.event_repeat_outlined,
-                size: 64, color: theme.colorScheme.primary),
+            Icon(
+              Icons.event_repeat_outlined,
+              size: 64,
+              color: theme.colorScheme.primary,
+            ),
             const SizedBox(height: 16),
             Text(
               'Aún no tienes pagos fijos',

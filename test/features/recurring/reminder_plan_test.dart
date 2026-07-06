@@ -28,7 +28,9 @@ void main() {
   Future<List<Credit>> activeCredits() => credits.watchActiveCredits().first;
   Future<List<RecurringRule>> activeRules() => rules.watchActiveRules().first;
 
-  Future<int> makeAccount() => db.into(db.accounts).insert(
+  Future<int> makeAccount() => db
+      .into(db.accounts)
+      .insert(
         AccountsCompanion.insert(name: 'Efectivo', type: AccountType.efectivo),
       );
 
@@ -93,22 +95,24 @@ void main() {
     expect(planned.single.key, startsWith('credit:'));
   });
 
-  test('now entre límite y corte: el límite salta de mes, el corte es este mes',
-      () async {
-    await makeCard(cutDay: 20, paymentDueDay: 5);
-    // El 10 de junio: el 5 ya pasó (límite → 5 de julio); el corte (20) es futuro.
-    final planned = planReminders(
-      credits: await activeCredits(),
-      rules: await activeRules(),
-      now: DateTime(2026, 6, 10, 8),
-    );
-    final due = planned.firstWhere((p) => p.key.startsWith('credit:'));
-    final cut = planned.firstWhere((p) => p.key.startsWith('credit-cut:'));
-    expect(due.at, DateTime(2026, 7, 5, 9));
-    expect(cut.at, DateTime(2026, 6, 20, 9));
-    // El corte aún así habla de la "próxima fecha límite (día 5)" sin ambigüedad.
-    expect(cut.body, contains('próxima fecha límite (día 5)'));
-  });
+  test(
+    'now entre límite y corte: el límite salta de mes, el corte es este mes',
+    () async {
+      await makeCard(cutDay: 20, paymentDueDay: 5);
+      // El 10 de junio: el 5 ya pasó (límite → 5 de julio); el corte (20) es futuro.
+      final planned = planReminders(
+        credits: await activeCredits(),
+        rules: await activeRules(),
+        now: DateTime(2026, 6, 10, 8),
+      );
+      final due = planned.firstWhere((p) => p.key.startsWith('credit:'));
+      final cut = planned.firstWhere((p) => p.key.startsWith('credit-cut:'));
+      expect(due.at, DateTime(2026, 7, 5, 9));
+      expect(cut.at, DateTime(2026, 6, 20, 9));
+      // El corte aún así habla de la "próxima fecha límite (día 5)" sin ambigüedad.
+      expect(cut.body, contains('próxima fecha límite (día 5)'));
+    },
+  );
 
   test('tarjeta solo con límite → un aviso de límite', () async {
     await makeCard(paymentDueDay: 20);
@@ -122,17 +126,20 @@ void main() {
     expect(planned.single.at, DateTime(2026, 6, 20, 9));
   });
 
-  test('tarjeta solo con corte → un aviso de corte con copy genérico', () async {
-    await makeCard(cutDay: 10);
-    final planned = planReminders(
-      credits: await activeCredits(),
-      rules: await activeRules(),
-      now: DateTime(2026, 6, 1, 8),
-    );
-    expect(planned.length, 1);
-    expect(planned.single.key, startsWith('credit-cut:'));
-    expect(planned.single.body, contains('antes de la fecha límite'));
-  });
+  test(
+    'tarjeta solo con corte → un aviso de corte con copy genérico',
+    () async {
+      await makeCard(cutDay: 10);
+      final planned = planReminders(
+        credits: await activeCredits(),
+        rules: await activeRules(),
+        now: DateTime(2026, 6, 1, 8),
+      );
+      expect(planned.length, 1);
+      expect(planned.single.key, startsWith('credit-cut:'));
+      expect(planned.single.body, contains('antes de la fecha límite'));
+    },
+  );
 
   test('tarjeta sin fechas → sin avisos', () async {
     await makeCard();
@@ -171,39 +178,42 @@ void main() {
     expect(planned.single.at, DateTime(2026, 7, 15, 9));
   });
 
-  test('regla en modo recordatorio futura sí avisa; auto-registro no', () async {
-    final accId = await makeAccount();
-    // Recordatorio (autoRegister=false), vencimiento futuro.
-    await rules.createRule(
-      name: 'Arriendo',
-      type: TransactionType.expense,
-      amount: 1200000,
-      accountId: accId,
-      frequency: RecurringFrequency.mensual,
-      dayOfMonth: 30,
-      startDate: DateTime(2026, 6, 30),
-    );
-    // Auto-registro: no avisa (se registra solo).
-    await rules.createRule(
-      name: 'Netflix',
-      type: TransactionType.expense,
-      amount: 38000,
-      accountId: accId,
-      frequency: RecurringFrequency.mensual,
-      dayOfMonth: 30,
-      startDate: DateTime(2026, 6, 30),
-      autoRegister: true,
-    );
+  test(
+    'regla en modo recordatorio futura sí avisa; auto-registro no',
+    () async {
+      final accId = await makeAccount();
+      // Recordatorio (autoRegister=false), vencimiento futuro.
+      await rules.createRule(
+        name: 'Arriendo',
+        type: TransactionType.expense,
+        amount: 1200000,
+        accountId: accId,
+        frequency: RecurringFrequency.mensual,
+        dayOfMonth: 30,
+        startDate: DateTime(2026, 6, 30),
+      );
+      // Auto-registro: no avisa (se registra solo).
+      await rules.createRule(
+        name: 'Netflix',
+        type: TransactionType.expense,
+        amount: 38000,
+        accountId: accId,
+        frequency: RecurringFrequency.mensual,
+        dayOfMonth: 30,
+        startDate: DateTime(2026, 6, 30),
+        autoRegister: true,
+      );
 
-    final planned = planReminders(
-      credits: await activeCredits(),
-      rules: await activeRules(),
-      now: DateTime(2026, 6, 1, 8),
-    );
-    expect(planned.length, 1);
-    expect(planned.single.key, 'rule:1');
-    expect(planned.single.at, DateTime(2026, 6, 30, 9));
-  });
+      final planned = planReminders(
+        credits: await activeCredits(),
+        rules: await activeRules(),
+        now: DateTime(2026, 6, 1, 8),
+      );
+      expect(planned.length, 1);
+      expect(planned.single.key, 'rule:1');
+      expect(planned.single.at, DateTime(2026, 6, 30, 9));
+    },
+  );
 
   test('regla de INGRESO en modo recordatorio usa copy de ingreso', () async {
     final accId = await makeAccount();
@@ -242,9 +252,7 @@ void main() {
     // Simula una regla cuyo vencimiento quedó fuera de rango (dato viejo):
     // jamás va a registrarse → tampoco debe recordarse.
     await (db.update(db.recurringRules)..where((r) => r.id.equals(id))).write(
-      RecurringRulesCompanion(
-        nextDueDate: Value(DateTime(2026, 8, 30)),
-      ),
+      RecurringRulesCompanion(nextDueDate: Value(DateTime(2026, 8, 30))),
     );
     final planned = planReminders(
       credits: await activeCredits(),

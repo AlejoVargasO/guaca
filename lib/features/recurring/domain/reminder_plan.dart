@@ -65,12 +65,15 @@ List<PlannedReminder> planReminders({
     if (c.type != CreditType.creditCard) continue;
 
     if (c.paymentDueDay != null) {
-      out.add(PlannedReminder(
-        key: 'credit:${c.id}',
-        title: 'Pago de tu tarjeta ${c.name}',
-        body: 'Se acerca la fecha límite. Págala a tiempo para evitar intereses.',
-        at: nextReminderAt(c.paymentDueDay!, now),
-      ));
+      out.add(
+        PlannedReminder(
+          key: 'credit:${c.id}',
+          title: 'Pago de tu tarjeta ${c.name}',
+          body:
+              'Se acerca la fecha límite. Págala a tiempo para evitar intereses.',
+          at: nextReminderAt(c.paymentDueDay!, now),
+        ),
+      );
     }
 
     // El aviso de corte solo tiene sentido si hay saldo que pagar en el corte:
@@ -86,22 +89,27 @@ List<PlannedReminder> planReminders({
       // leería como el 5 que ya pasó.
       final body = c.paymentDueDay != null
           ? 'Tu tarjeta corta hoy. Paga el total antes de tu próxima fecha '
-              'límite (día ${c.paymentDueDay}) para no pagar intereses.'
+                'límite (día ${c.paymentDueDay}) para no pagar intereses.'
           : 'Tu tarjeta corta hoy. Paga el total antes de la fecha límite para '
-              'no pagar intereses.';
-      out.add(PlannedReminder(
-        key: 'credit-cut:${c.id}',
-        title: 'Corte de tu tarjeta ${c.name}',
-        body: body,
-        at: nextReminderAt(c.cutDay!, now),
-      ));
+                'no pagar intereses.';
+      out.add(
+        PlannedReminder(
+          key: 'credit-cut:${c.id}',
+          title: 'Corte de tu tarjeta ${c.name}',
+          body: body,
+          at: nextReminderAt(c.cutDay!, now),
+        ),
+      );
     }
   }
 
   for (final r in rules) {
     if (r.autoRegister) continue;
     final due = DateTime(
-        r.nextDueDate.year, r.nextDueDate.month, r.nextDueDate.day);
+      r.nextDueDate.year,
+      r.nextDueDate.month,
+      r.nextDueDate.day,
+    );
     // Fuera de rango (vencimiento pasado la fecha de fin): jamás va a
     // registrarse → tampoco se recuerda (misma condición que `dueAsOf`).
     final end = r.endDate;
@@ -112,14 +120,16 @@ List<PlannedReminder> planReminders({
     if (!at.isAfter(now)) continue;
     // Un ingreso (nómina) no se "paga": el copy bifurca por tipo.
     final isIncome = r.type == TransactionType.income;
-    out.add(PlannedReminder(
-      key: 'rule:${r.id}',
-      title: isIncome ? '¿Ya recibiste ${r.name}?' : '¿Ya pagaste ${r.name}?',
-      body: isIncome
-          ? 'Tienes este ingreso programado para hoy.'
-          : 'Tienes este pago programado para hoy.',
-      at: at,
-    ));
+    out.add(
+      PlannedReminder(
+        key: 'rule:${r.id}',
+        title: isIncome ? '¿Ya recibiste ${r.name}?' : '¿Ya pagaste ${r.name}?',
+        body: isIncome
+            ? 'Tienes este ingreso programado para hoy.'
+            : 'Tienes este pago programado para hoy.',
+        at: at,
+      ),
+    );
   }
 
   return out;

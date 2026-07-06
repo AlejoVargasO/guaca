@@ -42,8 +42,12 @@ class PaymentReminderService {
           payload: p.payload,
         );
       } catch (e, s) {
-        developer.log('No se pudo agendar el recordatorio ${p.key}',
-            name: 'guaca', error: e, stackTrace: s);
+        developer.log(
+          'No se pudo agendar el recordatorio ${p.key}',
+          name: 'guaca',
+          error: e,
+          stackTrace: s,
+        );
       }
     }
   }

@@ -6340,11 +6340,25 @@ class $RecurringRulesTable extends RecurringRules
   late final GeneratedColumn<int> accountId = GeneratedColumn<int>(
     'account_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'REFERENCES accounts (id)',
+    ),
+  );
+  static const VerificationMeta _creditIdMeta = const VerificationMeta(
+    'creditId',
+  );
+  @override
+  late final GeneratedColumn<int> creditId = GeneratedColumn<int>(
+    'credit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credits (id)',
     ),
   );
   @override
@@ -6474,6 +6488,7 @@ class $RecurringRulesTable extends RecurringRules
     amount,
     categoryId,
     accountId,
+    creditId,
     frequency,
     dayOfMonth,
     startDate,
@@ -6527,8 +6542,12 @@ class $RecurringRulesTable extends RecurringRules
         _accountIdMeta,
         accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
       );
-    } else if (isInserting) {
-      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('credit_id')) {
+      context.handle(
+        _creditIdMeta,
+        creditId.isAcceptableOrUnknown(data['credit_id']!, _creditIdMeta),
+      );
     }
     if (data.containsKey('day_of_month')) {
       context.handle(
@@ -6634,7 +6653,11 @@ class $RecurringRulesTable extends RecurringRules
       accountId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}account_id'],
-      )!,
+      ),
+      creditId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}credit_id'],
+      ),
       frequency: $RecurringRulesTable.$converterfrequency.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -6710,8 +6733,16 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
   /// Categoría del movimiento. Nullable: los ingresos pueden no llevar categoría.
   final int? categoryId;
 
-  /// Cuenta afectada por el movimiento generado.
-  final int accountId;
+  /// Cuenta afectada por el movimiento generado. Nullable desde v18: un GASTO
+  /// recurrente puede cobrarse a una tarjeta ([creditId]) — servicios y
+  /// suscripciones con cargo automático a la tarjeta (hallazgo del 1er
+  /// tester). Invariante de dominio: exactamente UNO de accountId/creditId.
+  final int? accountId;
+
+  /// Tarjeta de crédito a la que se cobra el gasto generado (sube su deuda,
+  /// como cualquier gasto con tarjeta). Solo aplica a `type = expense`; los
+  /// ingresos recurrentes siempre van a una cuenta.
+  final int? creditId;
 
   /// Cada cuánto se repite.
   final RecurringFrequency frequency;
@@ -6749,7 +6780,8 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     required this.type,
     required this.amount,
     this.categoryId,
-    required this.accountId,
+    this.accountId,
+    this.creditId,
     required this.frequency,
     this.dayOfMonth,
     required this.startDate,
@@ -6775,7 +6807,12 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<int>(categoryId);
     }
-    map['account_id'] = Variable<int>(accountId);
+    if (!nullToAbsent || accountId != null) {
+      map['account_id'] = Variable<int>(accountId);
+    }
+    if (!nullToAbsent || creditId != null) {
+      map['credit_id'] = Variable<int>(creditId);
+    }
     {
       map['frequency'] = Variable<String>(
         $RecurringRulesTable.$converterfrequency.toSql(frequency),
@@ -6808,7 +6845,12 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
-      accountId: Value(accountId),
+      accountId: accountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountId),
+      creditId: creditId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(creditId),
       frequency: Value(frequency),
       dayOfMonth: dayOfMonth == null && nullToAbsent
           ? const Value.absent()
@@ -6841,7 +6883,8 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       ),
       amount: serializer.fromJson<int>(json['amount']),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
-      accountId: serializer.fromJson<int>(json['accountId']),
+      accountId: serializer.fromJson<int?>(json['accountId']),
+      creditId: serializer.fromJson<int?>(json['creditId']),
       frequency: $RecurringRulesTable.$converterfrequency.fromJson(
         serializer.fromJson<String>(json['frequency']),
       ),
@@ -6869,7 +6912,8 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       ),
       'amount': serializer.toJson<int>(amount),
       'categoryId': serializer.toJson<int?>(categoryId),
-      'accountId': serializer.toJson<int>(accountId),
+      'accountId': serializer.toJson<int?>(accountId),
+      'creditId': serializer.toJson<int?>(creditId),
       'frequency': serializer.toJson<String>(
         $RecurringRulesTable.$converterfrequency.toJson(frequency),
       ),
@@ -6891,7 +6935,8 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     TransactionType? type,
     int? amount,
     Value<int?> categoryId = const Value.absent(),
-    int? accountId,
+    Value<int?> accountId = const Value.absent(),
+    Value<int?> creditId = const Value.absent(),
     RecurringFrequency? frequency,
     Value<int?> dayOfMonth = const Value.absent(),
     DateTime? startDate,
@@ -6908,7 +6953,8 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     type: type ?? this.type,
     amount: amount ?? this.amount,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
-    accountId: accountId ?? this.accountId,
+    accountId: accountId.present ? accountId.value : this.accountId,
+    creditId: creditId.present ? creditId.value : this.creditId,
     frequency: frequency ?? this.frequency,
     dayOfMonth: dayOfMonth.present ? dayOfMonth.value : this.dayOfMonth,
     startDate: startDate ?? this.startDate,
@@ -6932,6 +6978,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
           ? data.categoryId.value
           : this.categoryId,
       accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      creditId: data.creditId.present ? data.creditId.value : this.creditId,
       frequency: data.frequency.present ? data.frequency.value : this.frequency,
       dayOfMonth: data.dayOfMonth.present
           ? data.dayOfMonth.value
@@ -6962,6 +7009,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
           ..write('amount: $amount, ')
           ..write('categoryId: $categoryId, ')
           ..write('accountId: $accountId, ')
+          ..write('creditId: $creditId, ')
           ..write('frequency: $frequency, ')
           ..write('dayOfMonth: $dayOfMonth, ')
           ..write('startDate: $startDate, ')
@@ -6984,6 +7032,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     amount,
     categoryId,
     accountId,
+    creditId,
     frequency,
     dayOfMonth,
     startDate,
@@ -7005,6 +7054,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
           other.amount == this.amount &&
           other.categoryId == this.categoryId &&
           other.accountId == this.accountId &&
+          other.creditId == this.creditId &&
           other.frequency == this.frequency &&
           other.dayOfMonth == this.dayOfMonth &&
           other.startDate == this.startDate &&
@@ -7023,7 +7073,8 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
   final Value<TransactionType> type;
   final Value<int> amount;
   final Value<int?> categoryId;
-  final Value<int> accountId;
+  final Value<int?> accountId;
+  final Value<int?> creditId;
   final Value<RecurringFrequency> frequency;
   final Value<int?> dayOfMonth;
   final Value<DateTime> startDate;
@@ -7041,6 +7092,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     this.amount = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.accountId = const Value.absent(),
+    this.creditId = const Value.absent(),
     this.frequency = const Value.absent(),
     this.dayOfMonth = const Value.absent(),
     this.startDate = const Value.absent(),
@@ -7058,7 +7110,8 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     required TransactionType type,
     required int amount,
     this.categoryId = const Value.absent(),
-    required int accountId,
+    this.accountId = const Value.absent(),
+    this.creditId = const Value.absent(),
     required RecurringFrequency frequency,
     this.dayOfMonth = const Value.absent(),
     required DateTime startDate,
@@ -7072,7 +7125,6 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
   }) : name = Value(name),
        type = Value(type),
        amount = Value(amount),
-       accountId = Value(accountId),
        frequency = Value(frequency),
        startDate = Value(startDate),
        nextDueDate = Value(nextDueDate);
@@ -7083,6 +7135,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     Expression<int>? amount,
     Expression<int>? categoryId,
     Expression<int>? accountId,
+    Expression<int>? creditId,
     Expression<String>? frequency,
     Expression<int>? dayOfMonth,
     Expression<DateTime>? startDate,
@@ -7101,6 +7154,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
       if (amount != null) 'amount': amount,
       if (categoryId != null) 'category_id': categoryId,
       if (accountId != null) 'account_id': accountId,
+      if (creditId != null) 'credit_id': creditId,
       if (frequency != null) 'frequency': frequency,
       if (dayOfMonth != null) 'day_of_month': dayOfMonth,
       if (startDate != null) 'start_date': startDate,
@@ -7120,7 +7174,8 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     Value<TransactionType>? type,
     Value<int>? amount,
     Value<int?>? categoryId,
-    Value<int>? accountId,
+    Value<int?>? accountId,
+    Value<int?>? creditId,
     Value<RecurringFrequency>? frequency,
     Value<int?>? dayOfMonth,
     Value<DateTime>? startDate,
@@ -7139,6 +7194,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
       amount: amount ?? this.amount,
       categoryId: categoryId ?? this.categoryId,
       accountId: accountId ?? this.accountId,
+      creditId: creditId ?? this.creditId,
       frequency: frequency ?? this.frequency,
       dayOfMonth: dayOfMonth ?? this.dayOfMonth,
       startDate: startDate ?? this.startDate,
@@ -7174,6 +7230,9 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     }
     if (accountId.present) {
       map['account_id'] = Variable<int>(accountId.value);
+    }
+    if (creditId.present) {
+      map['credit_id'] = Variable<int>(creditId.value);
     }
     if (frequency.present) {
       map['frequency'] = Variable<String>(
@@ -7219,6 +7278,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
           ..write('amount: $amount, ')
           ..write('categoryId: $categoryId, ')
           ..write('accountId: $accountId, ')
+          ..write('creditId: $creditId, ')
           ..write('frequency: $frequency, ')
           ..write('dayOfMonth: $dayOfMonth, ')
           ..write('startDate: $startDate, ')
@@ -10201,6 +10261,24 @@ final class $$CreditsTableReferences
     );
   }
 
+  static MultiTypedResultKey<$RecurringRulesTable, List<RecurringRule>>
+  _recurringRulesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.recurringRules,
+    aliasName: 'credits__id__recurring_rules__credit_id',
+  );
+
+  $$RecurringRulesTableProcessedTableManager get recurringRulesRefs {
+    final manager = $$RecurringRulesTableTableManager(
+      $_db,
+      $_db.recurringRules,
+    ).filter((f) => f.creditId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_recurringRulesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$CreditPaymentsTable, List<CreditPayment>>
   _creditPaymentsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.creditPayments,
@@ -10408,6 +10486,31 @@ class $$CreditsTableFilterComposer
           }) => $$TransactionsTableFilterComposer(
             $db: $db,
             $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> recurringRulesRefs(
+    Expression<bool> Function($$RecurringRulesTableFilterComposer f) f,
+  ) {
+    final $$RecurringRulesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.recurringRules,
+      getReferencedColumn: (t) => t.creditId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecurringRulesTableFilterComposer(
+            $db: $db,
+            $table: $db.recurringRules,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -10737,6 +10840,31 @@ class $$CreditsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> recurringRulesRefs<T extends Object>(
+    Expression<T> Function($$RecurringRulesTableAnnotationComposer a) f,
+  ) {
+    final $$RecurringRulesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.recurringRules,
+      getReferencedColumn: (t) => t.creditId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecurringRulesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.recurringRules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> creditPaymentsRefs<T extends Object>(
     Expression<T> Function($$CreditPaymentsTableAnnotationComposer a) f,
   ) {
@@ -10780,6 +10908,7 @@ class $$CreditsTableTableManager
             bool installmentPurchases,
             bool cardCharges,
             bool incomingCreditPayments,
+            bool recurringRulesRefs,
             bool creditPaymentsRefs,
           })
         > {
@@ -10903,6 +11032,7 @@ class $$CreditsTableTableManager
                 installmentPurchases = false,
                 cardCharges = false,
                 incomingCreditPayments = false,
+                recurringRulesRefs = false,
                 creditPaymentsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -10911,6 +11041,7 @@ class $$CreditsTableTableManager
                     if (installmentPurchases) db.installmentPurchases,
                     if (cardCharges) db.transactions,
                     if (incomingCreditPayments) db.transactions,
+                    if (recurringRulesRefs) db.recurringRules,
                     if (creditPaymentsRefs) db.creditPayments,
                   ],
                   addJoins: null,
@@ -10979,6 +11110,27 @@ class $$CreditsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (recurringRulesRefs)
+                        await $_getPrefetchedData<
+                          Credit,
+                          $CreditsTable,
+                          RecurringRule
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditsTableReferences
+                              ._recurringRulesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).recurringRulesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.creditId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (creditPaymentsRefs)
                         await $_getPrefetchedData<
                           Credit,
@@ -11024,6 +11176,7 @@ typedef $$CreditsTableProcessedTableManager =
         bool installmentPurchases,
         bool cardCharges,
         bool incomingCreditPayments,
+        bool recurringRulesRefs,
         bool creditPaymentsRefs,
       })
     >;
@@ -14341,7 +14494,8 @@ typedef $$RecurringRulesTableCreateCompanionBuilder =
       required TransactionType type,
       required int amount,
       Value<int?> categoryId,
-      required int accountId,
+      Value<int?> accountId,
+      Value<int?> creditId,
       required RecurringFrequency frequency,
       Value<int?> dayOfMonth,
       required DateTime startDate,
@@ -14360,7 +14514,8 @@ typedef $$RecurringRulesTableUpdateCompanionBuilder =
       Value<TransactionType> type,
       Value<int> amount,
       Value<int?> categoryId,
-      Value<int> accountId,
+      Value<int?> accountId,
+      Value<int?> creditId,
       Value<RecurringFrequency> frequency,
       Value<int?> dayOfMonth,
       Value<DateTime> startDate,
@@ -14401,14 +14556,31 @@ final class $$RecurringRulesTableReferences
   static $AccountsTable _accountIdTable(_$AppDatabase db) =>
       db.accounts.createAlias('recurring_rules__account_id__accounts__id');
 
-  $$AccountsTableProcessedTableManager get accountId {
-    final $_column = $_itemColumn<int>('account_id')!;
-
+  $$AccountsTableProcessedTableManager? get accountId {
+    final $_column = $_itemColumn<int>('account_id');
+    if ($_column == null) return null;
     final manager = $$AccountsTableTableManager(
       $_db,
       $_db.accounts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CreditsTable _creditIdTable(_$AppDatabase db) =>
+      db.credits.createAlias('recurring_rules__credit_id__credits__id');
+
+  $$CreditsTableProcessedTableManager? get creditId {
+    final $_column = $_itemColumn<int>('credit_id');
+    if ($_column == null) return null;
+    final manager = $$CreditsTableTableManager(
+      $_db,
+      $_db.credits,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_creditIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -14534,6 +14706,29 @@ class $$RecurringRulesTableFilterComposer
           }) => $$AccountsTableFilterComposer(
             $db: $db,
             $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CreditsTableFilterComposer get creditId {
+    final $$CreditsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableFilterComposer(
+            $db: $db,
+            $table: $db.credits,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -14668,6 +14863,29 @@ class $$RecurringRulesTableOrderingComposer
     );
     return composer;
   }
+
+  $$CreditsTableOrderingComposer get creditId {
+    final $$CreditsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableOrderingComposer(
+            $db: $db,
+            $table: $db.credits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$RecurringRulesTableAnnotationComposer
@@ -14774,6 +14992,29 @@ class $$RecurringRulesTableAnnotationComposer
     );
     return composer;
   }
+
+  $$CreditsTableAnnotationComposer get creditId {
+    final $$CreditsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.creditId,
+      referencedTable: $db.credits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.credits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$RecurringRulesTableTableManager
@@ -14789,7 +15030,11 @@ class $$RecurringRulesTableTableManager
           $$RecurringRulesTableUpdateCompanionBuilder,
           (RecurringRule, $$RecurringRulesTableReferences),
           RecurringRule,
-          PrefetchHooks Function({bool categoryId, bool accountId})
+          PrefetchHooks Function({
+            bool categoryId,
+            bool accountId,
+            bool creditId,
+          })
         > {
   $$RecurringRulesTableTableManager(
     _$AppDatabase db,
@@ -14811,7 +15056,8 @@ class $$RecurringRulesTableTableManager
                 Value<TransactionType> type = const Value.absent(),
                 Value<int> amount = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
-                Value<int> accountId = const Value.absent(),
+                Value<int?> accountId = const Value.absent(),
+                Value<int?> creditId = const Value.absent(),
                 Value<RecurringFrequency> frequency = const Value.absent(),
                 Value<int?> dayOfMonth = const Value.absent(),
                 Value<DateTime> startDate = const Value.absent(),
@@ -14829,6 +15075,7 @@ class $$RecurringRulesTableTableManager
                 amount: amount,
                 categoryId: categoryId,
                 accountId: accountId,
+                creditId: creditId,
                 frequency: frequency,
                 dayOfMonth: dayOfMonth,
                 startDate: startDate,
@@ -14847,7 +15094,8 @@ class $$RecurringRulesTableTableManager
                 required TransactionType type,
                 required int amount,
                 Value<int?> categoryId = const Value.absent(),
-                required int accountId,
+                Value<int?> accountId = const Value.absent(),
+                Value<int?> creditId = const Value.absent(),
                 required RecurringFrequency frequency,
                 Value<int?> dayOfMonth = const Value.absent(),
                 required DateTime startDate,
@@ -14865,6 +15113,7 @@ class $$RecurringRulesTableTableManager
                 amount: amount,
                 categoryId: categoryId,
                 accountId: accountId,
+                creditId: creditId,
                 frequency: frequency,
                 dayOfMonth: dayOfMonth,
                 startDate: startDate,
@@ -14884,62 +15133,80 @@ class $$RecurringRulesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({categoryId = false, accountId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (categoryId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.categoryId,
-                                referencedTable: $$RecurringRulesTableReferences
-                                    ._categoryIdTable(db),
-                                referencedColumn:
-                                    $$RecurringRulesTableReferences
-                                        ._categoryIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
-                    if (accountId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.accountId,
-                                referencedTable: $$RecurringRulesTableReferences
-                                    ._accountIdTable(db),
-                                referencedColumn:
-                                    $$RecurringRulesTableReferences
-                                        ._accountIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({categoryId = false, accountId = false, creditId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (categoryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.categoryId,
+                                    referencedTable:
+                                        $$RecurringRulesTableReferences
+                                            ._categoryIdTable(db),
+                                    referencedColumn:
+                                        $$RecurringRulesTableReferences
+                                            ._categoryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (accountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.accountId,
+                                    referencedTable:
+                                        $$RecurringRulesTableReferences
+                                            ._accountIdTable(db),
+                                    referencedColumn:
+                                        $$RecurringRulesTableReferences
+                                            ._accountIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (creditId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.creditId,
+                                    referencedTable:
+                                        $$RecurringRulesTableReferences
+                                            ._creditIdTable(db),
+                                    referencedColumn:
+                                        $$RecurringRulesTableReferences
+                                            ._creditIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -14956,7 +15223,7 @@ typedef $$RecurringRulesTableProcessedTableManager =
       $$RecurringRulesTableUpdateCompanionBuilder,
       (RecurringRule, $$RecurringRulesTableReferences),
       RecurringRule,
-      PrefetchHooks Function({bool categoryId, bool accountId})
+      PrefetchHooks Function({bool categoryId, bool accountId, bool creditId})
     >;
 typedef $$GoalsTableCreateCompanionBuilder =
     GoalsCompanion Function({

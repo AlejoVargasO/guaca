@@ -25,15 +25,15 @@ class FinancialParametersRepository {
           ..orderBy([(p) => OrderingTerm.asc(p.effectiveFrom)]))
         .watch()
         .map((rows) {
-      if (rows.isEmpty) return null;
-      // La más reciente con effectiveFrom ≤ date (las filas vienen ascendentes).
-      double? value;
-      for (final row in rows) {
-        if (!row.effectiveFrom.isAfter(date)) value = row.value;
-      }
-      // Ninguna vigente todavía → fallback a la más antigua sembrada.
-      return value ?? rows.first.value;
-    });
+          if (rows.isEmpty) return null;
+          // La más reciente con effectiveFrom ≤ date (las filas vienen ascendentes).
+          double? value;
+          for (final row in rows) {
+            if (!row.effectiveFrom.isAfter(date)) value = row.value;
+          }
+          // Ninguna vigente todavía → fallback a la más antigua sembrada.
+          return value ?? rows.first.value;
+        });
   }
 
   /// Fija/actualiza el valor de [key] con vigencia [effectiveFrom] (upsert sobre
@@ -46,7 +46,9 @@ class FinancialParametersRepository {
     required double value,
     String? label,
   }) {
-    return _db.into(_db.financialParameters).insertOnConflictUpdate(
+    return _db
+        .into(_db.financialParameters)
+        .insertOnConflictUpdate(
           FinancialParametersCompanion.insert(
             key: key,
             effectiveFrom: DateTime(

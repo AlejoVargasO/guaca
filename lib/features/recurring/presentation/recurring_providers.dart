@@ -18,8 +18,9 @@ import 'package:guaca/features/recurring/domain/recurrence_schedule.dart';
 import 'package:guaca/features/transactions/presentation/transaction_providers.dart';
 
 /// Repositorio de reglas de recurrencia (singleton, como los demás repos).
-final recurringRuleRepositoryProvider =
-    Provider<RecurringRuleRepository>((ref) {
+final recurringRuleRepositoryProvider = Provider<RecurringRuleRepository>((
+  ref,
+) {
   return RecurringRuleRepository(ref.watch(databaseProvider));
 });
 
@@ -36,11 +37,14 @@ final recurringEngineServiceProvider = Provider<RecurringEngineService>((ref) {
     ref.watch(databaseProvider),
     onExpenseCreated: (categoryId, date) async {
       try {
-        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+        await ref
+            .read(budgetAlertServiceProvider)
+            .onExpenseRecorded(
               categoryId: categoryId,
               date: date,
               monthlyIncome: ref.read(monthlyIncomeProvider).amount,
-              preset: ref.read(bucketPresetProvider).value ??
+              preset:
+                  ref.read(bucketPresetProvider).value ??
                   BucketPreset.fiftyThirtyTwenty,
             );
       } catch (_) {
@@ -61,11 +65,14 @@ final cardFeeServiceProvider = Provider<CardFeeService>((ref) {
     ref.watch(databaseProvider),
     onExpenseCreated: (categoryId, date) async {
       try {
-        await ref.read(budgetAlertServiceProvider).onExpenseRecorded(
+        await ref
+            .read(budgetAlertServiceProvider)
+            .onExpenseRecorded(
               categoryId: categoryId,
               date: date,
               monthlyIncome: ref.read(monthlyIncomeProvider).amount,
-              preset: ref.read(bucketPresetProvider).value ??
+              preset:
+                  ref.read(bucketPresetProvider).value ??
                   BucketPreset.fiftyThirtyTwenty,
             );
       } catch (_) {
@@ -92,20 +99,19 @@ final todayProvider = Provider<DateTime>((ref) {
 });
 
 /// Todas las reglas (activas e inactivas) para la pantalla de gestión. Reactivo.
-final allRecurringRulesProvider =
-    StreamProvider<List<RecurringRule>>((ref) {
+final allRecurringRulesProvider = StreamProvider<List<RecurringRule>>((ref) {
   return ref.watch(recurringRuleRepositoryProvider).watchAllRules();
 });
 
 /// Solo las reglas activas, próximas primero. Alimenta el resumen del Dashboard.
-final activeRecurringRulesProvider =
-    StreamProvider<List<RecurringRule>>((ref) {
+final activeRecurringRulesProvider = StreamProvider<List<RecurringRule>>((ref) {
   return ref.watch(recurringRuleRepositoryProvider).watchActiveRules();
 });
 
 /// Reglas activas ya vencidas hoy (insumo de la confirmación "un toque").
-final dueRulesTodayProvider =
-    FutureProvider.autoDispose<List<RecurringRule>>((ref) {
+final dueRulesTodayProvider = FutureProvider.autoDispose<List<RecurringRule>>((
+  ref,
+) {
   final today = ref.watch(todayProvider);
   return ref.watch(recurringRuleRepositoryProvider).dueAsOf(today);
 });
@@ -144,8 +150,11 @@ final recurringHighlightProvider = Provider<RecurringHighlight>((ref) {
     // Cuenta TODAS las ocurrencias que vencen en/antes del fin del mes en curso
     // (incluye atrasadas sin pagar y las varias de una regla semanal/quincenal),
     // no solo la próxima.
-    var occ =
-        DateTime(r.nextDueDate.year, r.nextDueDate.month, r.nextDueDate.day);
+    var occ = DateTime(
+      r.nextDueDate.year,
+      r.nextDueDate.month,
+      r.nextDueDate.day,
+    );
     var guard = 0;
     while (occ.isBefore(firstOfNextMonth) && guard < 60) {
       if (end != null && occ.isAfter(DateTime(end.year, end.month, end.day))) {
@@ -154,7 +163,10 @@ final recurringHighlightProvider = Provider<RecurringHighlight>((ref) {
       pendingCount++;
       pendingExpense += r.amount;
       occ = computeNextDueDate(
-          frequency: r.frequency, dayOfMonth: r.dayOfMonth, from: occ);
+        frequency: r.frequency,
+        dayOfMonth: r.dayOfMonth,
+        from: occ,
+      );
       guard++;
     }
   }
