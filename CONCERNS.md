@@ -154,6 +154,10 @@ se crea (la migración v12 convirtió las heredadas). Invariantes del modelo uni
   Data Safety sigue "No se recopilan datos" y `privacidad.html` §1 lo divulga. La UVT queda manual
   (cambia 1 vez/año, DIAN, sin dataset). Cualquier OTRA función con red debe repetir este patrón:
   opt-in + política ANTES + fallo silencioso.
+- **Aviso de actualización = Play in-app updates (`in_app_update`)**: al abrir, si Play tiene
+  versión nueva, Google muestra SU flujo inmediato a pantalla completa. Es Play Services (el mismo
+  que auto-actualiza apps): no cambia Data Safety ni la política. Solo funciona instalada desde
+  Play; en debug/emulador/sideload la consulta falla y se ignora (no es testeable en unit tests).
 - **Crash reporting: decisión consciente de CERO SDKs de terceros** (Sentry/Crashlytics romperían
   "No se recopilan datos"). La visibilidad viene de dos fuentes: (1) **Android vitals** (crashes
   nativos, gratis, lo recolecta Play — no la app) y (2) el **informe de diagnóstico LOCAL**

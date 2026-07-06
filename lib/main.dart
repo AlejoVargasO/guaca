@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:in_app_update/in_app_update.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -100,6 +103,28 @@ class _GuacaAppState extends ConsumerState<GuacaApp> {
     // frame. El permiso es accesorio: un fallo del plugin (OEM sin soporte,
     // MissingPluginException) NO debe romper el arranque (hallazgo N48).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Aviso de actualización (Play in-app updates, pedido del fundador): si
+      // hay versión nueva en la tienda, GOOGLE PLAY muestra su flujo de
+      // actualización a pantalla completa antes de seguir usando la app. Es el
+      // mecanismo oficial de Play Services (el mismo que ya auto-actualiza
+      // apps): sin servidores nuestros ni cambio de Data Safety. Accesorio y
+      // silencioso: en debug, emulador o instalación por fuera de Play la
+      // consulta falla y no pasa nada.
+      if (!kIsWeb && Platform.isAndroid) {
+        try {
+          final info = await InAppUpdate.checkForUpdate();
+          if (info.updateAvailability == UpdateAvailability.updateAvailable &&
+              info.immediateUpdateAllowed) {
+            await InAppUpdate.performImmediateUpdate();
+          }
+        } catch (e) {
+          developer.log(
+            'Sin chequeo de actualización de Play',
+            name: 'guaca',
+            error: e,
+          );
+        }
+      }
       // Zona horaria de Colombia (sin horario de verano) para agendar los
       // recordatorios a la hora correcta. Debe ir antes de programar.
       try {
