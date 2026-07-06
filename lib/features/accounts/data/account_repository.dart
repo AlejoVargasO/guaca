@@ -32,9 +32,9 @@ class AccountRepository {
   /// movimientos para poder mostrar la cuenta de un movimiento aunque esté
   /// archivada (evita el desplegable en blanco).
   Stream<List<Account>> watchAllAccounts() {
-    return (_db.select(_db.accounts)
-          ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
-        .watch();
+    return (_db.select(
+      _db.accounts,
+    )..orderBy([(a) => OrderingTerm.desc(a.createdAt)])).watch();
   }
 
   /// Crea una cuenta nueva y devuelve su id.
@@ -44,23 +44,27 @@ class AccountRepository {
     String? institutionCode,
     required int balance,
     bool gmfExempt = false,
+    double? interestRateEa,
   }) {
-    return _db.into(_db.accounts).insert(
+    return _db
+        .into(_db.accounts)
+        .insert(
           AccountsCompanion.insert(
             name: name,
             type: type,
             institutionCode: Value(institutionCode),
             balance: Value(balance),
             gmfExempt: Value(gmfExempt),
+            interestRateEa: Value(interestRateEa),
           ),
         );
   }
 
   /// Reemplaza una cuenta existente (para editar nombre, saldo, etc.).
   Future<bool> updateAccount(Account account) {
-    return _db.update(_db.accounts).replace(
-          account.copyWith(updatedAt: DateTime.now()),
-        );
+    return _db
+        .update(_db.accounts)
+        .replace(account.copyWith(updatedAt: DateTime.now()));
   }
 
   /// Actualiza los campos editables de una cuenta por su id. Mantiene el uso de
@@ -72,6 +76,7 @@ class AccountRepository {
     String? institutionCode,
     required int balance,
     bool gmfExempt = false,
+    double? interestRateEa,
   }) async {
     await (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(
       AccountsCompanion(
@@ -80,6 +85,7 @@ class AccountRepository {
         institutionCode: Value(institutionCode),
         balance: Value(balance),
         gmfExempt: Value(gmfExempt),
+        interestRateEa: Value(interestRateEa),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -116,8 +122,10 @@ class AccountRepository {
     final count = _db.transactions.id.count();
     final query = _db.selectOnly(_db.transactions)
       ..addColumns([count])
-      ..where(_db.transactions.accountId.equals(id) |
-          _db.transactions.toAccountId.equals(id));
+      ..where(
+        _db.transactions.accountId.equals(id) |
+            _db.transactions.toAccountId.equals(id),
+      );
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
@@ -152,15 +160,16 @@ class AccountRepository {
   /// debe esfumar el efectivo que ya retiraste a él).
   Future<void> deleteAccount(int id) async {
     await _db.transaction(() async {
-      await (_db.delete(_db.transactions)
-            ..where((t) => t.accountId.equals(id) | t.toAccountId.equals(id)))
-          .go();
+      await (_db.delete(
+        _db.transactions,
+      )..where((t) => t.accountId.equals(id) | t.toAccountId.equals(id))).go();
       // Las reglas recurrentes apuntan a esta cuenta con una FK NOT NULL: hay que
       // borrarlas también o el DELETE de la cuenta falla (FOREIGN KEY 787) con las
       // foreign keys activas. Una regla sin cuenta no tiene sentido (igual que sus
       // movimientos, que ya se borran arriba). Mismo trato que las transferencias.
-      await (_db.delete(_db.recurringRules)..where((r) => r.accountId.equals(id)))
-          .go();
+      await (_db.delete(
+        _db.recurringRules,
+      )..where((r) => r.accountId.equals(id))).go();
       await (_db.delete(_db.accounts)..where((a) => a.id.equals(id))).go();
     });
   }

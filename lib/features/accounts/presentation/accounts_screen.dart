@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:guaca/core/money/money.dart';
 import 'package:guaca/core/widgets/friendly_error_view.dart';
+import 'package:guaca/features/accounts/domain/account_yield.dart';
 import 'package:guaca/features/accounts/presentation/account_format.dart';
 import 'package:guaca/features/accounts/presentation/account_providers.dart';
 import 'package:guaca/features/accounts/presentation/archived_accounts_screen.dart';
@@ -47,11 +48,17 @@ class AccountsScreen extends ConsumerWidget {
           // (auditoría final M16). "Tu dinero" vive en el Inicio. Al depender
           // solo de la lista ya cargada, no necesita el gate anti-parcial (E4).
           final totalEnCuentas = accounts.fold<int>(
-              0, (sum, account) => sum + signedBalance(account));
+            0,
+            (sum, account) => sum + signedBalance(account),
+          );
+          final totalYield = totalProjectedMonthlyYield(accounts);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              _TotalHeader(total: Money(totalEnCuentas)),
+              _TotalHeader(
+                total: Money(totalEnCuentas),
+                monthlyYield: Money(totalYield),
+              ),
               const SizedBox(height: 12),
               for (final account in accounts)
                 Padding(
@@ -72,9 +79,11 @@ class AccountsScreen extends ConsumerWidget {
 
 /// Encabezado con la suma de las cuentas listadas (solo activos; las deudas
 /// de tarjeta viven en Deudas y "Tu dinero" —activos − deudas— en el Inicio).
+/// Si alguna cuenta rinde, muestra el rendimiento mensual proyectado total.
 class _TotalHeader extends StatelessWidget {
   final Money total;
-  const _TotalHeader({required this.total});
+  final Money monthlyYield;
+  const _TotalHeader({required this.total, required this.monthlyYield});
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +109,18 @@ class _TotalHeader extends StatelessWidget {
                 color: theme.colorScheme.onPrimaryContainer,
               ),
             ),
+            if (monthlyYield.pesos > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Rindiendo ~${monthlyYield.format()}/mes',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer.withValues(
+                    alpha: 0.85,
+                  ),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
         ),
       ),

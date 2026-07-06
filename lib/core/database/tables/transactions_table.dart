@@ -50,9 +50,11 @@ class Transactions extends Table {
   /// ingresos/gastos. `SetNull` al borrar la cuenta destino: el movimiento no
   /// queda huérfano y conserva su origen.
   @ReferenceName('incomingTransfers')
-  IntColumn get toAccountId => integer()
-      .nullable()
-      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get toAccountId => integer().nullable().references(
+    Accounts,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   /// Tarjeta de crédito que **carga** el movimiento (su lado, en vez de una
   /// cuenta): un *gasto con tarjeta* sube su deuda. Nula salvo en ese caso. Sin
@@ -66,9 +68,11 @@ class Transactions extends Table {
   /// la deuda de la tarjeta. Nula salvo en un pago de tarjeta. `SetNull` al borrar
   /// la tarjeta: el abono conserva la cuenta de origen (igual que [toAccountId]).
   @ReferenceName('incomingCreditPayments')
-  IntColumn get toCreditId => integer()
-      .nullable()
-      .references(Credits, #id, onDelete: KeyAction.setNull)();
+  IntColumn get toCreditId => integer().nullable().references(
+    Credits,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   IntColumn get categoryId =>
       integer().nullable().references(Categories, #id)();
@@ -81,9 +85,11 @@ class Transactions extends Table {
   /// salvo en una cuota. `SetNull` al borrar el plan: la cuota queda como un gasto
   /// categorizado normal (se conserva el historial), igual que [toCreditId].
   @ReferenceName('installmentPayments')
-  IntColumn get installmentPurchaseId => integer()
-      .nullable()
-      .references(InstallmentPurchases, #id, onDelete: KeyAction.setNull)();
+  IntColumn get installmentPurchaseId => integer().nullable().references(
+    InstallmentPurchases,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   /// Fecha del movimiento (la que importa para reportes/presupuestos).
   DateTimeColumn get date => dateTime()();
@@ -103,9 +109,11 @@ class Transactions extends Table {
   /// costos junto con el padre (cascada explícita); `SetNull` es la red de
   /// seguridad si un costo sobrevive al padre. Nula en un movimiento normal.
   @ReferenceName('linkedCosts')
-  IntColumn get linkedTransactionId => integer()
-      .nullable()
-      .references(Transactions, #id, onDelete: KeyAction.setNull)();
+  IntColumn get linkedTransactionId => integer().nullable().references(
+    Transactions,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();

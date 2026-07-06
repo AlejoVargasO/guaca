@@ -23,9 +23,11 @@ class Goals extends Table {
   /// Cuenta de ahorro ligada de la que se lee el avance. `SetNull` al borrarla:
   /// la meta no queda huérfana, solo se queda sin cuenta (avance 0 hasta religar).
   @ReferenceName('goals')
-  IntColumn get accountId => integer()
-      .nullable()
-      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get accountId => integer().nullable().references(
+    Accounts,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   /// Meta archivada: se oculta sin borrar su historial.
   BoolColumn get archived => boolean().withDefault(const Constant(false))();

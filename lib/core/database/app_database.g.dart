@@ -96,6 +96,17 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _interestRateEaMeta = const VerificationMeta(
+    'interestRateEa',
+  );
+  @override
+  late final GeneratedColumn<double> interestRateEa = GeneratedColumn<double>(
+    'interest_rate_ea',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -129,6 +140,7 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     balance,
     archived,
     gmfExempt,
+    interestRateEa,
     createdAt,
     updatedAt,
   ];
@@ -182,6 +194,15 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         gmfExempt.isAcceptableOrUnknown(data['gmf_exempt']!, _gmfExemptMeta),
       );
     }
+    if (data.containsKey('interest_rate_ea')) {
+      context.handle(
+        _interestRateEaMeta,
+        interestRateEa.isAcceptableOrUnknown(
+          data['interest_rate_ea']!,
+          _interestRateEaMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -233,6 +254,10 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         DriftSqlType.bool,
         data['${effectivePrefix}gmf_exempt'],
       )!,
+      interestRateEa: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}interest_rate_ea'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -276,6 +301,13 @@ class Account extends DataClass implements Insertable<Account> {
   /// débitos desde ella no pagan 4×1000 hasta ese tope mensual acumulado. Solo
   /// tiene sentido en cuentas de ahorro. Default false.
   final bool gmfExempt;
+
+  /// Rentabilidad anual de la cuenta (fracción E.A.: 0.13 = 13%) para las que
+  /// rinden (Nu, bolsillos, CDTs). INFORMATIVA: la app PROYECTA el rendimiento
+  /// mensual pero jamás acredita plata sola — el rendimiento real lo consigna
+  /// el banco (ya con retención descontada) y el usuario lo anota como ingreso
+  /// (o con un pago fijo de ingreso). Nullable = la cuenta no rinde. (v19)
+  final double? interestRateEa;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Account({
@@ -286,6 +318,7 @@ class Account extends DataClass implements Insertable<Account> {
     required this.balance,
     required this.archived,
     required this.gmfExempt,
+    this.interestRateEa,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -303,6 +336,9 @@ class Account extends DataClass implements Insertable<Account> {
     map['balance'] = Variable<int>(balance);
     map['archived'] = Variable<bool>(archived);
     map['gmf_exempt'] = Variable<bool>(gmfExempt);
+    if (!nullToAbsent || interestRateEa != null) {
+      map['interest_rate_ea'] = Variable<double>(interestRateEa);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -319,6 +355,9 @@ class Account extends DataClass implements Insertable<Account> {
       balance: Value(balance),
       archived: Value(archived),
       gmfExempt: Value(gmfExempt),
+      interestRateEa: interestRateEa == null && nullToAbsent
+          ? const Value.absent()
+          : Value(interestRateEa),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -339,6 +378,7 @@ class Account extends DataClass implements Insertable<Account> {
       balance: serializer.fromJson<int>(json['balance']),
       archived: serializer.fromJson<bool>(json['archived']),
       gmfExempt: serializer.fromJson<bool>(json['gmfExempt']),
+      interestRateEa: serializer.fromJson<double?>(json['interestRateEa']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -356,6 +396,7 @@ class Account extends DataClass implements Insertable<Account> {
       'balance': serializer.toJson<int>(balance),
       'archived': serializer.toJson<bool>(archived),
       'gmfExempt': serializer.toJson<bool>(gmfExempt),
+      'interestRateEa': serializer.toJson<double?>(interestRateEa),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -369,6 +410,7 @@ class Account extends DataClass implements Insertable<Account> {
     int? balance,
     bool? archived,
     bool? gmfExempt,
+    Value<double?> interestRateEa = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Account(
@@ -381,6 +423,9 @@ class Account extends DataClass implements Insertable<Account> {
     balance: balance ?? this.balance,
     archived: archived ?? this.archived,
     gmfExempt: gmfExempt ?? this.gmfExempt,
+    interestRateEa: interestRateEa.present
+        ? interestRateEa.value
+        : this.interestRateEa,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -395,6 +440,9 @@ class Account extends DataClass implements Insertable<Account> {
       balance: data.balance.present ? data.balance.value : this.balance,
       archived: data.archived.present ? data.archived.value : this.archived,
       gmfExempt: data.gmfExempt.present ? data.gmfExempt.value : this.gmfExempt,
+      interestRateEa: data.interestRateEa.present
+          ? data.interestRateEa.value
+          : this.interestRateEa,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -410,6 +458,7 @@ class Account extends DataClass implements Insertable<Account> {
           ..write('balance: $balance, ')
           ..write('archived: $archived, ')
           ..write('gmfExempt: $gmfExempt, ')
+          ..write('interestRateEa: $interestRateEa, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -425,6 +474,7 @@ class Account extends DataClass implements Insertable<Account> {
     balance,
     archived,
     gmfExempt,
+    interestRateEa,
     createdAt,
     updatedAt,
   );
@@ -439,6 +489,7 @@ class Account extends DataClass implements Insertable<Account> {
           other.balance == this.balance &&
           other.archived == this.archived &&
           other.gmfExempt == this.gmfExempt &&
+          other.interestRateEa == this.interestRateEa &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -451,6 +502,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
   final Value<int> balance;
   final Value<bool> archived;
   final Value<bool> gmfExempt;
+  final Value<double?> interestRateEa;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   const AccountsCompanion({
@@ -461,6 +513,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     this.balance = const Value.absent(),
     this.archived = const Value.absent(),
     this.gmfExempt = const Value.absent(),
+    this.interestRateEa = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -472,6 +525,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     this.balance = const Value.absent(),
     this.archived = const Value.absent(),
     this.gmfExempt = const Value.absent(),
+    this.interestRateEa = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : name = Value(name),
@@ -484,6 +538,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Expression<int>? balance,
     Expression<bool>? archived,
     Expression<bool>? gmfExempt,
+    Expression<double>? interestRateEa,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -495,6 +550,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       if (balance != null) 'balance': balance,
       if (archived != null) 'archived': archived,
       if (gmfExempt != null) 'gmf_exempt': gmfExempt,
+      if (interestRateEa != null) 'interest_rate_ea': interestRateEa,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -508,6 +564,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Value<int>? balance,
     Value<bool>? archived,
     Value<bool>? gmfExempt,
+    Value<double?>? interestRateEa,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
   }) {
@@ -519,6 +576,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       balance: balance ?? this.balance,
       archived: archived ?? this.archived,
       gmfExempt: gmfExempt ?? this.gmfExempt,
+      interestRateEa: interestRateEa ?? this.interestRateEa,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -550,6 +608,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     if (gmfExempt.present) {
       map['gmf_exempt'] = Variable<bool>(gmfExempt.value);
     }
+    if (interestRateEa.present) {
+      map['interest_rate_ea'] = Variable<double>(interestRateEa.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -569,6 +630,7 @@ class AccountsCompanion extends UpdateCompanion<Account> {
           ..write('balance: $balance, ')
           ..write('archived: $archived, ')
           ..write('gmfExempt: $gmfExempt, ')
+          ..write('interestRateEa: $interestRateEa, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -8820,6 +8882,7 @@ typedef $$AccountsTableCreateCompanionBuilder =
       Value<int> balance,
       Value<bool> archived,
       Value<bool> gmfExempt,
+      Value<double?> interestRateEa,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -8832,6 +8895,7 @@ typedef $$AccountsTableUpdateCompanionBuilder =
       Value<int> balance,
       Value<bool> archived,
       Value<bool> gmfExempt,
+      Value<double?> interestRateEa,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -8956,6 +9020,11 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<bool> get gmfExempt => $composableBuilder(
     column: $table.gmfExempt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get interestRateEa => $composableBuilder(
+    column: $table.interestRateEa,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9114,6 +9183,11 @@ class $$AccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get interestRateEa => $composableBuilder(
+    column: $table.interestRateEa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -9156,6 +9230,11 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<bool> get gmfExempt =>
       $composableBuilder(column: $table.gmfExempt, builder: (column) => column);
+
+  GeneratedColumn<double> get interestRateEa => $composableBuilder(
+    column: $table.interestRateEa,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -9304,6 +9383,7 @@ class $$AccountsTableTableManager
                 Value<int> balance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
                 Value<bool> gmfExempt = const Value.absent(),
+                Value<double?> interestRateEa = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => AccountsCompanion(
@@ -9314,6 +9394,7 @@ class $$AccountsTableTableManager
                 balance: balance,
                 archived: archived,
                 gmfExempt: gmfExempt,
+                interestRateEa: interestRateEa,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -9326,6 +9407,7 @@ class $$AccountsTableTableManager
                 Value<int> balance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
                 Value<bool> gmfExempt = const Value.absent(),
+                Value<double?> interestRateEa = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => AccountsCompanion.insert(
@@ -9336,6 +9418,7 @@ class $$AccountsTableTableManager
                 balance: balance,
                 archived: archived,
                 gmfExempt: gmfExempt,
+                interestRateEa: interestRateEa,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),

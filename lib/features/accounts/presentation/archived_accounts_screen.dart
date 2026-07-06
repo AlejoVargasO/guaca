@@ -13,9 +13,9 @@ class ArchivedAccountsScreen extends ConsumerWidget {
   const ArchivedAccountsScreen({super.key});
 
   static Future<void> open(BuildContext context) {
-    return Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ArchivedAccountsScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ArchivedAccountsScreen()));
   }
 
   @override
@@ -151,8 +151,11 @@ class _EmptyArchived extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.inventory_2_outlined,
-                size: 56, color: theme.colorScheme.primary),
+            Icon(
+              Icons.inventory_2_outlined,
+              size: 56,
+              color: theme.colorScheme.primary,
+            ),
             const SizedBox(height: 16),
             Text(
               'No tienes cuentas archivadas',
@@ -162,8 +165,9 @@ class _EmptyArchived extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Cuando archives una cuenta, aquí podrás restaurarla.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
           ],

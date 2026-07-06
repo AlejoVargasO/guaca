@@ -1262,4 +1262,59 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test('migración v18 → v19 agrega la rentabilidad a las cuentas', () async {
+    final dir = Directory.systemTemp.createTempSync('guaca_mig19_test');
+    final file = File('${dir.path}/guaca.sqlite');
+
+    try {
+      var db = AppDatabase(NativeDatabase(file));
+      final plainId = await db
+          .into(db.accounts)
+          .insert(
+            AccountsCompanion.insert(
+              name: 'Efectivo',
+              type: AccountType.efectivo,
+            ),
+          );
+      // "Rebajar" a v18: quitar la columna de la v19 y fijar la versión.
+      await db.customStatement(
+        'ALTER TABLE accounts DROP COLUMN interest_rate_ea',
+      );
+      await db.customStatement('PRAGMA user_version = 18');
+      await db.close();
+
+      // Reabrir: onUpgrade(18, 19) añade la columna de nuevo.
+      db = AppDatabase(NativeDatabase(file));
+
+      // La cuenta vieja quedó sin tasa (no rinde) y sigue intacta.
+      final plain = await (db.select(
+        db.accounts,
+      )..where((a) => a.id.equals(plainId))).getSingle();
+      expect(plain.interestRateEa, isNull);
+      expect(plain.name, 'Efectivo');
+
+      // Y ya se puede crear una cuenta que rinde — incluido el tipo CDT nuevo
+      // (textEnum: el valor nuevo no necesita migración).
+      await db
+          .into(db.accounts)
+          .insert(
+            AccountsCompanion.insert(
+              name: 'Rappi CDT',
+              type: AccountType.cdt,
+              balance: const Value(2000000),
+              interestRateEa: const Value(0.105),
+            ),
+          );
+      final cdt = (await db.select(db.accounts).get()).firstWhere(
+        (a) => a.name == 'Rappi CDT',
+      );
+      expect(cdt.type, AccountType.cdt);
+      expect(cdt.interestRateEa, closeTo(0.105, 1e-9));
+
+      await db.close();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
 }

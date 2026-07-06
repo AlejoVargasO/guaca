@@ -30,9 +30,11 @@ class CreditPayments extends Table {
   /// desglose, 1:1 (`unique`). `cascade`: si el pago se borra (con reversa
   /// exacta en el repo), la foto se va con él — un desglose sin movimiento
   /// sería un pago fantasma en los totales.
-  IntColumn get transactionId => integer()
-      .unique()
-      .references(Transactions, #id, onDelete: KeyAction.cascade)();
+  IntColumn get transactionId => integer().unique().references(
+    Transactions,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
 
   /// Monto del pago en pesos (copia del movimiento; el repo la recrea al
   /// editar, así que no diverge). Permite sumar totales sin join.

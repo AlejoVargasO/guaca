@@ -6,22 +6,24 @@ import 'package:guaca/features/accounts/domain/institution.dart';
 /// Etiqueta legible e ícono para cada tipo de cuenta (datos de presentación).
 extension AccountTypeX on AccountType {
   String get label => switch (this) {
-        AccountType.efectivo => 'Efectivo',
-        AccountType.cuentaBancaria => 'Cuenta bancaria',
-        AccountType.billetera => 'Billetera',
-        AccountType.tarjetaCredito => 'Tarjeta de crédito',
-        AccountType.ahorro => 'Ahorros',
-        AccountType.otro => 'Otro',
-      };
+    AccountType.efectivo => 'Efectivo',
+    AccountType.cuentaBancaria => 'Cuenta bancaria',
+    AccountType.billetera => 'Billetera',
+    AccountType.tarjetaCredito => 'Tarjeta de crédito',
+    AccountType.ahorro => 'Ahorros',
+    AccountType.cdt => 'CDT / inversión',
+    AccountType.otro => 'Otro',
+  };
 
   IconData get icon => switch (this) {
-        AccountType.efectivo => Icons.payments_outlined,
-        AccountType.cuentaBancaria => Icons.account_balance_outlined,
-        AccountType.billetera => Icons.account_balance_wallet_outlined,
-        AccountType.tarjetaCredito => Icons.credit_card_outlined,
-        AccountType.ahorro => Icons.savings_outlined,
-        AccountType.otro => Icons.more_horiz,
-      };
+    AccountType.efectivo => Icons.payments_outlined,
+    AccountType.cuentaBancaria => Icons.account_balance_outlined,
+    AccountType.billetera => Icons.account_balance_wallet_outlined,
+    AccountType.tarjetaCredito => Icons.credit_card_outlined,
+    AccountType.ahorro => Icons.savings_outlined,
+    AccountType.cdt => Icons.trending_up,
+    AccountType.otro => Icons.more_horiz,
+  };
 }
 
 /// Color de acento de una cuenta: el de su institución del catálogo, o el color
@@ -44,10 +46,9 @@ Color accountAccent(Account account, ColorScheme scheme) =>
 /// pero no entra al DTI; y registrar la misma tarjeta como cuenta Y como Credit
 /// la contaría dos veces. Unificar ambas representaciones (o prohibir la
 /// cuenta-tarjeta) es una decisión de producto pendiente.
-int signedBalance(Account account) =>
-    account.type == AccountType.tarjetaCredito
-        ? -account.balance
-        : account.balance;
+int signedBalance(Account account) => account.type == AccountType.tarjetaCredito
+    ? -account.balance
+    : account.balance;
 
 /// Avatar redondo de una cuenta: el ícono de su tipo sobre un círculo tenue del
 /// color de acento. Reutilizado donde se muestre una cuenta en una lista, para

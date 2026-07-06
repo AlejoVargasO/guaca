@@ -50,7 +50,7 @@ class AppDatabase extends _$AppDatabase {
   /// Versión del esquema. Se incrementa cuando cambiamos tablas, y ahí se
   /// definen las migraciones para no perder los datos del usuario.
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   /// Cómo evoluciona el esquema sin perder los datos del usuario.
   @override
@@ -375,6 +375,17 @@ class AppDatabase extends _$AppDatabase {
                 if (!physical.contains(c.$name)) c,
             ],
           ),
+        );
+      }
+      // v18 → v19: rentabilidad de cuentas (Nu, CDTs). Columna nullable
+      // idempotente; el tipo nuevo `cdt` no necesita migración (textEnum
+      // guarda el nombre del enum).
+      if (from < 19) {
+        await _addColumnIfMissing(
+          m,
+          accounts,
+          'interest_rate_ea',
+          accounts.interestRateEa,
         );
       }
     },

@@ -34,8 +34,12 @@ lib/
 ```
 
 ## Features actuales
-- `accounts` — cuentas (efectivo, banco, billetera, ahorro; la tarjeta de crédito vive en
-  Deudas como `Credit` desde N36/N37) + marca de exención del 4×1000 (`gmfExempt`).
+- `accounts` — cuentas (efectivo, banco, billetera, ahorro, **CDT/inversión**; la tarjeta de
+  crédito vive en Deudas como `Credit` desde N36/N37) + marca de exención del 4×1000 (`gmfExempt`)
+  + **rentabilidad opcional** (`interestRateEa`, v19): proyección informativa del rendimiento
+  mensual (`domain/account_yield.dart`) — la app proyecta pero NUNCA acredita plata sola; el
+  rendimiento real lo consigna el banco y el usuario lo anota como ingreso. El tipo `cdt` no
+  cuenta como cuenta de ahorro para el fondo de emergencia (plata no líquida).
 - `transactions` — ingresos, gastos (también **con tarjeta**: lado `creditId`) y
   **transferencias/pagos de tarjeta** (`toAccountId`/`toCreditId`); `TransactionRepository`
   (saldos atómicos, reversa exacta, costos ligados 4×1000/comisión, foto del desglose de pagos).

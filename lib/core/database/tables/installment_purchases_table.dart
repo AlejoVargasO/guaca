@@ -47,8 +47,7 @@ class InstallmentPurchases extends Table {
   /// Cuántas cuotas se han pagado (0..installments). Avanza con cada pago de
   /// cuota y se revierte al borrar/editar ese pago. El pendiente se deriva de
   /// aquí con el calendario de amortización.
-  IntColumn get installmentsPaid =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get installmentsPaid => integer().withDefault(const Constant(0))();
 
   /// Tasa efectiva ANUAL como fracción (misma convención que Credits). **0 = MSI**
   /// (meses sin intereses); > 0 = compra diferida con interés.
