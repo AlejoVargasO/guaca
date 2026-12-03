@@ -249,3 +249,11 @@ que **no** están en el repositorio. Ver [`docs/RELEASE.md`](docs/RELEASE.md).
 
 **Fase 7** (después del lanzamiento): backend propio, sincronización entre dispositivos y
 consejos redactados con IA — sin romper el principio local-first.
+
+---
+
+## ⚖️ Licencia
+
+**© 2026 Alejandro Vargas. Todos los derechos reservados.** Este código es público solo para
+consulta; no se permite copiarlo, modificarlo, distribuirlo ni usarlo sin autorización escrita.
+Ver [`LICENSE`](LICENSE).
