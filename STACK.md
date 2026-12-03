@@ -32,7 +32,7 @@ roadmap v2 en `docs/ROADMAP-V2-FLUJOS.md`.)
 - **Lints:** `flutter analyze` debe quedar limpio. `flutter_lints` ^6.
 - **APK:** `flutter build apk --debug`.
 - **Emulador:** `Pixel_8` AVD subido a 4 GB RAM (el LMK mataba la app con 2 GB).
-  `adb` en `%LOCALAPPDATA%/Android/Sdk/platform-tools/adb.exe`.
+  `adb` en `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` (ruta por defecto del SDK en Windows).
 
 ## Lo que NO hay (todavía)
 - Backend / sync / cuentas de usuario / IA (todo eso es **Fase 7**, requiere un backend propio).
